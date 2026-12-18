@@ -60,7 +60,7 @@ accidentally depend on test-only or low-level internals.
   `createResultRecord`, `compareAgainstPlan`, `scoreConnectionQuality`, and
   `gradeBufferbloat`.
 - `@comet-speedtest/core/react` - optional React 18+ hook (`useSpeedTest`,
-  `UseSpeedTestResult`) for lifecycle, cancellation, and live sample state.
+  `UseSpeedTestResult`) for lifecycle, cancellation, and live throughput and latency samples.
 - `@comet-speedtest/core/diagnostics` - lower-level building blocks:
   capability detection, transport resolution, latency aggregation, percentile
   math, and throughput windowing (and `selectTarget` for backwards

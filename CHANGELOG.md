@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 - 2026-12-18
+
+### Added
+
+- `useSpeedTest` returns `latencySamples`: the run's idle and loaded latency
+  probes so far, for a live latency readout. Like `samples`, a phase's entries
+  are dropped when the engine resets that phase on upload fallback.
+
 ## 0.3.0 - 2026-12-18
 
 ### Added
