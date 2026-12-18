@@ -108,6 +108,7 @@ export function SpeedTestWidget(props: {
 
   return (
     <section
+      // Sync callback refs at commit time (keeps render pure without adding a useEffect).
       ref={(node) => {
         if (node) {
           callbacksRef.current = { onError, onResult };

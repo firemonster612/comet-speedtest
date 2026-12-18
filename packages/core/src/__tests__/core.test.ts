@@ -433,11 +433,18 @@ describe("@comet-speedtest/core engine integration", () => {
     const engine = makeEngine({
       test: { latency: { enabled: true, idleRequests: 2 }, sampling: FAST_SAMPLING },
     });
+    // Attach a subscriber so state snapshot cloning exercises non-cloneable abort reasons.
+    const abortSnapshots: string[] = [];
+    const unsubAbort = engine.subscribe((state) => {
+      abortSnapshots.push(state.status);
+    });
     expect(
       await engine.run({
         signal: AbortSignal.abort(new Error("cancel", { cause: () => {} })),
       }),
     ).toMatchObject({ ok: false, error: { code: "aborted" } });
+    unsubAbort();
+    expect(abortSnapshots.at(-1)).toBe("aborted");
 
     const midRun = new AbortController();
     const unsubMid = engine.subscribe((_state, event) => {

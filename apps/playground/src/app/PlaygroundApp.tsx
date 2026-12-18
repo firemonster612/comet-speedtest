@@ -177,18 +177,24 @@ export function PlaygroundApp() {
     }
     return completeRuntimeConfig(defaultRuntimeConfig);
   });
-  const [error, setError] = useState<Error | null>(null);
+  const [loadError, setLoadError] = useState<{
+    url: string;
+    reloadNonce: number;
+    error: Error;
+  } | null>(null);
   const [resetNonce, setResetNonce] = useState(0);
   const [loading, setLoading] = useState(true);
   const [probeResult, setProbeResult] = useState<{
     key: string;
     output: string;
   } | null>(null);
+  const probeSeqRef = useRef(0);
   const [previewScheme, setPreviewScheme] = useState<PreviewScheme>("config");
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
+    setLoadError(null);
     loadRuntimeConfig({ url: configUrl, signal: controller.signal })
       .then((runtime) => {
         const complete = completeRuntimeConfig(runtime);
@@ -198,14 +204,15 @@ export function PlaygroundApp() {
         } else {
           setDraft(complete);
         }
-        setError(null);
+        setLoadError(null);
       })
       .catch((nextError: unknown) => {
         if (!controller.signal.aborted) {
           const resolved =
             nextError instanceof Error ? nextError : new Error(String(nextError));
+          restoreDraftRef.current = false;
           setFetched((current) => (current?.url === configUrl ? null : current));
-          setError(resolved);
+          setLoadError({ url: configUrl, reloadNonce, error: resolved });
         }
       })
       .finally(() => {
@@ -226,6 +233,10 @@ export function PlaygroundApp() {
     .map((issue) => `${issue.path}: ${issue.message}`)
     .join(" ");
   const validationKey = validation.ok ? null : validationMessage;
+  const error =
+    loadError && loadError.url === configUrl && loadError.reloadNonce === reloadNonce
+      ? loadError.error
+      : null;
   const fetchedForUrl = fetched?.url === configUrl ? fetched.config : null;
   const targetsKey = endpointProbeKey(draft);
   const visibleProbeResult = probeResult?.key === targetsKey ? probeResult.output : "";
@@ -256,9 +267,11 @@ export function PlaygroundApp() {
   }
 
   async function probeEndpoints(): Promise<void> {
-    const key = targetsKey;
+    const seq = ++probeSeqRef.current;
     const output = await probeConfiguredEndpoints(draft);
-    setProbeResult({ key, output });
+    if (probeSeqRef.current === seq) {
+      setProbeResult({ key: targetsKey, output });
+    }
   }
 
   function resetToFetched(): void {
@@ -360,6 +373,7 @@ export function PlaygroundApp() {
             <Button
               onClick={() => {
                 setDraft(completeRuntimeConfig(defaultRuntimeConfig));
+                probeSeqRef.current += 1;
                 setProbeResult(null);
                 setResetNonce((current) => current + 1);
               }}

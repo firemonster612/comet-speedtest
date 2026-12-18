@@ -5,7 +5,7 @@ import { printNextSteps, scaffoldProject } from "./project-scaffold.js";
 
 const supportedPackageManagers = ["pnpm", "npm", "yarn", "bun"];
 const defaultBrandName = "Comet Speed Test";
-const noSubmission = { submitUrl: null, includeRawSamples: false };
+const noSubmission = Object.freeze({ submitUrl: null, includeRawSamples: false });
 const helpText = `Usage: create-comet-speedtest-app [project-name] [options]
 
 Creates a Comet speed test project in ./<project-name>. In an interactive
@@ -73,8 +73,7 @@ async function main() {
       ? defaultBrandName
       : await promptText(prompt, "Brand name", defaultBrandName);
   const endpoints = await promptEndpoints(prompt, cli.endpointKind);
-  const result =
-    mode === "core" ? { ...noSubmission } : await promptResultSubmission(prompt);
+  const result = mode === "core" ? noSubmission : await promptResultSubmission(prompt);
   const includeNginx =
     endpoints.kind === "nginx" &&
     (cli.nginx ?? (await promptYesNo(prompt, "Include NGINX example files?", true)));
@@ -236,7 +235,7 @@ async function promptEndpoints(prompt, endpointKind) {
 async function promptResultSubmission(prompt) {
   const enabled = await promptYesNo(prompt, "Submit completed result records?", false);
   if (!enabled) {
-    return { ...noSubmission };
+    return noSubmission;
   }
   return {
     submitUrl: await promptText(prompt, "Result submission URL"),

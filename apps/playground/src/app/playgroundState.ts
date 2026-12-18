@@ -88,7 +88,12 @@ export function completeRuntimeConfig(config: RuntimeConfig): RuntimeConfig {
 }
 
 export function endpointProbeKey(config: RuntimeConfig): string {
-  return `${config.targets.download}|${config.targets.upload}|${config.targets.latency ?? ""}|${config.test?.latency?.method ?? "HEAD"}`;
+  return JSON.stringify([
+    config.targets.download,
+    config.targets.upload,
+    config.targets.latency ?? "",
+    config.test?.latency?.method ?? "HEAD",
+  ]);
 }
 
 export async function probeConfiguredEndpoints(config: RuntimeConfig): Promise<string> {
