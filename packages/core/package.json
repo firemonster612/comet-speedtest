@@ -31,7 +31,8 @@
     "!dist/**/__tests__/**",
     "src",
     "!src/**/__tests__/**",
-    "!src/**/*.test.ts"
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx"
   ],
   "type": "module",
   "sideEffects": false,
@@ -46,6 +47,10 @@
       "types": "./dist/diagnostics.d.ts",
       "import": "./dist/diagnostics.js"
     },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
@@ -56,7 +61,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist",
+    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist && node scripts/bundle-inline-workers.mjs",
     "prepack": "pnpm --filter @comet-speedtest/config build && pnpm build && node ../../scripts/check-package-entries.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b --pretty false && tsc -p tsconfig.test.json --pretty false"
@@ -65,7 +70,21 @@
     "@comet-speedtest/config": "workspace:*"
   },
   "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "jsdom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }

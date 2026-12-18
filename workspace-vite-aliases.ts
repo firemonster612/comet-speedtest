@@ -23,6 +23,10 @@ export const workspaceSourceAliases: AliasOptions = [
     replacement: resolve(workspaceRoot, "packages/core/src/diagnostics.ts"),
   },
   {
+    find: /^@comet-speedtest\/core\/react$/,
+    replacement: resolve(workspaceRoot, "packages/core/src/react.ts"),
+  },
+  {
     find: /^@comet-speedtest\/core\/testing$/,
     replacement: resolve(workspaceRoot, "packages/core/src/testing.ts"),
   },

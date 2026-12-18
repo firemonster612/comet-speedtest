@@ -1,7 +1,13 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  COVERED_PATHS,
+  FORMAL_SYNC_PATH,
+  FORMAL_TEST_PATH,
+  hashFileSha256,
+} from "./formal-sync-config.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baselines = JSON.parse(
@@ -175,7 +181,11 @@ function checkRawEffects(sourceFiles) {
   const pattern = /\buse(?:Layout)?Effect\s*\(/g;
 
   for (const { rel, content } of sourceFiles) {
-    if (!rel.startsWith("apps/") && !rel.startsWith("internal/")) {
+    if (
+      !rel.startsWith("apps/") &&
+      !rel.startsWith("internal/") &&
+      !rel.startsWith("packages/core/src/react")
+    ) {
       continue;
     }
     const count = [...content.matchAll(pattern)].length;
@@ -249,13 +259,23 @@ function checkLayerImports(sourceFiles) {
         );
       }
       if (
+        rel.startsWith("packages/core/src/") &&
+        !rel.startsWith("packages/core/src/react") &&
+        specifier === "react"
+      ) {
+        violations.push(
+          `${rel}: only packages/core/src/react* may import "react". Core engine must stay framework-agnostic.`,
+        );
+      }
+      if (
         rel === "packages/core/src/index.ts" &&
         (specifier.includes("syntheticAdapter") ||
           specifier.includes("./testing") ||
-          specifier.includes("./diagnostics"))
+          specifier.includes("./diagnostics") ||
+          specifier.includes("./react"))
       ) {
         violations.push(
-          `${rel}: root @comet-speedtest/core must not re-export "${specifier}" (ADR 0001). Export it on /diagnostics or /testing instead.`,
+          `${rel}: root @comet-speedtest/core must not re-export "${specifier}" (ADR 0001). Export it on /diagnostics, /react, or /testing instead.`,
         );
       }
     }
@@ -263,36 +283,45 @@ function checkLayerImports(sourceFiles) {
 }
 
 function checkFormalSync() {
-  const syncPath = resolve(root, "scripts/formal-sync.json");
+  const syncPath = resolve(root, FORMAL_SYNC_PATH);
   if (!existsSync(syncPath)) {
+    violations.push(
+      `Missing ${FORMAL_SYNC_PATH}. Run "node scripts/update-formal-sync.mjs" after verifying ${FORMAL_TEST_PATH}.`,
+    );
     return;
   }
   const sync = JSON.parse(readFileSync(syncPath, "utf8"));
-  const formalTestPath = resolve(root, sync.formalTest);
-  if (!existsSync(formalTestPath)) {
-    violations.push(`Formal check file missing: ${sync.formalTest}`);
+  const formalTestPath = resolve(root, sync.formalTest ?? "");
+  if (sync.formalTest !== FORMAL_TEST_PATH || !existsSync(formalTestPath)) {
+    violations.push(`Formal check file missing or mismatched: ${sync.formalTest}`);
     return;
   }
-  if (!/^[0-9a-f]{40}$/.test(sync.syncCommit ?? "")) {
-    violations.push(
-      `scripts/formal-sync.json syncCommit (${sync.syncCommit}) is not a valid 40-char git SHA. Run "node scripts/update-formal-sync.mjs" after verifying ${sync.formalTest}.`,
-    );
-  }
-  for (const [rel, expectedBlob] of Object.entries(sync.coveredFiles ?? {})) {
-    const full = resolve(root, rel);
-    if (!existsSync(full)) {
+  const covered = sync.coveredFiles ?? {};
+  const expectedPaths = new Set(COVERED_PATHS);
+  for (const rel of COVERED_PATHS) {
+    if (!(rel in covered)) {
       violations.push(
-        `${rel}: covered file listed in scripts/formal-sync.json does not exist. Update ${sync.formalTest} and run "node scripts/update-formal-sync.mjs".`,
+        `${rel}: missing from ${FORMAL_SYNC_PATH}. Run "node scripts/update-formal-sync.mjs" after verifying ${FORMAL_TEST_PATH}.`,
+      );
+    }
+  }
+  for (const [rel, expectedHash] of Object.entries(covered)) {
+    if (!expectedPaths.has(rel)) {
+      violations.push(
+        `${rel}: stale entry in ${FORMAL_SYNC_PATH} (not in COVERED_PATHS). Run "node scripts/update-formal-sync.mjs".`,
       );
       continue;
     }
-    const actualBlob = execFileSync("git", ["hash-object", full], {
-      cwd: root,
-      encoding: "utf8",
-    }).trim();
-    if (actualBlob !== expectedBlob) {
+    const full = resolve(root, rel);
+    if (!existsSync(full)) {
       violations.push(
-        `${rel}: covered by formal verification (${sync.formalTest}) and changed since syncCommit ${sync.syncCommit.slice(0, 7)}. Review/update the formal invariants and run "node scripts/update-formal-sync.mjs".`,
+        `${rel}: covered file listed in ${FORMAL_SYNC_PATH} does not exist. Update ${sync.formalTest} and run "node scripts/update-formal-sync.mjs".`,
+      );
+      continue;
+    }
+    if (hashFileSha256(full) !== expectedHash) {
+      violations.push(
+        `${rel}: covered by formal verification (${sync.formalTest}) and changed since last sync. Review/update the formal invariants and run "node scripts/update-formal-sync.mjs".`,
       );
     }
   }

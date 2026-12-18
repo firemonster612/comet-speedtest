@@ -1,15 +1,14 @@
 {
-  "syncCommit": "b03d2a054ed00eb8b606343d0f4d644d57a12749",
   "formalTest": "packages/core/src/__tests__/formal.properties.test.ts",
   "coveredFiles": {
-    "packages/core/src/sampling/percentile.ts": "3cba23778c01b2ab171348aea72054fc2bf5c453",
-    "packages/core/src/sampling/sampleCollector.ts": "e960bb36d8558e9d9558aa1458986db5d74fe73c",
-    "packages/core/src/sampling/steadyState.ts": "23f13fc50010d576f8e0b02035b6fa97d1c7cefb",
-    "packages/core/src/sampling/windows.ts": "28b329b8812b46aa9eef516954d16c8349a8638c",
-    "packages/core/src/sampling/measurementRun.ts": "f3e02df924cd7875e7802394bbf6d8951a637c4e",
-    "packages/core/src/latency/latencyProbe.ts": "e14ab36d5e1c02c5ecacf34d1bd7958e7551808c",
-    "packages/core/src/results/bufferbloat.ts": "4e7f082252594cfe47b1ad5e793aac2d78808643",
-    "packages/core/src/engine/SpeedTestEngine.ts": "27c3d17882695b549250caf897e6bec410c85a2b",
-    "packages/core/src/engine/phases.ts": "c20afe3d31470012121c94b584265cee60d5b527"
+    "packages/core/src/sampling/percentile.ts": "cfdc4b90293fe6f66e91ced1c2773ab68f69ac3f23397971875d59c99d10ba34",
+    "packages/core/src/sampling/sampleCollector.ts": "f03dedf12fe11cd3ef122d34ed11a6ef6f2a67a796ccb46eef975bee493c2469",
+    "packages/core/src/sampling/steadyState.ts": "c40c70e34c8d77380f0fdf5f374247669bd01ee7e642538586cbf05aa84d5d87",
+    "packages/core/src/sampling/windows.ts": "11b7ccdb8ad4b315c6ce1070c3788ddb6174b4048c2934c36e494c3f93724a03",
+    "packages/core/src/sampling/measurementRun.ts": "20970a7b3362b25622617b633e50030255f5ef5a1256dcd76373ba0219a9a5ff",
+    "packages/core/src/latency/latencyProbe.ts": "37eb5c8c167bb6d74a3a833f1a381e73178e75d89dd2409b56b5be543b99905a",
+    "packages/core/src/results/bufferbloat.ts": "94c093927b98f9c9ebb50cb7b5990eba6088732ea29a4ad9c21a3e104482a28e",
+    "packages/core/src/engine/SpeedTestEngine.ts": "aaac7502f090ae812892339f8b8c0108a82f57f6dbacc3fe7ae0649eb34a3947",
+    "packages/core/src/engine/phases.ts": "43ff6c466d2950c64cb950e487d31ad3602e5e0ab905920f167e181b9505125a"
   }
 }

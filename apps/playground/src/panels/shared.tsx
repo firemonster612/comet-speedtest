@@ -13,7 +13,6 @@ import { Switch } from "@comet-speedtest/internal-ui/components/ui/switch";
 import {
   type KeyboardEvent,
   type ReactNode,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -21,6 +20,22 @@ import {
 } from "react";
 
 export type ConfigUpdater = (mutator: (config: RuntimeConfig) => RuntimeConfig) => void;
+
+/**
+ * Editable draft text that resets whenever `committed` changes, discarding
+ * unapplied edits cleanly without a `useEffect`.
+ */
+export function useDraftText(
+  committed: string,
+): readonly [string, (next: string) => void, () => void] {
+  const [prevCommitted, setPrevCommitted] = useState(committed);
+  const [draft, setDraft] = useState(committed);
+  if (prevCommitted !== committed) {
+    setPrevCommitted(committed);
+    setDraft(committed);
+  }
+  return [draft, setDraft, () => setDraft(committed)] as const;
+}
 
 export function Panel({ children }: { children: ReactNode }) {
   return (
@@ -197,12 +212,8 @@ function DeferredNumberField({
     () => numberFieldText(current, fallback, nullable),
     [current, fallback, nullable],
   );
-  const [draftText, setDraftText] = useState(committedText);
+  const [draftText, setDraftText, resetDraftText] = useDraftText(committedText);
   const skipNextCommitRef = useRef(false);
-
-  useEffect(() => {
-    setDraftText(committedText);
-  }, [committedText]);
 
   function commit(): void {
     if (skipNextCommitRef.current) {
@@ -210,12 +221,11 @@ function DeferredNumberField({
       return;
     }
     const parsed = numberValue(draftText);
+    resetDraftText();
     if (parsed === undefined) {
       if (nullable && draftText.trim() === "") {
         onCommit(null);
-        return;
       }
-      setDraftText(committedText);
       return;
     }
     onCommit(parsed);
@@ -227,7 +237,7 @@ function DeferredNumberField({
     }
     if (event.key === "Escape") {
       skipNextCommitRef.current = true;
-      setDraftText(committedText);
+      resetDraftText();
       event.currentTarget.blur();
     }
   }

@@ -6,7 +6,6 @@ export { SpeedTestWidget } from "./components/SpeedTestWidget";
 export { ThemeToggle } from "./components/ThemeToggle";
 export { latency, mbps, niceCeil, speed, speedParts, speedValue } from "./lib/format";
 export { useCountUp } from "./hooks/useCountUp";
-export { useSpeedTestController } from "./hooks/useSpeedTestController";
 export {
   useSpeedTestView,
   type SpeedTestHero,

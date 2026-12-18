@@ -197,8 +197,9 @@ function reachabilityTargets(
   selection: NormalizedTestSelectionConfig,
 ): string[] {
   const { targets } = config;
+  const { enabled: latencyEnabled, idleRequests } = config.test.latency;
   const urls = new Set<string>();
-  if (selection.phases.includes("idle-latency")) {
+  if (latencyEnabled && idleRequests > 0 && selection.phases.includes("idle-latency")) {
     urls.add(targets.latency);
   }
   if (selection.phases.includes("download")) {
@@ -207,10 +208,11 @@ function reachabilityTargets(
   if (selection.phases.includes("upload")) {
     urls.add(targets.upload);
   }
-  if (selection.loadedLatency.download || selection.loadedLatency.upload) {
-    urls.add(targets.latency);
-  }
-  if (urls.size === 0) {
+  if (
+    latencyEnabled &&
+    ((selection.phases.includes("download") && selection.loadedLatency.download) ||
+      (selection.phases.includes("upload") && selection.loadedLatency.upload))
+  ) {
     urls.add(targets.latency);
   }
   return [...urls];

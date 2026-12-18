@@ -15,6 +15,7 @@ import type {
 } from "../results/resultTypes";
 import { MeasurementRun } from "../sampling/measurementRun";
 import { abortableDelay } from "../shared/abortSignals";
+import { createWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
@@ -139,9 +140,17 @@ export async function runWorkerPhase(options: {
   try {
     for (let worker = 0; worker < throughputConfig.workers; worker += 1) {
       const workerId = `${options.phase}-${worker}`;
+      const handle = await createWorker(
+        options.phase === "download"
+          ? "fetch-stream-download"
+          : options.uploadTransport === "fetch-stream"
+            ? "fetch-stream-upload"
+            : "xhr-chunked-upload",
+        workerId,
+      );
       workers.start(
         workerId,
-        createThroughputWorker(workerId, options.phase, options.uploadTransport),
+        handle.worker,
         options.phase === "download"
           ? {
               type: "start-download",
@@ -165,22 +174,29 @@ export async function runWorkerPhase(options: {
                 reportIntervalMs,
               },
             },
+        handle.fallback,
       );
     }
 
     if (options.loadedLatency && options.config.test.latency.enabled) {
       const workerId = `${options.phase}-latency`;
-      loadedLatency.start(workerId, createLoadedLatencyWorker(workerId), {
-        type: "start-loaded-latency",
-        job: {
-          workerId,
-          target: options.config.targets.latency,
-          phase: options.phase,
-          intervalMs: options.config.test.latency.loadedIntervalMs,
-          timeoutMs: options.config.test.latency.timeoutMs,
-          method: options.config.test.latency.method,
+      const handle = await createWorker("loaded-latency", workerId);
+      loadedLatency.start(
+        workerId,
+        handle.worker,
+        {
+          type: "start-loaded-latency",
+          job: {
+            workerId,
+            target: options.config.targets.latency,
+            phase: options.phase,
+            intervalMs: options.config.test.latency.loadedIntervalMs,
+            timeoutMs: options.config.test.latency.timeoutMs,
+            method: options.config.test.latency.method,
+          },
         },
-      });
+        handle.fallback,
+      );
     }
 
     const phaseStarted = nowMs();
@@ -310,40 +326,4 @@ function noMeasuredWindowMessage(
     `((warmupWindowCount + 1) × samplesPerWindow × intervalMs). ` +
     `Raise maxDurationMs or shorten the sampling settings.`
   );
-}
-
-function createThroughputWorker(
-  id: string,
-  phase: ThroughputPhase,
-  uploadTransport: "fetch-stream" | "xhr-chunked",
-): Worker {
-  if (phase === "download") {
-    return new Worker(
-      new URL("../download/fetchStreamDownloadWorker.js", import.meta.url),
-      {
-        type: "module",
-        name: id,
-      },
-    );
-  }
-  if (uploadTransport === "fetch-stream") {
-    return new Worker(
-      new URL("../upload/fetchStreamUploadWorker.js", import.meta.url),
-      {
-        type: "module",
-        name: id,
-      },
-    );
-  }
-  return new Worker(new URL("../upload/xhrChunkedUploadWorker.js", import.meta.url), {
-    type: "module",
-    name: id,
-  });
-}
-
-function createLoadedLatencyWorker(id: string): Worker {
-  return new Worker(new URL("../latency/loadedLatencyWorker.js", import.meta.url), {
-    type: "module",
-    name: id,
-  });
 }

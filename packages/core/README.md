@@ -16,19 +16,11 @@ pnpm add @comet-speedtest/core
 
 Add `@comet-speedtest/config` too only if you want `loadAndNormalizeConfig`, `validateConfig`, or the JSON Schema for `comet.config.json`.
 
-### Bundler and SSR setup
+### Bundler, SSR, and protocol setup
 
-- **Vite:** exclude `@comet-speedtest/core` from `optimizeDeps` so Web Worker URLs resolve during `vite dev`:
-
-  ```ts
-  // vite.config.ts
-  export default defineConfig({
-    optimizeDeps: { exclude: ["@comet-speedtest/core"] },
-  });
-  ```
-
-- **Next.js / SSR:** call `createSpeedTest` and `engine.run()` in client-only code (`"use client"` / inside a click handler or browser effect).
-- **Server protocol:** serve your test endpoints over **HTTPS with HTTP/2** so streaming uploads work over one TLS connection. HTTP/1.1 with `xhr-chunked` is supported as a fallback only.
+- **Bundlers (Vite, Webpack, esbuild, Parcel):** works out of the box with zero worker configuration. Production builds emit standard static module workers (compatible with strict `worker-src 'self'` CSP), and pre-bundled dev servers transparently fall back to bundled inline workers.
+- **Next.js / SSR:** call `createSpeedTest`, `engine.run()`, or `useSpeedTest` in client-only code (`"use client"` / event handlers / browser effects).
+- **HTTP/2 and HTTP/1.1:** serve endpoints over **HTTPS with HTTP/2** (recommended) for full-duplex streaming uploads. HTTP/1.1 is supported automatically via `xhr-chunked` fallback (`test.upload.transport: "auto"`, `allowFallback: true`). Set `test.upload.transport: "xhr-chunked"` to force HTTP/1.1 directly, or `transport: "fetch-stream"` with `allowFallback: false` to disallow fallback.
 
 ## Mental model
 
@@ -243,11 +235,30 @@ console.log(quality.overall.grade);
 console.log(quality.gaming.limitingFactors);
 ```
 
+## React hook
+
+React 18+ apps can import `useSpeedTest` from `@comet-speedtest/core/react` (`react` is an optional peer dependency, so non-React consumers pay zero cost):
+
+```tsx
+import { useSpeedTest } from "@comet-speedtest/core/react";
+
+const { state, result, error, samples, start, stop } = useSpeedTest({
+  targets: {
+    download: "/speedtest/download/large.bin",
+    upload: "/speedtest/upload",
+    latency: "/speedtest/latency",
+  },
+});
+```
+
+`useSpeedTest` manages engine identity, StrictMode / unmount cancellation, and live sample streaming, and `await start()` resolves to the `RunOutcome` (or `null` if superseded or unmounted).
+
 ## Entry points
 
 - `@comet-speedtest/core` exports `createSpeedTest`, `selectTarget`,
   `TargetSelectionError`, the result types, `createResultRecord`,
   `compareAgainstPlan`, `scoreConnectionQuality`, and `gradeBufferbloat`.
+- `@comet-speedtest/core/react` exports `useSpeedTest` and `UseSpeedTestResult`.
 - `@comet-speedtest/core/diagnostics` exports lower-level helpers such as
   capability detection, latency aggregation, percentile math, and throughput
   windowing (and re-exports `selectTarget` for backwards compatibility).

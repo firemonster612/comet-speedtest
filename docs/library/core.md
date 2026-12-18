@@ -43,21 +43,24 @@ Add `@comet-speedtest/config` too when you want `loadAndNormalizeConfig`,
 
 ### Bundler and SSR setup
 
-- **Vite:** add `optimizeDeps: { exclude: ["@comet-speedtest/core"] }` to
-  `vite.config.ts` so Vite does not pre-bundle the Web Worker entry URLs during
-  `vite dev`.
-- **Next.js / SSR:** call `createSpeedTest` and `engine.run()` in client-only
-  code.
+- **Bundlers (Vite, Webpack, esbuild, Parcel):** works out of the box with zero
+  worker configuration. Production builds emit standard static module workers
+  (compatible with strict `worker-src 'self'` CSP), and pre-bundled dev servers
+  fall back automatically to bundled inline workers.
+- **Next.js / SSR:** call `createSpeedTest`, `engine.run()`, or `useSpeedTest`
+  in client-only code.
 
 ## Entry points
 
-The package has three import paths, separated so production code does not
+The package has four import paths, separated so production code does not
 accidentally depend on test-only or low-level internals.
 
 - `@comet-speedtest/core` - the root. This is what production callers use:
   `createSpeedTest`, `selectTarget`, `TargetSelectionError`, the result types,
   `createResultRecord`, `compareAgainstPlan`, `scoreConnectionQuality`, and
   `gradeBufferbloat`.
+- `@comet-speedtest/core/react` - optional React 18+ hook (`useSpeedTest`,
+  `UseSpeedTestResult`) for lifecycle, cancellation, and live sample state.
 - `@comet-speedtest/core/diagnostics` - lower-level building blocks:
   capability detection, transport resolution, latency aggregation, percentile
   math, and throughput windowing (and `selectTarget` for backwards

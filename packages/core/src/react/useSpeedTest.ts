@@ -1,36 +1,40 @@
 import type { NormalizedSpeedTestConfig } from "@comet-speedtest/config";
-import {
-  createSpeedTest,
-  type PartialResult,
-  type SpeedSample,
-  type SpeedTestConfig,
-  type SpeedTestError,
-  type SpeedTestEvent,
-  type SpeedTestEventHandler,
-  type SpeedTestResult,
-  type SpeedTestRunOptions,
-  type SpeedTestState,
-} from "@comet-speedtest/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { createSpeedTest } from "../index";
+import type {
+  PartialResult,
+  RunOutcome,
+  SpeedSample,
+  SpeedTestConfig,
+  SpeedTestError,
+  SpeedTestEvent,
+  SpeedTestEventHandler,
+  SpeedTestResult,
+  SpeedTestRunOptions,
+  SpeedTestState,
+} from "../results/resultTypes";
 
 type SpeedTestEngineHandle = ReturnType<typeof createSpeedTest>;
 type ActiveRun = { engine: SpeedTestEngineHandle; stopRequested: boolean };
-/** An `engine.run()` call, which can outlive the controller run that made it. */
+/** An `engine.run()` call, which can outlive the hook run that made it. */
 type EngineRun = { engine: SpeedTestEngineHandle; settled: Promise<void> };
 
 const DISPOSED_REASON =
   "The speed test controller was disposed while the run was active.";
 
-export function useSpeedTestController(config: SpeedTestConfig): {
+export interface UseSpeedTestResult {
   state: SpeedTestState;
   result: SpeedTestResult | null;
   error: SpeedTestError | null;
   partial: PartialResult | null;
   samples: SpeedSample[];
   config: NormalizedSpeedTestConfig;
-  start: (options?: SpeedTestRunOptions) => Promise<void>;
+  start: (options?: SpeedTestRunOptions) => Promise<RunOutcome | null>;
   stop: () => void;
-} {
+}
+
+export function useSpeedTest(config: SpeedTestConfig): UseSpeedTestResult {
   const configSignature = useMemo(() => signatureConfig(config), [config]);
 
   // One stable engine per config. Recreated (during render, keyed by signature)
@@ -84,9 +88,9 @@ export function useSpeedTestController(config: SpeedTestConfig): {
   }, [engine]);
 
   const start = useCallback(
-    async (options?: SpeedTestRunOptions) => {
+    async (options?: SpeedTestRunOptions): Promise<RunOutcome | null> => {
       if (activeRunRef.current) {
-        return;
+        return null;
       }
       const activeRun: ActiveRun = { engine, stopRequested: false };
       activeRunRef.current = activeRun;
@@ -101,7 +105,7 @@ export function useSpeedTestController(config: SpeedTestConfig): {
       if (previousEngineRun?.engine === engine) {
         await previousEngineRun.settled;
         if (!isCurrentRun()) {
-          return;
+          return null;
         }
       }
       // Every run-owned update goes through here, so a superseded run never writes.
@@ -134,7 +138,7 @@ export function useSpeedTestController(config: SpeedTestConfig): {
         }
         const outcome = await running;
         if (!isCurrentRun()) {
-          return;
+          return null;
         }
         if (outcome.ok) {
           setResult(outcome.result);
@@ -142,6 +146,7 @@ export function useSpeedTestController(config: SpeedTestConfig): {
           setError(outcome.error);
           setPartial(outcome.partial);
         }
+        return outcome;
       } finally {
         unsubscribers.forEach((unsubscribe) => unsubscribe());
         if (isCurrentRun()) {

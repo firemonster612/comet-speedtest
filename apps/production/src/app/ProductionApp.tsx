@@ -24,7 +24,7 @@ import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
 
 import "@comet-speedtest/internal-ui/styles.css";
 import { X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { loadProductionConfig } from "../config/loadProductionConfig";
 
@@ -142,24 +142,21 @@ function ProductionSpeedTest({
     null,
   );
 
-  const handleResult = useCallback(
-    async (result: SpeedTestResult) => {
-      const { submitUrl } = config.result;
-      if (!submitUrl) {
-        return;
-      }
-      const { runId } = result;
-      setSubmission({ runId, diagnostic: null });
-      const diagnostic = await submitResult(submitUrl, result, {
-        selectedTarget,
-        includeRawSamples: config.result.includeRawSamples,
-      });
-      setSubmission((current) =>
-        current?.runId === runId ? { runId, diagnostic } : current,
-      );
-    },
-    [config, selectedTarget],
-  );
+  async function handleResult(result: SpeedTestResult): Promise<void> {
+    const { submitUrl } = config.result;
+    if (!submitUrl) {
+      return;
+    }
+    const { runId } = result;
+    setSubmission({ runId, diagnostic: null });
+    const diagnostic = await submitResult(submitUrl, result, {
+      selectedTarget,
+      includeRawSamples: config.result.includeRawSamples,
+    });
+    setSubmission((current) =>
+      current?.runId === runId ? { runId, diagnostic } : current,
+    );
+  }
 
   const failure =
     submission?.diagnostic?.ok === false

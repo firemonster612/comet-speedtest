@@ -86,3 +86,43 @@ export function completeRuntimeConfig(config: RuntimeConfig): RuntimeConfig {
 
   return complete;
 }
+
+export function endpointProbeKey(config: RuntimeConfig): string {
+  return JSON.stringify([
+    config.targets.download,
+    config.targets.upload,
+    config.targets.latency ?? "",
+    config.test?.latency?.method ?? "HEAD",
+  ]);
+}
+
+export async function probeConfiguredEndpoints(config: RuntimeConfig): Promise<string> {
+  const { targets } = config;
+  const checks = [
+    ["download", targets.download, "HEAD"],
+    [
+      "latency",
+      targets.latency ?? targets.download,
+      config.test?.latency?.method ?? "HEAD",
+    ],
+    ["upload", targets.upload, "OPTIONS"],
+  ] as const;
+  const lines = await Promise.all(
+    checks.map(async ([label, target, method]) => {
+      try {
+        const response = await fetch(new URL(target, location.href), {
+          method,
+          cache: "no-store",
+        });
+        await response.body?.cancel().catch(() => {});
+        const status = response.statusText
+          ? `${response.status} ${response.statusText}`
+          : String(response.status);
+        return `${label}: ${status}`;
+      } catch (nextError) {
+        return `${label}: ${nextError instanceof Error ? nextError.message : String(nextError)}`;
+      }
+    }),
+  );
+  return lines.join("\n");
+}

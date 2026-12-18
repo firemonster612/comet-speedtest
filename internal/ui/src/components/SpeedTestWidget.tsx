@@ -9,10 +9,10 @@ import type {
   SpeedTestError,
   SpeedTestResult,
 } from "@comet-speedtest/core";
+import { useSpeedTest } from "@comet-speedtest/core/react";
 import { Check, RotateCcw, Server, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
-import { useSpeedTestController } from "../hooks/useSpeedTestController";
 import { useSpeedTestView } from "../hooks/useSpeedTestView";
 import { useApplyTheme } from "../hooks/useTheme";
 import { CometMark } from "./CometMark";
@@ -33,12 +33,11 @@ export function SpeedTestWidget(props: {
   onError?: (error: SpeedTestError) => void;
 }) {
   const { onError, onResult, onStart } = props;
+  const callbacksRef = useRef({ onError, onResult });
   useApplyTheme(props.theme);
-  const controller = useSpeedTestController(props.config);
+  const controller = useSpeedTest(props.config);
   const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
   const [showChart, setShowChart] = useState(false);
-  const reportedResultRunRef = useRef<string | null>(null);
-  const reportedErrorRef = useRef<string | null>(null);
   const content = {
     ...(defaultRuntimeConfig.content as Required<RuntimeContent>),
     ...props.content,
@@ -82,34 +81,23 @@ export function SpeedTestWidget(props: {
             : "";
   const idle = status === "idle";
 
-  useEffect(() => {
-    if (controller.result && reportedResultRunRef.current !== controller.result.runId) {
-      reportedResultRunRef.current = controller.result.runId;
-      void onResult?.(controller.result);
-    }
-  }, [controller.result, onResult]);
-
-  useEffect(() => {
-    if (controller.error) {
-      const key = errorKey(controller.error);
-      if (reportedErrorRef.current === key) {
-        return;
-      }
-      reportedErrorRef.current = key;
-      onError?.(controller.error);
-    }
-  }, [controller.error, onError]);
-
-  function handlePrimary(): void {
+  async function handlePrimary(): Promise<void> {
     if (active) {
       controller.stop();
       return;
     }
     setDismissedErrorKey(null);
     setShowChart(false);
-    reportedErrorRef.current = null;
     onStart?.();
-    void controller.start();
+    const outcome = await controller.start();
+    if (!outcome) {
+      return;
+    }
+    if (outcome.ok) {
+      void callbacksRef.current.onResult?.(outcome.result);
+    } else {
+      callbacksRef.current.onError?.(outcome.error);
+    }
   }
 
   const primaryLabel = active
@@ -119,7 +107,16 @@ export function SpeedTestWidget(props: {
       : content.restartLabel;
 
   return (
-    <section className="ls-widget @container/widget" data-status={status}>
+    <section
+      // Sync callback refs at commit time (keeps render pure without adding a useEffect).
+      ref={(node) => {
+        if (node) {
+          callbacksRef.current = { onError, onResult };
+        }
+      }}
+      className="ls-widget @container/widget"
+      data-status={status}
+    >
       <header className="ls-brand">
         {brand.logoUrl ? (
           <img

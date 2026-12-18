@@ -1,47 +1,24 @@
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  COVERED_PATHS,
+  FORMAL_SYNC_PATH,
+  FORMAL_TEST_PATH,
+  hashFileSha256,
+} from "./formal-sync-config.mjs";
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const formalTest = "packages/core/src/__tests__/formal.properties.test.ts";
-const coveredPaths = [
-  "packages/core/src/sampling/percentile.ts",
-  "packages/core/src/sampling/sampleCollector.ts",
-  "packages/core/src/sampling/steadyState.ts",
-  "packages/core/src/sampling/windows.ts",
-  "packages/core/src/sampling/measurementRun.ts",
-  "packages/core/src/latency/latencyProbe.ts",
-  "packages/core/src/results/bufferbloat.ts",
-  "packages/core/src/engine/SpeedTestEngine.ts",
-  "packages/core/src/engine/phases.ts",
-];
-
-const syncCommit = execFileSync("git", ["rev-parse", "HEAD"], {
-  cwd: root,
-  encoding: "utf8",
-}).trim();
-
-const coveredFiles = Object.fromEntries(
-  coveredPaths.map((rel) => [
-    rel,
-    execFileSync("git", ["hash-object", resolve(root, rel)], {
-      cwd: root,
-      encoding: "utf8",
-    }).trim(),
-  ]),
-);
 
 const payload = {
-  syncCommit,
-  formalTest,
-  coveredFiles,
+  formalTest: FORMAL_TEST_PATH,
+  coveredFiles: Object.fromEntries(
+    COVERED_PATHS.map((rel) => [rel, hashFileSha256(resolve(root, rel))]),
+  ),
 };
 
-writeFileSync(
-  resolve(root, "scripts/formal-sync.json"),
-  `${JSON.stringify(payload, null, 2)}\n`,
-);
+writeFileSync(resolve(root, FORMAL_SYNC_PATH), `${JSON.stringify(payload, null, 2)}\n`);
 console.log(
-  `Synced scripts/formal-sync.json at ${syncCommit.slice(0, 7)} (${coveredPaths.length} covered files).`,
+  `Synced ${FORMAL_SYNC_PATH} (${COVERED_PATHS.length} covered files, sha256).`,
 );

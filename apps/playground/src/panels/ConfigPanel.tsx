@@ -8,13 +8,14 @@ import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Textarea } from "@comet-speedtest/internal-ui/components/ui/textarea";
 import { RefreshCcw, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
-import { Field, Panel } from "./shared";
+import { Field, Panel, useDraftText } from "./shared";
 
 export function ConfigPanel({
   config,
   configUrl,
+  hasFetched,
   onImport,
   onReloadConfig,
   onConfigUrlChange,
@@ -22,18 +23,15 @@ export function ConfigPanel({
 }: {
   config: RuntimeConfig;
   configUrl: string;
+  hasFetched: boolean;
   onImport: (config: RuntimeConfig) => void;
   onReloadConfig: () => void;
   onConfigUrlChange: (url: string) => void;
   onResetFetched: () => void;
 }) {
   const text = useMemo(() => exportConfig(config), [config]);
-  const [draftText, setDraftText] = useState(text);
+  const [draftText, setDraftText, resetDraftText] = useDraftText(text);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setDraftText(text);
-  }, [text]);
 
   return (
     <Panel>
@@ -54,13 +52,22 @@ export function ConfigPanel({
 
       <div className="col-span-2 flex flex-col gap-3 max-md:col-span-1">
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onResetFetched} variant="outline">
+          <Button
+            disabled={!hasFetched}
+            onClick={() => {
+              resetDraftText();
+              setError("");
+              onResetFetched();
+            }}
+            variant="outline"
+          >
             Reset to fetched config
           </Button>
           <Button
             onClick={() => {
               try {
                 onImport(JSON.parse(draftText) as RuntimeConfig);
+                resetDraftText();
                 setError("");
               } catch (nextError) {
                 setError(

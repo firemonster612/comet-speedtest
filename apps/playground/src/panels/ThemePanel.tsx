@@ -6,9 +6,9 @@ import type {
 import { defaultRuntimeConfig } from "@comet-speedtest/config";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Moon, Sun } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
-import { type ConfigUpdater, Field, Panel, SelectField } from "./shared";
+import { type ConfigUpdater, Field, Panel, SelectField, useDraftText } from "./shared";
 
 /**
  * Which palette the live preview renders. `"config"` follows the production
@@ -226,18 +226,13 @@ function ColorTokenRow({
   value: string;
   onCommit: (value: string) => void;
 }) {
-  const [text, setText] = useState(value);
-
-  useEffect(() => {
-    setText(value);
-  }, [value]);
+  const [text, setText, resetText] = useDraftText(value);
 
   function commitText(): void {
     const normalized = normalizeHex(text);
+    resetText();
     if (normalized) {
       onCommit(normalized);
-    } else {
-      setText(value);
     }
   }
 

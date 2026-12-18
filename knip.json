@@ -25,6 +25,7 @@
     },
     "packages/core": {
       "entry": [
+        "scripts/*.mjs",
         "src/download/fetchStreamDownloadWorker.ts",
         "src/upload/fetchStreamUploadWorker.ts",
         "src/upload/xhrChunkedUploadWorker.ts",
