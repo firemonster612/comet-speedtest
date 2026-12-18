@@ -1,7 +1,13 @@
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  COVERED_PATHS,
+  FORMAL_SYNC_PATH,
+  FORMAL_TEST_PATH,
+  hashFileSha256,
+} from "./formal-sync-config.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baselines = JSON.parse(
@@ -263,32 +269,36 @@ function checkLayerImports(sourceFiles) {
 }
 
 function checkFormalSync() {
-  const syncPath = resolve(root, "scripts/formal-sync.json");
+  const syncPath = resolve(root, FORMAL_SYNC_PATH);
   if (!existsSync(syncPath)) {
-    return;
-  }
-  const sync = JSON.parse(readFileSync(syncPath, "utf8"));
-  const formalTestPath = resolve(root, sync.formalTest);
-  if (!existsSync(formalTestPath)) {
-    violations.push(`Formal check file missing: ${sync.formalTest}`);
-    return;
-  }
-  if (sync.hashAlgorithm !== "sha256") {
     violations.push(
-      `scripts/formal-sync.json must use hashAlgorithm "sha256". Run "node scripts/update-formal-sync.mjs" after verifying ${sync.formalTest}.`,
+      `Missing ${FORMAL_SYNC_PATH}. Run "node scripts/update-formal-sync.mjs" after verifying ${FORMAL_TEST_PATH}.`,
     );
     return;
   }
-  for (const [rel, expectedHash] of Object.entries(sync.coveredFiles ?? {})) {
+  const sync = JSON.parse(readFileSync(syncPath, "utf8"));
+  const formalTestPath = resolve(root, sync.formalTest ?? "");
+  if (sync.formalTest !== FORMAL_TEST_PATH || !existsSync(formalTestPath)) {
+    violations.push(`Formal check file missing or mismatched: ${sync.formalTest}`);
+    return;
+  }
+  const covered = sync.coveredFiles ?? {};
+  for (const rel of COVERED_PATHS) {
+    if (!(rel in covered)) {
+      violations.push(
+        `${rel}: missing from ${FORMAL_SYNC_PATH}. Run "node scripts/update-formal-sync.mjs" after verifying ${FORMAL_TEST_PATH}.`,
+      );
+    }
+  }
+  for (const [rel, expectedHash] of Object.entries(covered)) {
     const full = resolve(root, rel);
     if (!existsSync(full)) {
       violations.push(
-        `${rel}: covered file listed in scripts/formal-sync.json does not exist. Update ${sync.formalTest} and run "node scripts/update-formal-sync.mjs".`,
+        `${rel}: covered file listed in ${FORMAL_SYNC_PATH} does not exist. Update ${sync.formalTest} and run "node scripts/update-formal-sync.mjs".`,
       );
       continue;
     }
-    const actualHash = createHash("sha256").update(readFileSync(full)).digest("hex");
-    if (actualHash !== expectedHash) {
+    if (hashFileSha256(full) !== expectedHash) {
       violations.push(
         `${rel}: covered by formal verification (${sync.formalTest}) and changed since last sync. Review/update the formal invariants and run "node scripts/update-formal-sync.mjs".`,
       );

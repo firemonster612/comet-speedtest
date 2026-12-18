@@ -1,25 +1,34 @@
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-export async function writeSourceProjectFiles(root, ctx) {
-  const { versions, catalogVersion, endpointSetupSection } = ctx;
+import { collectFiles } from "../bin/fs-utils.js";
+
+export async function createSourceTemplate(
+  root,
+  { workspaceRoot, versions, catalogVersion, endpointSetupSection, oxfmtConfig },
+) {
+  await cp(resolve(workspaceRoot, "apps/production/src"), resolve(root, "src"), {
+    recursive: true,
+  });
+  await cp(resolve(workspaceRoot, "internal/ui/src"), resolve(root, "src/comet-ui"), {
+    recursive: true,
+  });
+  await removeTests(resolve(root, "src"));
+  await cp(
+    resolve(workspaceRoot, "apps/production/index.html"),
+    resolve(root, "index.html"),
+  );
+  await cp(
+    resolve(workspaceRoot, "apps/production/public/fonts"),
+    resolve(root, "public/fonts"),
+    { recursive: true },
+  );
+  await rewriteInternalUiImports(resolve(root, "src"));
   await writeJson(resolve(root, "package.json"), {
     name: "__PROJECT_NAME__",
     private: true,
     type: "module",
-    scripts: {
-      dev: "vite --host 0.0.0.0",
-      build: "tsc -b && vite build",
-      preview: "vite preview --host 0.0.0.0",
-      lint: "oxlint src vite.config.ts oxlint.config.ts",
-      "lint:fix": "oxlint --fix src vite.config.ts oxlint.config.ts",
-      fmt: "oxfmt",
-      "fmt:check": "oxfmt --check",
-      test: "vitest run --passWithNoTests",
-      typecheck: "tsc -b --pretty false",
-      check:
-        "__RUN_SCRIPT__ fmt:check && __RUN_SCRIPT__ lint && __RUN_SCRIPT__ typecheck && __RUN_SCRIPT__ test && __RUN_SCRIPT__ build",
-    },
+    scripts: viteScripts(true),
     dependencies: {
       "@base-ui/react": catalogVersion("@base-ui/react"),
       "@comet-speedtest/config": `^${versions.config}`,
@@ -47,7 +56,27 @@ export async function writeSourceProjectFiles(root, ctx) {
     },
     packageManager: "__PACKAGE_MANAGER__",
   });
-  await writeReactFrontendFiles(root, ctx.oxfmtConfig);
+  await writeCommonFrontendFiles(root, {
+    jsx: "react-jsx",
+    oxfmtConfig,
+    oxlintPlugins: ["typescript", "react", "react-hooks"],
+    viteConfig: `import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+
+const projectRoot = fileURLToPath(new URL(".", import.meta.url));
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  optimizeDeps: { exclude: ["@comet-speedtest/core"] },
+  resolve: { alias: { "@": resolve(projectRoot, "src") } },
+  build: { sourcemap: true },
+});
+`,
+  });
   await writeFile(
     resolve(root, "README.md"),
     `# COMET_PROJECT_NAME
@@ -90,26 +119,71 @@ Comet UI package. Treat \`src/comet-ui\` as application code: rename files,
 delete parts you do not need, and adapt it to your product.
 `,
   );
+  await writeDefaultAssets(root);
 }
 
-export async function writeCoreProjectFiles(root, ctx) {
-  const { versions, catalogVersion, endpointSetupSection } = ctx;
+export async function createCoreTemplate(
+  root,
+  { versions, catalogVersion, endpointSetupSection, oxfmtConfig },
+) {
+  await mkdir(resolve(root, "src"), { recursive: true });
+  await mkdir(resolve(root, "public"), { recursive: true });
+  await writeFile(
+    resolve(root, "index.html"),
+    `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>__BRAND_NAME__</title>
+  </head>
+  <body>
+    <main>
+      <h1>__BRAND_NAME__</h1>
+      <button id="start" type="button">Start test</button>
+      <pre id="output">Ready</pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+`,
+  );
+  await writeFile(
+    resolve(root, "src/main.ts"),
+    `import { loadAndNormalizeConfig } from "@comet-speedtest/config";
+import { createSpeedTest } from "@comet-speedtest/core";
+
+const start = document.querySelector<HTMLButtonElement>("#start");
+const output = document.querySelector<HTMLPreElement>("#output");
+
+function write(message: string): void {
+  if (output) {
+    output.textContent = message;
+  }
+}
+
+start?.addEventListener("click", async () => {
+  start.disabled = true;
+  write("Loading config...");
+  try {
+    const config = await loadAndNormalizeConfig({ url: "/comet.config.json" });
+    const speedTest = createSpeedTest(config);
+    speedTest.on("phase-start", (event) => write(\`Running \${event.phase}...\`));
+    const outcome = await speedTest.run();
+    write(JSON.stringify(outcome, null, 2));
+  } catch (error) {
+    write(error instanceof Error ? error.message : String(error));
+  } finally {
+    start.disabled = false;
+  }
+});
+`,
+  );
   await writeJson(resolve(root, "package.json"), {
     name: "__PROJECT_NAME__",
     private: true,
     type: "module",
-    scripts: {
-      dev: "vite --host 0.0.0.0",
-      build: "tsc -b && vite build",
-      preview: "vite preview --host 0.0.0.0",
-      lint: "oxlint src vite.config.ts oxlint.config.ts",
-      "lint:fix": "oxlint --fix src vite.config.ts oxlint.config.ts",
-      fmt: "oxfmt",
-      "fmt:check": "oxfmt --check",
-      typecheck: "tsc -b --pretty false",
-      check:
-        "__RUN_SCRIPT__ fmt:check && __RUN_SCRIPT__ lint && __RUN_SCRIPT__ typecheck && __RUN_SCRIPT__ build",
-    },
+    scripts: viteScripts(false),
     dependencies: {
       "@comet-speedtest/config": `^${versions.config}`,
       "@comet-speedtest/core": `^${versions.core}`,
@@ -124,7 +198,17 @@ export async function writeCoreProjectFiles(root, ctx) {
     },
     packageManager: "__PACKAGE_MANAGER__",
   });
-  await writeCoreFrontendFiles(root, ctx.oxfmtConfig);
+  await writeCommonFrontendFiles(root, {
+    oxfmtConfig,
+    oxlintPlugins: ["typescript"],
+    viteConfig: `import { defineConfig } from "vite";
+
+export default defineConfig({
+  optimizeDeps: { exclude: ["@comet-speedtest/core"] },
+  build: { sourcemap: true },
+});
+`,
+  });
   await writeFile(
     resolve(root, "README.md"),
     `# COMET_PROJECT_NAME
@@ -165,44 +249,51 @@ core package owns measurement behavior; this project owns everything about the
 user experience around it.
 `,
   );
+  await writeDefaultAssets(root);
 }
 
-async function writeReactFrontendFiles(root, oxfmtConfig) {
-  await writeCommonFrontendFiles(root, {
-    jsx: "react-jsx",
-    oxfmtConfig,
-    oxlintPlugins: ["typescript", "react", "react-hooks"],
-    viteConfig: `import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
-
-const projectRoot = fileURLToPath(new URL(".", import.meta.url));
-
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  optimizeDeps: { exclude: ["@comet-speedtest/core"] },
-  resolve: { alias: { "@": resolve(projectRoot, "src") } },
-  build: { sourcemap: true },
-});
+export async function writeGitignore(root) {
+  await writeFile(
+    resolve(root, ".gitignore"),
+    `node_modules/
+dist/
+dist-app/
+*.log
 `,
-  });
+  );
 }
 
-async function writeCoreFrontendFiles(root, oxfmtConfig) {
-  await writeCommonFrontendFiles(root, {
-    oxfmtConfig,
-    oxlintPlugins: ["typescript"],
-    viteConfig: `import { defineConfig } from "vite";
+export async function writeDefaultAssets(root) {
+  await mkdir(resolve(root, "public"), { recursive: true });
+  const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32" role="img" aria-label="Comet"><path fill="#5834df" d="M1 22 17 6a9 9 0 1 1 9 15L5 30l12-10-14 6 14-12Z"/></svg>\n`;
+  await writeFile(resolve(root, "public/logo.svg"), mark);
+  await writeFile(resolve(root, "public/favicon.svg"), mark);
+}
 
-export default defineConfig({
-  optimizeDeps: { exclude: ["@comet-speedtest/core"] },
-  build: { sourcemap: true },
-});
-`,
-  });
+export async function writeJson(path, value) {
+  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+function viteScripts(includeTest) {
+  const checkSteps = [
+    "__RUN_SCRIPT__ fmt:check",
+    "__RUN_SCRIPT__ lint",
+    "__RUN_SCRIPT__ typecheck",
+    ...(includeTest ? ["__RUN_SCRIPT__ test"] : []),
+    "__RUN_SCRIPT__ build",
+  ];
+  return {
+    dev: "vite --host 0.0.0.0",
+    build: "tsc -b && vite build",
+    preview: "vite preview --host 0.0.0.0",
+    lint: "oxlint src vite.config.ts oxlint.config.ts",
+    "lint:fix": "oxlint --fix src vite.config.ts oxlint.config.ts",
+    fmt: "oxfmt",
+    "fmt:check": "oxfmt --check",
+    ...(includeTest ? { test: "vitest run --passWithNoTests" } : {}),
+    typecheck: "tsc -b --pretty false",
+    check: checkSteps.join(" && "),
+  };
 }
 
 async function writeCommonFrontendFiles(
@@ -249,25 +340,7 @@ export default defineConfig({
   );
 }
 
-export async function writeGitignore(root) {
-  await writeFile(
-    resolve(root, ".gitignore"),
-    `node_modules/
-dist/
-dist-app/
-*.log
-`,
-  );
-}
-
-export async function writeDefaultAssets(root) {
-  await mkdir(resolve(root, "public"), { recursive: true });
-  const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32" role="img" aria-label="Comet"><path fill="#5834df" d="M1 22 17 6a9 9 0 1 1 9 15L5 30l12-10-14 6 14-12Z"/></svg>\n`;
-  await writeFile(resolve(root, "public/logo.svg"), mark);
-  await writeFile(resolve(root, "public/favicon.svg"), mark);
-}
-
-export async function rewriteInternalUiImports(root) {
+async function rewriteInternalUiImports(root) {
   const files = await collectFiles(root);
   for (const file of files) {
     if (!/\.(css|ts|tsx)$/.test(file)) {
@@ -281,27 +354,9 @@ export async function rewriteInternalUiImports(root) {
   }
 }
 
-export async function removeTests(root) {
+async function removeTests(root) {
   const files = (await collectFiles(root)).filter((file) =>
     /\.test\.(ts|tsx)$/.test(file),
   );
   await Promise.all(files.map((file) => rm(file, { force: true })));
-}
-
-export async function writeJson(path, value) {
-  await writeFile(`${path}`, `${JSON.stringify(value, null, 2)}\n`);
-}
-
-async function collectFiles(root) {
-  const entries = await readdir(root, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const path = resolve(root, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await collectFiles(path)));
-    } else if (entry.isFile()) {
-      files.push(path);
-    }
-  }
-  return files;
 }

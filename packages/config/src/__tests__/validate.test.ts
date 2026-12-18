@@ -92,6 +92,7 @@ describe("validateConfig", () => {
       {
         ...minimal,
         theme: {
+          colorScheme: "night",
           primaryColor: 42,
           light: { textColor: false },
           dark: { borderColor: {} },
@@ -100,12 +101,18 @@ describe("validateConfig", () => {
         },
       },
       [
+        "theme.colorScheme",
         "theme.primaryColor",
         "theme.light.textColor",
         "theme.dark.borderColor",
         "theme.fontFamily",
         "theme.radius",
       ],
+    ],
+    [
+      "non-object theme palette overrides",
+      { ...minimal, theme: { dark: "auto" } },
+      ["theme.dark"],
     ],
   ])("rejects %s", (_, input, expectedPaths) => {
     const result = validateConfig(input);

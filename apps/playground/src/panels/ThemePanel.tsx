@@ -6,9 +6,9 @@ import type {
 import { defaultRuntimeConfig } from "@comet-speedtest/config";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Moon, Sun } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
-import { type ConfigUpdater, Field, Panel, SelectField } from "./shared";
+import { type ConfigUpdater, Field, Panel, SelectField, useDraftText } from "./shared";
 
 /**
  * Which palette the live preview renders. `"config"` follows the production
@@ -226,12 +226,11 @@ function ColorTokenRow({
   value: string;
   onCommit: (value: string) => void;
 }) {
-  const [edited, setEdited] = useState<{ base: string; value: string } | null>(null);
-  const text = edited?.base === value ? edited.value : value;
+  const [text, setText, resetText] = useDraftText(value);
 
   function commitText(): void {
     const normalized = normalizeHex(text);
-    setEdited(null);
+    resetText();
     if (normalized) {
       onCommit(normalized);
     }
@@ -254,7 +253,7 @@ function ColorTokenRow({
         spellCheck={false}
         value={text}
         onBlur={commitText}
-        onChange={(event) => setEdited({ base: value, value: event.target.value })}
+        onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.currentTarget.blur();

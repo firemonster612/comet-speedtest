@@ -4,7 +4,7 @@ import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Activity } from "lucide-react";
 import { useState } from "react";
 
-import { type ConfigUpdater, Field, Panel } from "./shared";
+import { type ConfigUpdater, Field, Panel, useDraftText } from "./shared";
 
 export function EndpointPanel({
   config,
@@ -17,16 +17,9 @@ export function EndpointPanel({
   onProbe: () => void;
   probeResult: string;
 }) {
-  const { download, upload, latency } = config.targets;
-  const inferredOrigin = inferServerOrigin(
-    latency === undefined ? { download, upload } : { download, upload, latency },
-  );
-  const [editedOrigin, setEditedOrigin] = useState<{
-    base: string;
-    value: string;
-  } | null>(null);
-  const serverOrigin =
-    editedOrigin?.base === inferredOrigin ? editedOrigin.value : inferredOrigin;
+  const inferredOrigin = inferServerOrigin(config.targets);
+  const [serverOrigin, setServerOrigin, resetServerOrigin] =
+    useDraftText(inferredOrigin);
   const [serverOriginError, setServerOriginError] = useState("");
   const normalizedServerOrigin = normalizeServerOrigin(serverOrigin);
   const currentOrigin = getCurrentOrigin();
@@ -42,7 +35,7 @@ export function EndpointPanel({
       return;
     }
     setServerOriginError("");
-    setEditedOrigin(null);
+    resetServerOrigin();
     onUpdate((draft) => ({
       ...draft,
       targets: {
@@ -63,7 +56,7 @@ export function EndpointPanel({
               placeholder="192.168.1.50:8080"
               value={serverOrigin}
               onChange={(event) => {
-                setEditedOrigin({ base: inferredOrigin, value: event.target.value });
+                setServerOrigin(event.target.value);
                 setServerOriginError("");
               }}
             />

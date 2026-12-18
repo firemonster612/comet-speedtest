@@ -8,6 +8,7 @@ import {
   nginxExampleUrl,
   sameOriginTargets,
 } from "./endpoint-setup.js";
+import { collectFiles } from "./fs-utils.js";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const templatesRoot = resolve(packageRoot, "dist-templates");
@@ -159,20 +160,6 @@ function runScriptPrefix(packageManager) {
     return `${packageManager} run`;
   }
   return packageManager;
-}
-
-async function collectFiles(root) {
-  const entries = await readdir(root, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const path = resolve(root, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await collectFiles(path)));
-    } else if (entry.isFile()) {
-      files.push(path);
-    }
-  }
-  return files;
 }
 
 function isTextFile(file) {

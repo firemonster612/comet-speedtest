@@ -10,7 +10,7 @@ import { Textarea } from "@comet-speedtest/internal-ui/components/ui/textarea";
 import { RefreshCcw, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { Field, Panel } from "./shared";
+import { Field, Panel, useDraftText } from "./shared";
 
 export function ConfigPanel({
   config,
@@ -28,9 +28,8 @@ export function ConfigPanel({
   onResetFetched: () => void;
 }) {
   const text = useMemo(() => exportConfig(config), [config]);
-  const [edited, setEdited] = useState<{ base: string; value: string } | null>(null);
+  const [draftText, setDraftText, resetDraftText] = useDraftText(text);
   const [error, setError] = useState("");
-  const draftText = edited?.base === text ? edited.value : text;
 
   return (
     <Panel>
@@ -51,14 +50,21 @@ export function ConfigPanel({
 
       <div className="col-span-2 flex flex-col gap-3 max-md:col-span-1">
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onResetFetched} variant="outline">
+          <Button
+            onClick={() => {
+              resetDraftText();
+              setError("");
+              onResetFetched();
+            }}
+            variant="outline"
+          >
             Reset to fetched config
           </Button>
           <Button
             onClick={() => {
               try {
                 onImport(JSON.parse(draftText) as RuntimeConfig);
-                setEdited(null);
+                resetDraftText();
                 setError("");
               } catch (nextError) {
                 setError(
@@ -93,7 +99,7 @@ export function ConfigPanel({
             className="max-h-[52vh] min-h-[440px] overflow-auto font-mono text-xs"
             spellCheck={false}
             value={draftText}
-            onChange={(event) => setEdited({ base: text, value: event.target.value })}
+            onChange={(event) => setDraftText(event.target.value)}
           />
         </Field>
       </div>

@@ -21,6 +21,22 @@ import {
 
 export type ConfigUpdater = (mutator: (config: RuntimeConfig) => RuntimeConfig) => void;
 
+/**
+ * Editable draft text that resets whenever `committed` changes, discarding
+ * unapplied edits cleanly without a `useEffect`.
+ */
+export function useDraftText(
+  committed: string,
+): readonly [string, (next: string) => void, () => void] {
+  const [prevCommitted, setPrevCommitted] = useState(committed);
+  const [draft, setDraft] = useState(committed);
+  if (prevCommitted !== committed) {
+    setPrevCommitted(committed);
+    setDraft(committed);
+  }
+  return [draft, setDraft, () => setDraft(committed)] as const;
+}
+
 export function Panel({ children }: { children: ReactNode }) {
   return (
     <div className="grid grid-cols-2 gap-x-5 gap-y-5 max-md:grid-cols-1">
@@ -196,8 +212,7 @@ function DeferredNumberField({
     () => numberFieldText(current, fallback, nullable),
     [current, fallback, nullable],
   );
-  const [edited, setEdited] = useState<{ base: string; value: string } | null>(null);
-  const draftText = edited?.base === committedText ? edited.value : committedText;
+  const [draftText, setDraftText, resetDraftText] = useDraftText(committedText);
   const skipNextCommitRef = useRef(false);
 
   function commit(): void {
@@ -206,7 +221,7 @@ function DeferredNumberField({
       return;
     }
     const parsed = numberValue(draftText);
-    setEdited(null);
+    resetDraftText();
     if (parsed === undefined) {
       if (nullable && draftText.trim() === "") {
         onCommit(null);
@@ -222,7 +237,7 @@ function DeferredNumberField({
     }
     if (event.key === "Escape") {
       skipNextCommitRef.current = true;
-      setEdited(null);
+      resetDraftText();
       event.currentTarget.blur();
     }
   }
@@ -239,9 +254,7 @@ function DeferredNumberField({
         type="number"
         value={draftText}
         onBlur={commit}
-        onChange={(event) =>
-          setEdited({ base: committedText, value: event.target.value })
-        }
+        onChange={(event) => setDraftText(event.target.value)}
         onKeyDown={handleKeyDown}
       />
     </Field>

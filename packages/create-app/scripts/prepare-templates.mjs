@@ -9,14 +9,12 @@ import {
   sameOriginTargets,
 } from "../bin/endpoint-setup.js";
 import {
-  removeTests,
-  rewriteInternalUiImports,
-  writeCoreProjectFiles,
+  createCoreTemplate,
+  createSourceTemplate,
   writeDefaultAssets,
   writeGitignore,
   writeJson,
-  writeSourceProjectFiles,
-} from "./template-files.mjs";
+} from "./vite-templates.mjs";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceRoot = resolve(packageRoot, "../..");
@@ -29,6 +27,7 @@ const versions = {
   ),
 };
 const catalog = await workspaceCatalog();
+const oxfmtConfig = await generatedOxfmtConfig();
 const endpointSetupSection = `## Speed test endpoints
 
 A test measures against the URLs under \`targets\` in
@@ -67,19 +66,24 @@ Next steps:
 2. Run \`__RUN_SCRIPT__ check\`, then \`__RUN_SCRIPT__ build\`, and deploy \`dist\`.
 3. Open the deployed app and run a test to confirm the endpoints respond.
 `;
-const templateCtx = {
-  versions,
-  catalogVersion,
-  endpointSetupSection,
-  oxfmtConfig: await generatedOxfmtConfig(),
-};
 
 await rm(outputRoot, { force: true, recursive: true });
 await mkdir(outputRoot, { recursive: true });
 
 await createDeployableTemplate();
-await createSourceTemplate();
-await createCoreTemplate();
+await createSourceTemplate(resolve(outputRoot, "source"), {
+  workspaceRoot,
+  versions,
+  catalogVersion,
+  endpointSetupSection,
+  oxfmtConfig,
+});
+await createCoreTemplate(resolve(outputRoot, "core"), {
+  versions,
+  catalogVersion,
+  endpointSetupSection,
+  oxfmtConfig,
+});
 await createNginxTemplate();
 formatTemplates();
 
@@ -130,88 +134,6 @@ submission.
 
 ${endpointSetupSection}`,
   );
-  await writeDefaultAssets(root);
-}
-
-async function createSourceTemplate() {
-  const root = resolve(outputRoot, "source");
-  await cp(resolve(workspaceRoot, "apps/production/src"), resolve(root, "src"), {
-    recursive: true,
-  });
-  await cp(resolve(workspaceRoot, "internal/ui/src"), resolve(root, "src/comet-ui"), {
-    recursive: true,
-  });
-  await removeTests(resolve(root, "src"));
-  await cp(
-    resolve(workspaceRoot, "apps/production/index.html"),
-    resolve(root, "index.html"),
-  );
-  await cp(
-    resolve(workspaceRoot, "apps/production/public/fonts"),
-    resolve(root, "public/fonts"),
-    { recursive: true },
-  );
-  await rewriteInternalUiImports(resolve(root, "src"));
-  await writeSourceProjectFiles(root, templateCtx);
-  await writeDefaultAssets(root);
-}
-
-async function createCoreTemplate() {
-  const root = resolve(outputRoot, "core");
-  await mkdir(resolve(root, "src"), { recursive: true });
-  await mkdir(resolve(root, "public"), { recursive: true });
-  await writeFile(
-    resolve(root, "index.html"),
-    `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>__BRAND_NAME__</title>
-  </head>
-  <body>
-    <main>
-      <h1>__BRAND_NAME__</h1>
-      <button id="start" type="button">Start test</button>
-      <pre id="output">Ready</pre>
-    </main>
-    <script type="module" src="/src/main.ts"></script>
-  </body>
-</html>
-`,
-  );
-  await writeFile(
-    resolve(root, "src/main.ts"),
-    `import { loadAndNormalizeConfig } from "@comet-speedtest/config";
-import { createSpeedTest } from "@comet-speedtest/core";
-
-const start = document.querySelector<HTMLButtonElement>("#start");
-const output = document.querySelector<HTMLPreElement>("#output");
-
-function write(message: string): void {
-  if (output) {
-    output.textContent = message;
-  }
-}
-
-start?.addEventListener("click", async () => {
-  start.disabled = true;
-  write("Loading config...");
-  try {
-    const config = await loadAndNormalizeConfig({ url: "/comet.config.json" });
-    const speedTest = createSpeedTest(config);
-    speedTest.on("phase-start", (event) => write(\`Running \${event.phase}...\`));
-    const outcome = await speedTest.run();
-    write(JSON.stringify(outcome, null, 2));
-  } catch (error) {
-    write(error instanceof Error ? error.message : String(error));
-  } finally {
-    start.disabled = false;
-  }
-});
-`,
-  );
-  await writeCoreProjectFiles(root, templateCtx);
   await writeDefaultAssets(root);
 }
 

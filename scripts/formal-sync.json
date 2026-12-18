@@ -1,5 +1,4 @@
 {
-  "hashAlgorithm": "sha256",
   "formalTest": "packages/core/src/__tests__/formal.properties.test.ts",
   "coveredFiles": {
     "packages/core/src/sampling/percentile.ts": "cfdc4b90293fe6f66e91ced1c2773ab68f69ac3f23397971875d59c99d10ba34",

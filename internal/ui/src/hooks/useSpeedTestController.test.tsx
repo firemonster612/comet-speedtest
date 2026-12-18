@@ -1,124 +1,94 @@
-import type { NormalizedSpeedTestConfig } from "@comet-speedtest/config";
+import {
+  normalizeConfig,
+  type NormalizedSpeedTestConfig,
+} from "@comet-speedtest/config";
+import type {
+  RunOutcome,
+  SpeedTestConfig,
+  SpeedTestEngine,
+} from "@comet-speedtest/core";
+import {
+  createTestSpeedTest,
+  type DeterministicPhaseAdapter,
+  type IdleLatencyOptions,
+  type PhaseOptions,
+  SyntheticMeasurementAdapter,
+} from "@comet-speedtest/core/testing";
 import { act, Activity, StrictMode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { useSpeedTestController } from "./useSpeedTestController";
 
-const engines: MockEngine[] = [];
+interface PendingPhase {
+  options: PhaseOptions;
+  emitSample: () => void;
+  succeed: () => Promise<void>;
+  fail: (message: string) => void;
+  abort: () => void;
+}
 
-vi.mock("@comet-speedtest/core", () => ({
-  createSpeedTest: vi.fn((config: NormalizedSpeedTestConfig) => {
-    const engine = new MockEngine(config);
-    engines.push(engine);
-    return engine;
-  }),
-}));
+class ControllableAdapter implements DeterministicPhaseAdapter {
+  private readonly synthetic = new SyntheticMeasurementAdapter();
+  readonly pending: PendingPhase[] = [];
 
-type EventHandler = (event: unknown) => void;
-
-class MockEngine {
-  readonly stop = vi.fn();
-  readonly handlers = new Map<string, Set<EventHandler>>();
-  readonly subscribers = new Set<
-    (state: ReturnType<MockEngine["getState"]>, event: unknown) => void
-  >();
-  runCount = 0;
-  private status: "idle" | "running" | "complete" | "error" = "idle";
-  private resolveRun: ((outcome: unknown) => void) | null = null;
-
-  constructor(private readonly config: NormalizedSpeedTestConfig) {}
-
-  getConfig(): NormalizedSpeedTestConfig {
-    return this.config;
+  runIdleLatency(options: IdleLatencyOptions) {
+    return this.synthetic.runIdleLatency(options);
   }
 
-  getState() {
-    return {
-      status: this.status,
-      phase: null,
-      runId: null,
-      startedAt: null,
-      completedAt: null,
-      latestSample: null,
-      latestLatencySample: null,
-      result: null,
-      error: null,
-    };
-  }
-
-  on(event: string, handler: EventHandler): () => void {
-    const handlers = this.handlers.get(event) ?? new Set<EventHandler>();
-    handlers.add(handler);
-    this.handlers.set(event, handlers);
-    return () => handlers.delete(handler);
-  }
-
-  subscribe(
-    listener: (state: ReturnType<MockEngine["getState"]>, event: unknown) => void,
-  ): () => void {
-    this.subscribers.add(listener);
-    return () => this.subscribers.delete(listener);
-  }
-
-  // Like the real engine, a second run is rejected until the first settles.
-  async run(): Promise<unknown> {
-    if (this.status === "running") {
-      throw { code: "aborted", message: "A speed test run is already active." };
-    }
-    this.runCount += 1;
-    this.status = "running";
-    this.emit("start", { type: "start" });
-    return new Promise((resolve) => {
-      this.resolveRun = resolve;
-    });
-  }
-
-  emit(type: string, event: unknown): void {
-    const snapshot = this.getState();
-    for (const handler of this.handlers.get(type) ?? []) {
-      handler(event);
-    }
-    for (const subscriber of this.subscribers) {
-      subscriber(snapshot, event);
-    }
-  }
-
-  emitSample(phase: "download" | "upload" = "download"): void {
-    this.emit("sample", {
-      type: "sample",
-      sample: {
-        phase,
-        startedAtMs: 0,
-        endedAtMs: 1,
-        durationMs: 1,
-        bytes: 1,
-        bitsPerSecond: 8,
-        warmup: false,
-        workerBreakdown: [{ workerId: "worker-1", bytes: 1 }],
+  runPhase(options: PhaseOptions) {
+    return new Promise<Awaited<ReturnType<SyntheticMeasurementAdapter["runPhase"]>>>(
+      (resolve, reject) => {
+        this.pending.push({
+          options,
+          emitSample: () =>
+            options.emit.sample({
+              phase: options.phase,
+              startedAtMs: 0,
+              endedAtMs: 1,
+              durationMs: 1,
+              bytes: 1,
+              bitsPerSecond: 8,
+              warmup: false,
+              workerBreakdown: [{ workerId: "worker-1", bytes: 1 }],
+            }),
+          succeed: async () => {
+            try {
+              resolve(await this.synthetic.runPhase(options));
+            } catch (error) {
+              reject(error);
+            }
+          },
+          fail: (message) => reject(new Error(message)),
+          abort: () => reject(new Error("Run aborted")),
+        });
       },
-    });
-  }
-
-  complete(): void {
-    const error = { code: "aborted" };
-    this.settle("error", { ok: false, error, partial: null });
-    this.emit("error", { type: "error", error });
-  }
-
-  succeed(runId: string): void {
-    const result = { runId };
-    this.settle("complete", { ok: true, result });
-    this.emit("result", { type: "result", result });
-  }
-
-  // Like the real engine, the state settles before the terminal event fires.
-  private settle(status: "complete" | "error", outcome: unknown): void {
-    this.status = status;
-    this.resolveRun?.(outcome);
-    this.resolveRun = null;
+    );
   }
 }
+
+interface TrackedEngine {
+  engine: SpeedTestEngine;
+  stopSpy: MockInstance<SpeedTestEngine["stop"]>;
+  runSpy: MockInstance<SpeedTestEngine["run"]>;
+}
+
+const engines: TrackedEngine[] = [];
+let adapter = new ControllableAdapter();
+
+vi.mock("@comet-speedtest/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@comet-speedtest/core")>();
+  return {
+    ...actual,
+    createSpeedTest: vi.fn((config: SpeedTestConfig) => {
+      const engine = createTestSpeedTest(config, { measurementAdapter: adapter });
+      const stopSpy = vi.spyOn(engine, "stop");
+      const runSpy = vi.spyOn(engine, "run");
+      engines.push({ engine, stopSpy, runSpy });
+      return engine;
+    }),
+  };
+});
 
 describe("useSpeedTestController", () => {
   let host: HTMLDivElement;
@@ -137,8 +107,8 @@ describe("useSpeedTestController", () => {
   }
 
   // Wrapped so awaiting `startRun` doesn't also await the run itself.
-  async function startRun(): Promise<{ run: Promise<unknown> }> {
-    let run!: Promise<unknown>;
+  async function startRun(): Promise<{ run: Promise<RunOutcome | null> }> {
+    let run!: Promise<RunOutcome | null>;
     await act(async () => {
       run = controller.start();
     });
@@ -149,48 +119,68 @@ describe("useSpeedTestController", () => {
     act(() => root.unmount());
     host.remove();
     engines.length = 0;
+    adapter = new ControllableAdapter();
   });
 
-  it("stops the engine that owns an active run when config changes", async () => {
+  it("stops the engine that owns an active run when config changes and returns null", async () => {
     mount();
     await act(async () => {
-      root.render(<Harness config={config("one")} />);
+      root.render(<Harness config={makeConfig("one")} />);
     });
     const { run } = await startRun();
     await act(async () => {
-      root.render(<Harness config={config("two")} />);
+      root.render(<Harness config={makeConfig("two")} />);
     });
 
     expect(engines).toHaveLength(2);
-    expect(engines[0]?.stop).toHaveBeenCalledOnce();
-    expect(engines[1]?.stop).not.toHaveBeenCalled();
+    expect(engines[0]?.stopSpy).toHaveBeenCalledOnce();
+    expect(engines[1]?.stopSpy).not.toHaveBeenCalled();
 
-    engines[0]?.emitSample();
+    adapter.pending[0]?.emitSample();
     expect(controller.samples).toHaveLength(0);
 
-    engines[0]?.complete();
+    let outcome: RunOutcome | null = null;
     await act(async () => {
-      await run;
+      adapter.pending[0]?.abort();
+      outcome = await run;
     });
-  });
-
-  it("ignores result and error events from a run superseded by a config change", async () => {
-    mount();
-    await act(async () => {
-      root.render(<Harness config={config("one")} />);
-    });
-    await startRun();
-    await act(async () => {
-      root.render(<Harness config={config("two")} />);
-    });
-
-    await act(async () => {
-      engines[0]?.emit("error", { type: "error", error: { code: "aborted" } });
-      engines[0]?.emit("result", { type: "result", result: { runId: "old" } });
-    });
-
+    expect(outcome).toBeNull();
     expect(controller.error).toBeNull();
     expect(controller.result).toBeNull();
+  });
+
+  it("returns ok outcomes on completion and failure, and null on concurrent starts", async () => {
+    mount();
+    await act(async () => {
+      root.render(<Harness config={makeConfig("one")} />);
+    });
+    const { run } = await startRun();
+
+    // Concurrent start while a run is active is a no-op returning null.
+    await expect(controller.start()).resolves.toBeNull();
+
+    let completed: RunOutcome | null = null;
+    await act(async () => {
+      await adapter.pending[0]?.succeed();
+      completed = await run;
+    });
+    expect(completed).toMatchObject({
+      ok: true,
+      result: { runId: expect.any(String) },
+    });
+    expect(controller.state.status).toBe("complete");
+
+    const { run: failedRun } = await startRun();
+    let failed: RunOutcome | null = null;
+    await act(async () => {
+      adapter.pending[1]?.fail("download dropped");
+      failed = await failedRun;
+    });
+    expect(failed).toMatchObject({
+      ok: false,
+      error: { code: "download-failed", phase: "download" },
+    });
+    expect(controller.error?.code).toBe("download-failed");
   });
 
   it("stops the active run on unmount, including under StrictMode", async () => {
@@ -198,16 +188,18 @@ describe("useSpeedTestController", () => {
     await act(async () => {
       root.render(
         <StrictMode>
-          <Harness config={config("one")} />
+          <Harness config={makeConfig("one")} />
         </StrictMode>,
       );
     });
-    await startRun();
-    expect(engines[0]?.stop).not.toHaveBeenCalled();
+    const { run } = await startRun();
+    expect(engines[0]?.stopSpy).not.toHaveBeenCalled();
 
     act(() => root.unmount());
 
-    expect(engines[0]?.stop).toHaveBeenCalledOnce();
+    expect(engines[0]?.stopSpy).toHaveBeenCalledOnce();
+    adapter.pending[0]?.abort();
+    await expect(run).resolves.toBeNull();
     // afterEach unmounts again; give it a fresh root.
     root = createRoot(host);
   });
@@ -218,7 +210,7 @@ describe("useSpeedTestController", () => {
       act(async () => {
         root.render(
           <Activity mode={mode}>
-            <Harness config={config("one")} />
+            <Harness config={makeConfig("one")} />
           </Activity>,
         );
       });
@@ -227,15 +219,15 @@ describe("useSpeedTestController", () => {
     // Hiding disposes the run; showing again re-runs the effect on the same engine.
     await render("hidden");
     await render("visible");
-    const engine = engines[0]!;
+    const tracked = engines[0]!;
     expect(engines).toHaveLength(1);
-    expect(engine.stop).toHaveBeenCalledOnce();
+    expect(tracked.stopSpy).toHaveBeenCalledOnce();
 
-    await act(async () => engine.complete());
-    expect(controller.state.status).toBe("error");
+    await act(async () => adapter.pending[0]?.abort());
+    expect(controller.state.status).toBe("aborted");
 
     await startRun();
-    expect(engine.runCount).toBe(2);
+    expect(tracked.runSpy).toHaveBeenCalledTimes(2);
     expect(controller.state.status).toBe("running");
   });
 
@@ -245,20 +237,23 @@ describe("useSpeedTestController", () => {
       act(async () => {
         root.render(
           <Activity mode={mode}>
-            <Harness config={config("one")} />
+            <Harness config={makeConfig("one")} />
           </Activity>,
         );
       });
     await render("visible");
     await startRun();
-    await act(async () => engines[0]!.succeed("r1"));
-    expect(controller.result?.runId).toBe("r1");
+    await act(async () => {
+      await adapter.pending[0]?.succeed();
+    });
+    const finishedRunId = controller.result?.runId;
+    expect(finishedRunId).toBeTruthy();
 
     await render("hidden");
     await render("visible");
 
     expect(controller.state.status).toBe("complete");
-    expect(controller.result?.runId).toBe("r1");
+    expect(controller.result?.runId).toBe(finishedRunId);
   });
 
   function AutoStartHarness({ config }: { config: NormalizedSpeedTestConfig }) {
@@ -270,12 +265,12 @@ describe("useSpeedTestController", () => {
     return null;
   }
 
-  async function mountAutoStart(): Promise<MockEngine> {
+  async function mountAutoStart(): Promise<TrackedEngine> {
     mount();
     await act(async () => {
       root.render(
         <StrictMode>
-          <AutoStartHarness config={config("one")} />
+          <AutoStartHarness config={makeConfig("one")} />
         </StrictMode>,
       );
     });
@@ -283,151 +278,89 @@ describe("useSpeedTestController", () => {
   }
 
   it("starts from a mount effect under StrictMode once the stopped run settles", async () => {
-    const engine = await mountAutoStart();
+    const tracked = await mountAutoStart();
     // StrictMode's simulated unmount stopped the first run, which hasn't settled.
-    expect(engine.stop).toHaveBeenCalledOnce();
-    expect(engine.runCount).toBe(1);
+    expect(tracked.stopSpy).toHaveBeenCalledOnce();
+    expect(tracked.runSpy).toHaveBeenCalledTimes(1);
 
-    await act(async () => engine.complete());
-    expect(engine.runCount).toBe(2);
+    await act(async () => adapter.pending[0]?.abort());
+    expect(tracked.runSpy).toHaveBeenCalledTimes(2);
     expect(controller.state.status).toBe("running");
 
-    await act(async () => engine.succeed("second"));
-    expect(controller.result).toEqual({ runId: "second" });
+    await act(async () => {
+      await adapter.pending[1]?.succeed();
+    });
+    expect(controller.result?.download?.bitsPerSecond).toBeGreaterThan(0);
     expect(controller.state.status).toBe("complete");
   });
 
   it("stops a run that was waiting for the engine as soon as it starts", async () => {
-    const engine = await mountAutoStart();
+    const tracked = await mountAutoStart();
     act(() => controller.stop());
 
-    await act(async () => engine.complete());
+    await act(async () => adapter.pending[0]?.abort());
 
-    expect(engine.runCount).toBe(2);
+    expect(tracked.runSpy).toHaveBeenCalledTimes(2);
     // Disposal, the user's stop while waiting, then the started run.
-    expect(engine.stop).toHaveBeenCalledTimes(3);
+    expect(tracked.stopSpy).toHaveBeenCalledTimes(3);
+    expect(adapter.pending[1]?.options.signal.aborted).toBe(true);
   });
 
-  it("drops the samples of a phase the engine resets", async () => {
+  it("drops the samples of a phase the engine resets on upload fallback", async () => {
     mount();
     await act(async () => {
-      root.render(<Harness config={config("one")} />);
+      root.render(<Harness config={makeConfig("fallback", ["download", "upload"])} />);
     });
-    await startRun();
+    const { run } = await startRun();
 
     await act(async () => {
-      engines[0]?.emitSample("download");
-      engines[0]?.emitSample("upload");
-      engines[0]?.emitSample("upload");
+      await adapter.pending[0]?.succeed();
     });
-    expect(controller.samples).toHaveLength(3);
-
     await act(async () => {
-      engines[0]?.emit("phase-reset", {
-        type: "phase-reset",
-        phase: "upload",
-        reason: "Falling back to xhr-chunked.",
-      });
+      adapter.pending[1]?.emitSample();
+      adapter.pending[1]?.emitSample();
     });
+    expect(controller.samples.map((sample) => sample.phase)).toEqual([
+      "download",
+      "upload",
+      "upload",
+    ]);
 
+    // First upload attempt fails -> real engine emits phase-reset and retries with xhr-chunked.
+    await act(async () => adapter.pending[1]?.fail("stream closed"));
     expect(controller.samples.map((sample) => sample.phase)).toEqual(["download"]);
+
+    let outcome: RunOutcome | null = null;
+    await act(async () => {
+      await adapter.pending[2]?.succeed();
+      outcome = await run;
+    });
+    expect(outcome).toMatchObject({
+      ok: true,
+      result: { diagnostics: { actualTransports: { upload: "xhr-chunked" } } },
+    });
+    expect(controller.samples.map((sample) => sample.phase)).toEqual([
+      "download",
+      "upload",
+    ]);
   });
 });
 
-function config(hash: string): NormalizedSpeedTestConfig {
-  return {
-    brand: {
-      name: "Comet",
-      logoUrl: "",
-      faviconUrl: "",
-      serverLabel: "",
-    },
-    theme: {
-      colorScheme: "system",
-      light: {
-        primaryColor: "#000000",
-        accentColor: "#000000",
-        backgroundColor: "#ffffff",
-        surfaceColor: "#ffffff",
-        textColor: "#000000",
-        mutedTextColor: "#000000",
-        borderColor: "#000000",
-      },
-      dark: {
-        primaryColor: "#ffffff",
-        accentColor: "#ffffff",
-        backgroundColor: "#000000",
-        surfaceColor: "#000000",
-        textColor: "#ffffff",
-        mutedTextColor: "#ffffff",
-        borderColor: "#ffffff",
-      },
-      fontFamily: "system-ui",
-      radius: "8px",
-    },
-    content: {
-      title: "Speed",
-      subtitle: "",
-      startLabel: "Start",
-      stopLabel: "Stop",
-      restartLabel: "Again",
-      downloadLabel: "Download",
-      uploadLabel: "Upload",
-      latencyLabel: "Latency",
-      loadedLatencyLabel: "Loaded latency",
-      readyStatus: "Ready",
-      runningStatus: "Running",
-      completeStatus: "Complete",
-      shareLabel: "Share",
-    },
-    targets: { download: "/download", upload: "/upload", latency: "/latency" },
-    targetProfiles: [],
-    targetSelection: null,
+function makeConfig(
+  id: string,
+  phases: Array<"download" | "upload"> = ["download"],
+): NormalizedSpeedTestConfig {
+  return normalizeConfig({
+    targets: { download: `/download/${id}`, upload: `/upload/${id}` },
     test: {
-      download: {
-        workers: 1,
-        transport: "auto",
-        maxDurationMs: null,
-        firstByteTimeoutMs: 3000,
-      },
-      upload: {
-        workers: 1,
-        transport: "auto",
-        allowFallback: true,
-        fallbackTransport: "xhr-chunked",
-        fallbackChunkSizeBytes: 1024,
-        streamChunkSizeBytes: 1024,
-        maxDurationMs: null,
-        firstByteTimeoutMs: 3000,
-      },
+      latency: { enabled: false, idleRequests: 0 },
       sampling: {
-        method: "steady-state",
         intervalMs: 500,
         samplesPerWindow: 1,
         measuredWindowCount: 1,
         warmupWindowCount: 0,
-        percentile: 75,
-        includePartialWindowAtLeastRatio: 0.5,
       },
-      latency: {
-        idleRequests: 0,
-        loadedIntervalMs: 500,
-        timeoutMs: 2500,
-        method: "HEAD",
-        enabled: true,
-        reachabilityCheck: true,
-      },
-      selection: {
-        phases: ["download"],
-        loadedLatency: { download: true, upload: true },
-      },
+      selection: { phases, loadedLatency: false },
     },
-    result: { submitUrl: null, includeRawSamples: false },
-    diagnostics: {
-      source: "test",
-      configHash: hash,
-      unknownFields: [],
-      normalizedAt: "2026-06-20T00:00:00.000Z",
-    },
-  };
+  });
 }

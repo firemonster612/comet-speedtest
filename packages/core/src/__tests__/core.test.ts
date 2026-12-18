@@ -1,7 +1,8 @@
-import type { RuntimeConfig } from "@comet-speedtest/config";
+import { normalizeConfig, type RuntimeConfig } from "@comet-speedtest/config";
 import { describe, expect, it } from "vitest";
 
 import { aggregateLatency } from "../diagnostics";
+import { assertTargetsReachable } from "../engine/runHelpers";
 import { createSpeedTest } from "../index";
 import type {
   CapabilityReport,
@@ -114,32 +115,64 @@ describe("@comet-speedtest/core engine integration", () => {
     expect(result.bufferbloat.grade).toBeNull();
   });
 
-  it("honors configured and per-call phase selection and rejects invalid selections", async () => {
-    const downloadOnly = makeEngine(
+  it("runs download-only selection from config without requiring upload transports", async () => {
+    const engine = makeEngine(
       { test: { selection: { phases: ["download"], loadedLatency: false } } },
       { capabilities: { fetchRequestStreaming: false, xhrUpload: false } },
     );
-    const dlResult = expectComplete(await downloadOnly.run());
-    expect(dlResult.download?.samples).toHaveLength(1);
-    expect(dlResult.upload).toBeNull();
-    expect(dlResult.diagnostics.workersRequested).toEqual({ download: 4, upload: 0 });
+    const phases: string[] = [];
+    engine.on("phase-start", (event) => phases.push(event.phase));
 
-    const uploadOnly = makeEngine(
+    const result = expectComplete(await engine.run());
+
+    expect(phases).toEqual(["download", "finalize"]);
+    expect(result.download?.samples).toHaveLength(1);
+    expect(result.upload).toBeNull();
+    expect(result.latency).toEqual({
+      idle: null,
+      underDownloadLoad: null,
+      underUploadLoad: null,
+    });
+    expect(result.diagnostics.testSelection).toEqual({
+      phases: ["download"],
+      loadedLatency: { download: false, upload: false },
+    });
+    expect(result.diagnostics.workersRequested).toEqual({ download: 4, upload: 0 });
+  });
+
+  it("honors per-call upload-only selection without requiring download streaming", async () => {
+    const engine = makeEngine(
       { test: { latency: { enabled: true, idleRequests: 0 } } },
       { capabilities: { fetchResponseStreaming: false, xhrUpload: false } },
     );
-    const ulResult = expectComplete(
-      await uploadOnly.run({
+    const phases: string[] = [];
+    engine.on("phase-start", (event) => phases.push(event.phase));
+
+    const result = expectComplete(
+      await engine.run({
         selection: { phases: ["upload"], loadedLatency: false },
       }),
     );
-    expect(ulResult.download).toBeNull();
-    expect(ulResult.upload?.samples).toHaveLength(1);
-    expect(ulResult.diagnostics.actualTransports).toEqual({
+
+    expect(phases).toEqual(["upload", "finalize"]);
+    expect(result.download).toBeNull();
+    expect(result.upload?.samples).toHaveLength(1);
+    expect(result.latency).toEqual({
+      idle: null,
+      underDownloadLoad: null,
+      underUploadLoad: null,
+    });
+    expect(result.diagnostics.testSelection).toEqual({
+      phases: ["upload"],
+      loadedLatency: { download: false, upload: false },
+    });
+    expect(result.diagnostics.actualTransports).toEqual({
       download: null,
       upload: "fetch-stream",
     });
+  });
 
+  it("rejects invalid per-call phase selections", async () => {
     const invalid = await makeEngine().run({ selection: { phases: [] } });
     expect(invalid).toMatchObject({
       ok: false,
@@ -151,7 +184,41 @@ describe("@comet-speedtest/core engine integration", () => {
     });
   });
 
-  it("reports transport-unsupported and phase-specific upload errors", async () => {
+  it("probes only targets needed by the selected phases", async () => {
+    const probed: string[] = [];
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = (async (input) => {
+      probed.push(String(input));
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    try {
+      const config = normalizeConfig({
+        targets: {
+          download: "https://speed.example.test/download",
+          upload: "https://speed.example.test/upload",
+          latency: "https://speed.example.test/latency",
+        },
+        test: {
+          selection: {
+            phases: ["download"],
+            loadedLatency: { download: false, upload: true },
+          },
+        },
+      });
+      await assertTargetsReachable(
+        config,
+        config.test.selection,
+        new AbortController().signal,
+      );
+      expect(probed).toEqual([
+        expect.stringContaining("https://speed.example.test/download"),
+      ]);
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
+  });
+
+  it("reports transport-unsupported when upload fallback is disabled", async () => {
     const unsupported = makeEngine(
       { test: { upload: { transport: "fetch-stream", allowFallback: false } } },
       { capabilities: { fetchRequestStreaming: false } },
@@ -160,7 +227,9 @@ describe("@comet-speedtest/core engine integration", () => {
       ok: false,
       error: { code: "transport-unsupported" },
     });
+  });
 
+  it("reports phase-specific upload failures", async () => {
     const failingUpload = makeEngine(
       {},
       {
@@ -182,7 +251,7 @@ describe("@comet-speedtest/core engine integration", () => {
     });
   });
 
-  it("preserves completed and in-flight phase results on stopped partial runs", async () => {
+  it("preserves completed phase results when stopped during a later phase", async () => {
     const blockingUpload: DeterministicPhaseAdapter = {
       runIdleLatency: (opts) => new SyntheticMeasurementAdapter().runIdleLatency(opts),
       async runPhase(opts) {
@@ -222,7 +291,9 @@ describe("@comet-speedtest/core engine integration", () => {
         },
       },
     });
+  });
 
+  it("preserves in-flight partial phase results on abort", async () => {
     const partialUpload = {
       throughput: {
         bitsPerSecond: 12_000_000,
@@ -288,7 +359,7 @@ describe("@comet-speedtest/core engine integration", () => {
     });
   });
 
-  it("streams cloned state snapshots through subscribe() and honors run({ signal })", async () => {
+  it("streams cloned state snapshots through subscribe() and stops on unsubscribe", async () => {
     const engine = makeEngine({
       test: { latency: { enabled: true, idleRequests: 2 }, sampling: FAST_SAMPLING },
     });
@@ -304,7 +375,19 @@ describe("@comet-speedtest/core engine integration", () => {
     expect(seen.at(-1)?.status).toBe("aborted");
     expect(engine.getState().status).toBe("aborted");
 
-    // Pre-aborted runs report aborted even when workers are unavailable.
+    unsubscribe();
+    seen.length = 0;
+    expect(
+      (
+        await engine.run({
+          selection: { phases: ["idle-latency"], loadedLatency: false },
+        })
+      ).ok,
+    ).toBe(true);
+    expect(seen).toEqual([]);
+  });
+
+  it("honors pre-aborted, non-cloneable, and mid-run AbortSignals", async () => {
     const noWorkers = makeEngine({}, { capabilities: { workers: false } });
     expect(await noWorkers.run({ signal: AbortSignal.abort("cancel") })).toMatchObject({
       ok: false,
@@ -312,7 +395,9 @@ describe("@comet-speedtest/core engine integration", () => {
     });
     expect(noWorkers.getState().status).toBe("aborted");
 
-    // Non-cloneable abort reasons (e.g. Error with a function cause) must not throw.
+    const engine = makeEngine({
+      test: { latency: { enabled: true, idleRequests: 2 }, sampling: FAST_SAMPLING },
+    });
     expect(
       await engine.run({
         signal: AbortSignal.abort(new Error("cancel", { cause: () => {} })),
@@ -330,17 +415,6 @@ describe("@comet-speedtest/core engine integration", () => {
       error: { code: "aborted", phase: "download" },
     });
     unsubMid();
-
-    unsubscribe();
-    seen.length = 0;
-    expect(
-      (
-        await engine.run({
-          selection: { phases: ["idle-latency"], loadedLatency: false },
-        })
-      ).ok,
-    ).toBe(true);
-    expect(seen).toEqual([]);
   });
 
   it("defers late subscribers and isolates snapshots across synchronous restarts", async () => {

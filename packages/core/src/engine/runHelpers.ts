@@ -207,7 +207,10 @@ function reachabilityTargets(
   if (selection.phases.includes("upload")) {
     urls.add(targets.upload);
   }
-  if (selection.loadedLatency.download || selection.loadedLatency.upload) {
+  if (
+    (selection.phases.includes("download") && selection.loadedLatency.download) ||
+    (selection.phases.includes("upload") && selection.loadedLatency.upload)
+  ) {
     urls.add(targets.latency);
   }
   if (urls.size === 0) {

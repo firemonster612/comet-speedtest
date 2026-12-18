@@ -97,21 +97,32 @@ describe("probeReachability", () => {
 });
 
 describe("aggregateLatency and idle probes", () => {
-  it("collects, forwards, excludes failed samples, and computes RFC 3393 jitter", () => {
+  it("forwards recorded samples and aggregates collected results", () => {
     const emitted: number[] = [];
     const collector = new LatencyCollector((entry) => emitted.push(entry.latencyMs));
     collector.record(sample(10, true));
     collector.record(sample(30, true));
-    collector.record(sample(999, false));
-    collector.record(sample(20, true));
 
-    expect(emitted).toEqual([10, 30, 999, 20]);
-    expect(collector.count).toBe(4);
-    const result = collector.aggregate();
+    expect(emitted).toEqual([10, 30]);
+    expect(collector.count).toBe(2);
+    expect(collector.aggregate().meanMs).toBe(20);
+  });
+
+  it("excludes failed samples from latency statistics and RFC 3393 jitter", () => {
+    const result = aggregateLatency([
+      sample(10, true),
+      sample(30, true),
+      sample(999, false),
+      sample(20, true),
+    ]);
+
     expect(result.meanMs).toBe(20);
     // Successful series [10, 30, 20]: deltas |30-10|=20, |20-30|=10 -> mean 15.
     expect(result.jitterMs).toBe(15);
     expect(result.samples).toHaveLength(4);
+  });
+
+  it("returns null jitter when fewer than two samples succeed", () => {
     expect(aggregateLatency([]).jitterMs).toBeNull();
     expect(aggregateLatency([sample(10, true)]).jitterMs).toBeNull();
   });

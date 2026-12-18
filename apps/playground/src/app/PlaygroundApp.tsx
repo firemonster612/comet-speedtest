@@ -71,6 +71,31 @@ function PreviewThemeToggle({
   );
 }
 
+function PreviewValidationNotice() {
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) {
+    return null;
+  }
+  return (
+    <div className="mx-auto w-full max-w-xl px-5">
+      <Alert variant="destructive">
+        <AlertDescription>Fix config validation before running.</AlertDescription>
+        <AlertAction>
+          <Button
+            aria-label="Dismiss validation error"
+            onClick={() => setDismissed(true)}
+            size="icon-xs"
+            type="button"
+            variant="ghost"
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </AlertAction>
+      </Alert>
+    </div>
+  );
+}
+
 /** The live preview pane: the speed-test widget, or a validation notice. */
 function PlaygroundPreview({
   normalized,
@@ -79,28 +104,8 @@ function PlaygroundPreview({
   normalized: ReturnType<typeof normalizeConfig> | null;
   invalidKey: string | null;
 }) {
-  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
-
   if (!normalized) {
-    const key = invalidKey ?? "invalid";
-    return dismissedKey === key ? null : (
-      <div className="mx-auto w-full max-w-xl px-5">
-        <Alert variant="destructive">
-          <AlertDescription>Fix config validation before running.</AlertDescription>
-          <AlertAction>
-            <Button
-              aria-label="Dismiss validation error"
-              onClick={() => setDismissedKey(key)}
-              size="icon-xs"
-              type="button"
-              variant="ghost"
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </AlertAction>
-        </Alert>
-      </div>
-    );
+    return <PreviewValidationNotice key={invalidKey ?? "invalid"} />;
   }
   return (
     <SpeedTestWidget
