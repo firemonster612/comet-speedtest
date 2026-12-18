@@ -700,14 +700,15 @@ Keep these helpers in test code: the root `createSpeedTest` intentionally does
 not accept an adapter, so production paths cannot quietly run against synthetic
 data.
 
-## Lower-level diagnostics
+## Target selection and lower-level diagnostics
 
-`@comet-speedtest/core/diagnostics` exposes the pieces the engine composes. The
-most commonly useful one is `selectTarget`, which probes several candidate
-endpoints and picks one (for example, the lowest-latency server) before a run:
+`selectTarget` is exported from `@comet-speedtest/core` (and re-exported from
+`@comet-speedtest/core/diagnostics` for backwards compatibility). It probes
+several candidate endpoints and picks one (for example, the lowest-latency
+server) before a run:
 
 ```ts
-import { selectTarget } from "@comet-speedtest/core/diagnostics";
+import { selectTarget } from "@comet-speedtest/core";
 
 const selection = await selectTarget({
   targets: [

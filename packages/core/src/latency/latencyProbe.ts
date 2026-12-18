@@ -92,12 +92,8 @@ export function aggregateLatency(samples: readonly LatencySample[]): LatencyResu
 /** Central-half mean with fractional boundary weights (IQR mean). */
 function interquartileMeanFromSorted(sorted: readonly number[]): number {
   const n = sorted.length;
-  if (n < 4) {
-    let total = 0;
-    for (let i = 0; i < n; i += 1) {
-      total += sorted[i]!;
-    }
-    return total / n;
+  if (n === 1) {
+    return sorted[0]!;
   }
   const q = n / 4;
   const lo = Math.floor(q);

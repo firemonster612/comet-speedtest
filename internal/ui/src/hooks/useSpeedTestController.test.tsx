@@ -20,6 +20,9 @@ type EventHandler = (event: unknown) => void;
 class MockEngine {
   readonly stop = vi.fn();
   readonly handlers = new Map<string, Set<EventHandler>>();
+  readonly subscribers = new Set<
+    (state: ReturnType<MockEngine["getState"]>, event: unknown) => void
+  >();
   runCount = 0;
   private status: "idle" | "running" | "complete" | "error" = "idle";
   private resolveRun: ((outcome: unknown) => void) | null = null;
@@ -51,6 +54,13 @@ class MockEngine {
     return () => handlers.delete(handler);
   }
 
+  subscribe(
+    listener: (state: ReturnType<MockEngine["getState"]>, event: unknown) => void,
+  ): () => void {
+    this.subscribers.add(listener);
+    return () => this.subscribers.delete(listener);
+  }
+
   // Like the real engine, a second run is rejected until the first settles.
   async run(): Promise<unknown> {
     if (this.status === "running") {
@@ -65,8 +75,12 @@ class MockEngine {
   }
 
   emit(type: string, event: unknown): void {
+    const snapshot = this.getState();
     for (const handler of this.handlers.get(type) ?? []) {
       handler(event);
+    }
+    for (const subscriber of this.subscribers) {
+      subscriber(snapshot, event);
     }
   }
 

@@ -21,28 +21,6 @@ type EngineRun = { engine: SpeedTestEngineHandle; settled: Promise<void> };
 const DISPOSED_REASON =
   "The speed test controller was disposed while the run was active.";
 
-/**
- * Engine events classified by whether they can mutate `engine.getState()`.
- * Kept as an exhaustive record so adding a new `SpeedTestEvent` type triggers
- * a compile error until explicitly classified here. `"window"` never mutates
- * engine state, so `false` avoids redundant state clones at phase completion.
- */
-const ENGINE_STATE_SYNC = {
-  start: true,
-  "phase-start": true,
-  sample: true,
-  window: false,
-  "phase-reset": true,
-  "latency-sample": true,
-  "phase-complete": true,
-  result: true,
-  error: true,
-} as const satisfies Record<SpeedTestEvent["type"], boolean>;
-
-const STATE_SYNC_EVENTS = (
-  Object.keys(ENGINE_STATE_SYNC) as Array<SpeedTestEvent["type"]>
-).filter((type) => ENGINE_STATE_SYNC[type]);
-
 export function useSpeedTestController(config: SpeedTestConfig): {
   state: SpeedTestState;
   result: SpeedTestResult | null;
@@ -83,8 +61,7 @@ export function useSpeedTestController(config: SpeedTestConfig): {
   // unmount, and stops the run this engine owns (ADR 0005) without waiting for
   // it to settle; the next `start()` on the same engine waits instead.
   useEffect(() => {
-    const sync = (): void => setState(engine.getState());
-    sync();
+    setState(engine.getState());
     // A re-run on the same engine keeps the finished run on screen.
     if (viewEngineRef.current !== engine) {
       viewEngineRef.current = engine;
@@ -93,9 +70,13 @@ export function useSpeedTestController(config: SpeedTestConfig): {
       setPartial(null);
       setSamples([]);
     }
-    const unsubscribers = STATE_SYNC_EVENTS.map((type) => engine.on(type, sync));
+    const unsubscribe = engine.subscribe((nextState, event) => {
+      if (event.type !== "window") {
+        setState(nextState);
+      }
+    });
     return () => {
-      unsubscribers.forEach((unsubscribe) => unsubscribe());
+      unsubscribe();
       const activeRun = activeRunRef.current;
       activeRunRef.current = null;
       activeRun?.engine.stop(DISPOSED_REASON);

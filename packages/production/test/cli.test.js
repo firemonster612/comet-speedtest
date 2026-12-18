@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, test } from "node:test";
 
-import { handleMockRequest, resolveMockPaths } from "../bin/mock-endpoints.js";
+import { createMockContext, handleMockRequest } from "../bin/mock-endpoints.js";
 
 // Requires a built @comet-speedtest/config; the package test script builds it first.
 const cliPath = resolve(import.meta.dirname, "../bin/comet-speedtest.js");
@@ -58,40 +58,56 @@ describe("help", () => {
 });
 
 describe("dev --mock", () => {
-  test("resolves custom same-origin paths and serves latency, download, and upload endpoints", async () => {
+  test("isolates external config and streams full downloads without leaking listeners", async () => {
     const root = await mkdtemp(resolve(tmpdir(), "comet-cli-mock-"));
     await mkdir(resolve(root, "public"), { recursive: true });
     await writeFile(
       resolve(root, "public/comet.config.json"),
       JSON.stringify({
+        brand: { name: "Acme" },
         targets: {
-          download: "/custom/dl.bin",
+          download: "https://prod.example.com/dl.bin",
           upload: "/custom/ul",
           latency: "/custom/ping",
+        },
+        targetProfiles: [
+          {
+            id: "iad",
+            targets: {
+              download: "https://iad.example.com/dl.bin",
+              upload: "https://iad.example.com/ul",
+            },
+          },
+        ],
+        targetSelection: { strategy: "lowest-latency" },
+        result: {
+          submitUrl: "https://prod.example.com/submit",
+          includeRawSamples: false,
         },
       }),
     );
 
-    const mockPaths = await resolveMockPaths(root);
-    assert.deepEqual(mockPaths, {
-      download: "/custom/dl.bin",
+    const mock = await createMockContext(root);
+    assert.deepEqual(mock.paths, {
+      download: "/speedtest/download/large.bin",
       upload: "/custom/ul",
       latency: "/custom/ping",
     });
 
+    let maxCloseListeners = 0;
     const server = createServer(async (request, response) => {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
-      const handled = await handleMockRequest(
-        request,
-        response,
-        url.pathname,
-        mockPaths,
-      );
+      const handled = await handleMockRequest(request, response, url.pathname, mock);
+      maxCloseListeners = Math.max(maxCloseListeners, response.listenerCount("close"));
       if (!handled) {
         response.writeHead(404);
         response.end("Not found");
       }
     });
+
+    const warnings = [];
+    const onWarning = (warning) => warnings.push(warning);
+    process.on("warning", onWarning);
 
     try {
       await new Promise((resolveListen) =>
@@ -100,25 +116,47 @@ describe("dev --mock", () => {
       const { port } = server.address();
       const base = `http://127.0.0.1:${port}`;
 
+      const isolatedConfig = await (await fetch(`${base}/comet.config.json`)).json();
+      assert.deepEqual(isolatedConfig.targets, mock.paths);
+      assert.deepEqual(isolatedConfig.targetProfiles, []);
+      assert.equal(isolatedConfig.targetSelection, null);
+      assert.equal(isolatedConfig.result.submitUrl, null);
+      assert.equal(isolatedConfig.brand.name, "Acme");
+
       const latency = await fetch(`${base}/custom/ping`, { method: "HEAD" });
       assert.equal(latency.status, 204);
 
-      const downloadHead = await fetch(`${base}/custom/dl.bin`, { method: "HEAD" });
+      const downloadHead = await fetch(`${base}/speedtest/download/large.bin`, {
+        method: "HEAD",
+      });
       assert.equal(downloadHead.status, 200);
       assert.equal(
         downloadHead.headers.get("content-length"),
         String(64 * 1024 * 1024),
       );
 
+      // Drain more than 2 MiB (>32 chunks) to verify backpressure does not leak close listeners.
       const controller = new AbortController();
-      const download = await fetch(`${base}/custom/dl.bin`, {
+      const download = await fetch(`${base}/speedtest/download/large.bin`, {
         signal: controller.signal,
       });
       assert.equal(download.status, 200);
-      const reader = download.body?.getReader();
-      const first = await reader?.read();
-      assert.ok((first?.value?.byteLength ?? 0) > 0);
+      const reader = download.body.getReader();
+      let received = 0;
+      while (received < 2 * 1024 * 1024) {
+        const chunk = await reader.read();
+        if (chunk.done) {
+          break;
+        }
+        received += chunk.value.byteLength;
+      }
       controller.abort();
+      assert.ok(received >= 2 * 1024 * 1024);
+      assert.equal(warnings.length, 0, `Unexpected warnings: ${warnings.join(", ")}`);
+      assert.ok(
+        maxCloseListeners <= 2,
+        `Expected <=2 close listeners, saw ${maxCloseListeners}`,
+      );
 
       const upload = await fetch(`${base}/custom/ul`, {
         method: "POST",
@@ -129,6 +167,7 @@ describe("dev --mock", () => {
       const badMethod = await fetch(`${base}/custom/ul`, { method: "DELETE" });
       assert.equal(badMethod.status, 405);
     } finally {
+      process.off("warning", onWarning);
       server.close();
       await rm(root, { force: true, recursive: true });
     }

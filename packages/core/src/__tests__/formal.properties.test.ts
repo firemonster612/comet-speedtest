@@ -221,6 +221,34 @@ describe(`formal invariants (seed=${BASE_SEED})`, () => {
         } else {
           expect(agg.jitterMs).toBeNull();
         }
+        // IQM must reject top/bottom-quartile extremes for n >= 4 (unlike arithmetic mean).
+        if (okValues.length >= 4) {
+          const sorted = [...okValues].sort((a, b) => a - b);
+          const q = Math.floor(sorted.length / 4);
+          const stressed = sorted.map((value, idx) =>
+            idx < q ? 0 : idx >= sorted.length - q ? 1_000_000 : value,
+          );
+          const stressedAgg = aggregateLatency(
+            stressed.map((latencyMs, idx) => ({
+              phase: "idle" as const,
+              startedAtMs: idx * 50,
+              endedAtMs: idx * 50 + 10,
+              latencyMs,
+              ok: true,
+            })),
+          );
+          expect(stressedAgg.iqmMs!).toBeCloseTo(agg.iqmMs!, 6);
+        }
+      }
+
+      // Exact fractional central-half mean for 3 samples: (0.25*10 + 10 + 0.25*100) / 1.5 = 25.
+      if (trial === 0) {
+        const three = aggregateLatency([
+          { phase: "idle", startedAtMs: 0, endedAtMs: 10, latencyMs: 10, ok: true },
+          { phase: "idle", startedAtMs: 50, endedAtMs: 60, latencyMs: 10, ok: true },
+          { phase: "idle", startedAtMs: 100, endedAtMs: 200, latencyMs: 100, ok: true },
+        ]);
+        expect(three.iqmMs).toBeCloseTo(25, 6);
       }
 
       const idleMs = rng() * 100;

@@ -18,6 +18,19 @@ export function initialState(): SpeedTestState {
   };
 }
 
+export function runningState(runId: string, startedAt: string): SpeedTestState {
+  return { ...initialState(), status: "running", runId, startedAt };
+}
+
+export function errorState(error: SpeedTestError): SpeedTestState {
+  return {
+    ...initialState(),
+    status: "error",
+    completedAt: new Date().toISOString(),
+    error,
+  };
+}
+
 export function settledState(
   state: SpeedTestState,
   outcome: RunOutcome,

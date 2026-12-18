@@ -134,7 +134,6 @@ const targetsSchema: JsonSchemaNode = {
       type: "string",
       minLength: 1,
       description: "Optional fast HEAD/GET probe URL; defaults to the download URL.",
-      default: defaultRuntimeConfig.targets.latency,
     },
   },
 };
@@ -219,6 +218,13 @@ export function buildRuntimeConfigJsonSchema(): JsonSchemaNode {
                 default: "lowest-latency",
               },
               targetId: { type: "string", minLength: 1 },
+            },
+            if: {
+              properties: { strategy: { const: "forced" } },
+              required: ["strategy"],
+            },
+            then: {
+              required: ["targetId"],
             },
           },
         ],

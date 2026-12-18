@@ -293,7 +293,8 @@ pick the fastest to respond) or `"forced"` (always use a specific profile, named
 by `targetId`). The top-level `targets` stays as the fallback used when no profile
 is selected.
 
-Selection itself lives in `@comet-speedtest/core/diagnostics` (`selectTarget`).
+Selection itself lives in `@comet-speedtest/core` (`selectTarget`, also
+re-exported from `@comet-speedtest/core/diagnostics`).
 Once a profile is chosen, `normalizeConfigWithTargets` rebuilds the normalized
 config to run against the chosen profile's endpoints:
 

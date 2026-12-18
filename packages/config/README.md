@@ -20,7 +20,7 @@ Reference it in `public/comet.config.json` for autocomplete and inline validatio
 
 ```json
 {
-  "$schema": "./node_modules/@comet-speedtest/config/dist/comet.config.schema.json",
+  "$schema": "https://unpkg.com/@comet-speedtest/config/dist/comet.config.schema.json",
   "targets": {
     "download": "/speedtest/download/large.bin",
     "upload": "/speedtest/upload",

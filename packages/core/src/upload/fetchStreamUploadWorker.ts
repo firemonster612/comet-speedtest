@@ -1,28 +1,23 @@
 import { createByteReporter } from "../workers/byteBatcher";
 import { runMeasurementWorker } from "../workers/workerRuntime";
-
-function makeChunk(size: number): Uint8Array {
-  const chunk = new Uint8Array(size);
-  for (let index = 0; index < chunk.length; index += 4096) {
-    chunk[index] = index % 251;
-  }
-  return chunk;
-}
+import {
+  FAST_UPLOAD_WORKER_BPS,
+  makeUploadBuffer,
+  nextAdaptiveUploadBytes,
+} from "./uploadHelpers";
 
 const MIN_STREAM_CHUNK_BYTES = 32 * 1024;
 const INITIAL_BODY_BYTES = 128 * 1024;
 const MIN_BODY_BYTES = 64 * 1024;
-const TARGET_BODY_MS = 300;
-/** Once a single worker sustains >= 16 Mbps (~64 Mbps across 4 workers), OS
- * send buffers drain well inside warmup, so switch to continuous streaming. */
-const CONTINUOUS_STREAM_WORKER_BPS = 16_000_000;
+const MAX_FINITE_BODY_BYTES = 4 * 1024 * 1024;
+const TARGET_BODY_MS = 500;
 const FAST_PULL_MS = 15;
 const FAST_PULLS_TO_GROW = 4;
 
 runMeasurementWorker("start-upload", async (job, runtime) => {
   runtime.post({ type: "ready", workerId: job.workerId });
   const maxChunkBytes = job.chunkSizeBytes;
-  const buffer = makeChunk(maxChunkBytes);
+  const buffer = makeUploadBuffer(maxChunkBytes);
   let currentChunkBytes = Math.min(maxChunkBytes, MIN_STREAM_CHUNK_BYTES);
   let targetBodyBytes = Math.max(INITIAL_BODY_BYTES, maxChunkBytes);
   let fastPullStreak = 0;
@@ -76,6 +71,7 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
             }
             if (bytesEnqueued >= bodyLimit) {
               lastEnqueuedBytes = 0;
+              reporter.flush(now);
               streamClosed = true;
               controller.close();
               return;
@@ -115,17 +111,19 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
       }
       const elapsedMs = Math.max(1, performance.now() - startedAt);
       const workerBps = (bytesEnqueued * 8 * 1000) / elapsedMs;
-      if (workerBps >= CONTINUOUS_STREAM_WORKER_BPS) {
+      if (workerBps >= FAST_UPLOAD_WORKER_BPS) {
         currentChunkBytes = maxChunkBytes;
         targetBodyBytes = Number.POSITIVE_INFINITY;
       } else {
-        const desired = Math.round((bytesEnqueued * TARGET_BODY_MS) / elapsedMs);
-        const bounded = Math.min(
-          bytesEnqueued * 3,
-          Math.max(Math.round(bytesEnqueued / 2), desired),
-        );
-        const aligned = Math.round(bounded / 32_768) * 32_768;
-        targetBodyBytes = Math.max(MIN_BODY_BYTES, Math.min(4 * 1024 * 1024, aligned));
+        targetBodyBytes = nextAdaptiveUploadBytes({
+          currentBytes: bytesEnqueued,
+          elapsedMs,
+          targetMs: TARGET_BODY_MS,
+          minBytes: MIN_BODY_BYTES,
+          maxBytes: MAX_FINITE_BODY_BYTES,
+          maxGrowthFactor: 3,
+          alignBytes: 32_768,
+        });
       }
     }
   } finally {

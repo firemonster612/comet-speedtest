@@ -949,6 +949,72 @@ describe("@comet-speedtest/core engine", () => {
     expect(preAborted).toMatchObject({ ok: false, error: { code: "aborted" } });
     expect(seen.map((item) => item.type)).toEqual(["start", "error"]);
     expect(seen.at(-1)?.status).toBe("aborted");
+    expect(engine.getState().status).toBe("aborted");
+
+    // Pre-aborted runs must report aborted even when capabilities cannot run workers.
+    const noWorkers = createTestSpeedTest(
+      { targets: { download: "/d", upload: "/u" } },
+      {
+        capabilities: {
+          fetchResponseStreaming: true,
+          fetchRequestStreaming: true,
+          xhrUpload: true,
+          workers: false,
+          abortController: true,
+        },
+        measurementAdapter: new SyntheticMeasurementAdapter(),
+      },
+    );
+    const noWorkerAborted = await noWorkers.run({
+      signal: AbortSignal.abort("cancel"),
+    });
+    expect(noWorkerAborted).toMatchObject({ ok: false, error: { code: "aborted" } });
+    expect(noWorkers.getState().status).toBe("aborted");
+
+    // A subscriber added during on() waits for the next event, and a synchronous
+    // restart inside on("result") still delivers Run 1's snapshot to Run 1's subscriber.
+    const lateEvents: string[] = [];
+    const handles: {
+      unsubLate: (() => void) | null;
+      restartedRun: ReturnType<typeof engine.run> | null;
+    } = { unsubLate: null, restartedRun: null };
+    const unsubStart = engine.on("start", () => {
+      if (!handles.unsubLate) {
+        handles.unsubLate = engine.subscribe((_s, event) =>
+          lateEvents.push(event.type),
+        );
+      }
+    });
+    const resultSnapshots: Array<{ runId: string | null; status: string }> = [];
+    const unsubResultSub = engine.subscribe((state, event) => {
+      if (event.type === "result") {
+        resultSnapshots.push({ runId: state.runId, status: state.status });
+      }
+    });
+    const unsubRestart = engine.on("result", () => {
+      if (!handles.restartedRun) {
+        handles.restartedRun = engine.run({
+          selection: { phases: ["idle-latency"], loadedLatency: false },
+        });
+      }
+    });
+    const run1 = await engine.run({
+      selection: { phases: ["idle-latency"], loadedLatency: false },
+    });
+    const run2 = await handles.restartedRun;
+    unsubStart();
+    unsubRestart();
+    unsubResultSub();
+    handles.unsubLate?.();
+    expect(run1.ok).toBe(true);
+    expect(run2?.ok).toBe(true);
+    expect(lateEvents[0]).not.toBe("start");
+    if (run1.ok && run2?.ok) {
+      expect(resultSnapshots).toEqual([
+        { runId: run1.result.runId, status: "complete" },
+        { runId: run2.result.runId, status: "complete" },
+      ]);
+    }
 
     seen.length = 0;
     const midRun = new AbortController();

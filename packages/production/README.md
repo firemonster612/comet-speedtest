@@ -13,12 +13,12 @@ The package exposes commands, not React components:
 | `comet-speedtest preview` | Serve `dist/`                                                 |
 | `comet-speedtest --help`  | Show usage (also `-h` or `help`)                              |
 
-| Option          | Effect                                                  | Default           |
-| --------------- | ------------------------------------------------------- | ----------------- |
-| `--host <host>` | Host for `dev`/`preview`                                | `0.0.0.0`         |
-| `--port <port>` | Port for `dev`/`preview`                                | `4173`            |
-| `--root <path>` | Project root                                            | Current directory |
-| `--mock`        | Serve local loopback speed test endpoints in `dev` mode | Off               |
+| Option          | Effect                                                  | Default                         |
+| --------------- | ------------------------------------------------------- | ------------------------------- |
+| `--host <host>` | Host for `dev`/`preview`                                | `0.0.0.0` (`127.0.0.1` w/ mock) |
+| `--port <port>` | Port for `dev`/`preview`                                | `4173`                          |
+| `--root <path>` | Project root                                            | Current directory               |
+| `--mock`        | Serve isolated local speed test endpoints in `dev` mode | Off                             |
 
 Projects provide runtime files in `public/`, especially
 `public/comet.config.json`.

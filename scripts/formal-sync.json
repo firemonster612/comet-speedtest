@@ -1,5 +1,5 @@
 {
-  "syncCommit": "326e38134b36638b0bf2aef7dd815883a808f4d9",
+  "syncCommit": "336ee5f9b7917487e41be944046b1b3cdb489fdf",
   "formalTest": "packages/core/src/__tests__/formal.properties.test.ts",
   "coveredFiles": {
     "packages/core/src/sampling/percentile.ts": "3cba23778c01b2ab171348aea72054fc2bf5c453",
@@ -7,9 +7,9 @@
     "packages/core/src/sampling/steadyState.ts": "5d3d1cd15e1a806c0ba8e0ca8cc0dc5a68142a14",
     "packages/core/src/sampling/windows.ts": "28b329b8812b46aa9eef516954d16c8349a8638c",
     "packages/core/src/sampling/measurementRun.ts": "f3e02df924cd7875e7802394bbf6d8951a637c4e",
-    "packages/core/src/latency/latencyProbe.ts": "8a46c007d0447cd465a9dc65611e42bf2c6f7fab",
+    "packages/core/src/latency/latencyProbe.ts": "e14ab36d5e1c02c5ecacf34d1bd7958e7551808c",
     "packages/core/src/results/bufferbloat.ts": "4e7f082252594cfe47b1ad5e793aac2d78808643",
-    "packages/core/src/engine/SpeedTestEngine.ts": "34aa74b9aba7f0eb003be62bc358642cd7b93943",
+    "packages/core/src/engine/SpeedTestEngine.ts": "963f54f39c3057b4348b26dfc72c7d72708ddbe2",
     "packages/core/src/engine/phases.ts": "c20afe3d31470012121c94b584265cee60d5b527"
   }
 }

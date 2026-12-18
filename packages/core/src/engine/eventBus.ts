@@ -1,8 +1,11 @@
 import type {
   SpeedTestEvent,
   SpeedTestEventHandler,
+  SpeedTestState,
+  SpeedTestSubscriber,
   Unsubscribe,
 } from "../results/resultTypes";
+import { cloneSpeedTestState } from "./runHelpers";
 
 type Listener = (event: SpeedTestEvent) => void;
 
@@ -24,7 +27,7 @@ function reportUncaught(error: unknown): void {
  */
 export class EngineEventBus {
   private readonly handlers = new Map<SpeedTestEvent["type"], Map<Listener, object>>();
-  private readonly anyHandlers = new Map<Listener, object>();
+  private readonly anyHandlers = new Map<SpeedTestSubscriber, object>();
 
   on<TEvent extends SpeedTestEvent["type"]>(
     event: TEvent,
@@ -42,45 +45,53 @@ export class EngineEventBus {
     return () => registrations.delete(listener);
   }
 
-  onAny(handler: Listener): Unsubscribe {
+  onAny(handler: SpeedTestSubscriber): Unsubscribe {
     if (!this.anyHandlers.has(handler)) {
       this.anyHandlers.set(handler, {});
     }
     return () => this.anyHandlers.delete(handler);
   }
 
-  emit(event: SpeedTestEvent): void {
-    dispatch(this.handlers.get(event.type), event);
-    dispatch(this.anyHandlers, event);
+  hasAny(): boolean {
+    return this.anyHandlers.size > 0;
   }
-}
 
-function dispatch(
-  registrations: Map<Listener, object> | undefined,
-  event: SpeedTestEvent,
-): void {
-  if (!registrations || registrations.size === 0) {
-    return;
-  }
-  if (registrations.size === 1) {
-    const entry = registrations.entries().next().value;
-    if (entry) {
-      try {
-        entry[0](event);
-      } catch (error) {
-        reportUncaught(error);
+  emit(event: SpeedTestEvent, stateSnapshot?: SpeedTestState): void {
+    const typedRegistrations = this.handlers.get(event.type);
+    const typedEntries =
+      typedRegistrations && typedRegistrations.size > 0
+        ? [...typedRegistrations]
+        : null;
+    const anyEntries = this.anyHandlers.size > 0 ? [...this.anyHandlers] : null;
+
+    if (typedEntries && typedRegistrations) {
+      for (const [listener, token] of typedEntries) {
+        if (typedRegistrations.get(listener) !== token) {
+          continue;
+        }
+        try {
+          listener(event);
+        } catch (error) {
+          reportUncaught(error);
+        }
       }
     }
-    return;
-  }
-  for (const [listener, token] of [...registrations]) {
-    if (registrations.get(listener) !== token) {
-      continue;
-    }
-    try {
-      listener(event);
-    } catch (error) {
-      reportUncaught(error);
+
+    if (anyEntries && stateSnapshot) {
+      const multiple = anyEntries.length > 1;
+      for (const [subscriber, token] of anyEntries) {
+        if (this.anyHandlers.get(subscriber) !== token) {
+          continue;
+        }
+        try {
+          subscriber(
+            multiple ? cloneSpeedTestState(stateSnapshot) : stateSnapshot,
+            event,
+          );
+        } catch (error) {
+          reportUncaught(error);
+        }
+      }
     }
   }
 }

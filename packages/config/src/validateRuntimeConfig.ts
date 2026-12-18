@@ -76,11 +76,6 @@ export function validateConfig(
     };
   }
 
-  for (const key of Object.keys(config)) {
-    if (!rootFields.has(key)) {
-      unknownSet.add(key);
-    }
-  }
   collectUnknownFields(config, "", unknownSet);
 
   const maybeConfig = config as Partial<RuntimeConfig>;

@@ -1,7 +1,6 @@
-import {
-  normalizeConfig,
-  type NormalizedSpeedTestConfig,
-  type NormalizedTestSelectionConfig,
+import type {
+  NormalizedSpeedTestConfig,
+  NormalizedTestSelectionConfig,
 } from "@comet-speedtest/config";
 
 import { runIdleLatency } from "../latency/latencyProbe";
@@ -25,7 +24,14 @@ import type {
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
 import { EngineEventBus } from "./eventBus";
-import { initialState, makeRunId, settledState, toSpeedTestError } from "./lifecycle";
+import {
+  errorState,
+  initialState,
+  makeRunId,
+  runningState,
+  settledState,
+  toSpeedTestError,
+} from "./lifecycle";
 import {
   type DeterministicPhaseAdapter,
   type PhaseEventSink,
@@ -37,9 +43,9 @@ import {
   buildSuccessResult,
   cloneSpeedTestState,
   createRunDiagnostics,
-  isNormalizedConfig,
   linkRunAbortSignal,
   measurementBasisFor,
+  resolveEngineConfig,
   resolveRunSelection,
   resolveRunTransports,
   transportMissingError,
@@ -63,13 +69,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     config: SpeedTestConfig,
     private readonly options: SpeedTestEngineOptions = {},
   ) {
-    this.config = isNormalizedConfig(config)
-      ? config
-      : normalizeConfig(config, {
-          baseUrl:
-            options.baseUrl ??
-            (typeof location === "undefined" ? "http://localhost/" : location.href),
-        });
+    this.config = resolveEngineConfig(config, options.baseUrl);
     this.adapter = options.measurementAdapter;
   }
 
@@ -100,12 +100,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     const controller = new AbortController();
     const unlinkSignal = linkRunAbortSignal(controller, options.signal);
     this.activeController = controller;
-    this.state = {
-      ...initialState(),
-      status: "running",
-      runId,
-      startedAt,
-    };
+    this.state = runningState(runId, startedAt);
 
     const diagnostics = createRunDiagnostics({
       config: this.config,
@@ -120,6 +115,9 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
 
     let outcome: RunOutcome;
     try {
+      this.emitEvent({ type: "start", runId, config: this.config });
+      controller.signal.throwIfAborted();
+
       const transports = resolveRunTransports(
         this.config,
         selectedThroughputPhases,
@@ -131,9 +129,6 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.measurementBasis = measurementBasisFor(transports.actual);
       diagnostics.fallbackReasons = transports.fallbackReasons;
 
-      this.events.emit({ type: "start", runId, config: this.config });
-      controller.signal.throwIfAborted();
-
       if (this.config.test.latency.reachabilityCheck && !this.adapter) {
         await assertTargetsReachable(this.config, selection, controller.signal);
       }
@@ -141,7 +136,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       if (selection.phases.includes("idle-latency")) {
         this.enterPhase("idle-latency", controller.signal);
         idleResult = await this.runIdleLatency(controller.signal);
-        this.events.emit({
+        this.emitEvent({
           type: "phase-complete",
           phase: "idle-latency",
           result: idleResult,
@@ -163,7 +158,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         );
         diagnostics.workersStarted.download = downloadResult.workersStarted;
         diagnostics.errors.push(...downloadResult.workerErrors);
-        this.events.emit({
+        this.emitEvent({
           type: "phase-complete",
           phase: "download",
           result: downloadResult.throughput,
@@ -185,7 +180,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         );
         diagnostics.workersStarted.upload = uploadResult.workersStarted;
         diagnostics.errors.push(...uploadResult.workerErrors);
-        this.events.emit({
+        this.emitEvent({
           type: "phase-complete",
           phase: "upload",
           result: uploadResult.throughput,
@@ -230,7 +225,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
   private settleRun(outcome: RunOutcome, aborted: boolean): void {
     this.activeController = null;
     this.state = settledState(this.state, outcome, aborted);
-    this.events.emit(
+    this.emitEvent(
       outcome.ok
         ? { type: "result", result: outcome.result }
         : { type: "error", error: outcome.error },
@@ -243,13 +238,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       message: "Invalid run selection.",
       recoverable: true,
     });
-    this.state = {
-      ...initialState(),
-      status: "error",
-      completedAt: new Date().toISOString(),
-      error: speedError,
-    };
-    this.events.emit({ type: "error", error: speedError });
+    this.state = errorState(speedError);
+    this.emitEvent({ type: "error", error: speedError });
     return { ok: false, error: speedError, partial: null };
   }
 
@@ -267,9 +257,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
   }
 
   subscribe(listener: SpeedTestSubscriber): Unsubscribe {
-    return this.events.onAny((event) => {
-      listener(cloneSpeedTestState(this.state), event);
-    });
+    return this.events.onAny(listener);
   }
 
   getState(): SpeedTestState {
@@ -307,7 +295,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     let open = true;
     const emit: PhaseEventSink = {
       sample: (sample) => open && this.emitSample(sample),
-      window: (window) => open && this.events.emit({ type: "window", window }),
+      window: (window) => open && this.emitEvent({ type: "window", window }),
       latency: (sample) => open && this.emitLatency(sample),
     };
     try {
@@ -364,7 +352,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.measurementBasis = measurementBasisFor(diagnostics.actualTransports);
       diagnostics.fallbackReasons.push(reason);
       this.state = { ...this.state, latestSample, latestLatencySample };
-      this.events.emit({ type: "phase-reset", phase: "upload", reason });
+      this.emitEvent({ type: "phase-reset", phase: "upload", reason });
       const upload = await this.runThroughput(
         "upload",
         runId,
@@ -377,23 +365,30 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     }
   }
 
+  private emitEvent(event: SpeedTestEvent): void {
+    this.events.emit(
+      event,
+      this.events.hasAny() ? cloneSpeedTestState(this.state) : undefined,
+    );
+  }
+
   private enterPhase(phase: SpeedTestPhase, signal: AbortSignal): void {
     signal.throwIfAborted();
     this.state = { ...this.state, phase };
-    this.events.emit({ type: "phase-start", phase });
+    this.emitEvent({ type: "phase-start", phase });
   }
 
   private emitSample(
     sample: Extract<SpeedTestEvent, { type: "sample" }>["sample"],
   ): void {
     this.state = { ...this.state, latestSample: sample };
-    this.events.emit({ type: "sample", sample });
+    this.emitEvent({ type: "sample", sample });
   }
 
   private emitLatency(sample: LatencySample): void {
     if (sample.ok) {
       this.state = { ...this.state, latestLatencySample: sample };
     }
-    this.events.emit({ type: "latency-sample", sample });
+    this.emitEvent({ type: "latency-sample", sample });
   }
 }
