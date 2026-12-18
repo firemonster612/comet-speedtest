@@ -242,7 +242,7 @@ React 18+ apps can import `useSpeedTest` from `@comet-speedtest/core/react` (`re
 ```tsx
 import { useSpeedTest } from "@comet-speedtest/core/react";
 
-const { state, result, error, samples, start, stop } = useSpeedTest({
+const { state, result, error, samples, latencySamples, start, stop } = useSpeedTest({
   targets: {
     download: "/speedtest/download/large.bin",
     upload: "/speedtest/upload",
@@ -251,7 +251,7 @@ const { state, result, error, samples, start, stop } = useSpeedTest({
 });
 ```
 
-`useSpeedTest` manages engine identity, StrictMode / unmount cancellation, and live sample streaming, and `await start()` resolves to the `RunOutcome` (or `null` if superseded or unmounted).
+`useSpeedTest` manages engine identity, StrictMode / unmount cancellation, and live throughput (`samples`) and latency (`latencySamples`) history, and `await start()` resolves to the `RunOutcome` (or `null` if superseded or unmounted).
 
 ## Entry points
 

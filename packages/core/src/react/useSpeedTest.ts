@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createSpeedTest } from "../index";
 import type {
+  LatencySample,
   PartialResult,
   RunOutcome,
   SpeedSample,
@@ -29,6 +30,8 @@ export interface UseSpeedTestResult {
   error: SpeedTestError | null;
   partial: PartialResult | null;
   samples: SpeedSample[];
+  /** Idle and loaded latency probes so far, for a live latency readout. */
+  latencySamples: LatencySample[];
   config: NormalizedSpeedTestConfig;
   start: (options?: SpeedTestRunOptions) => Promise<RunOutcome | null>;
   stop: () => void;
@@ -53,6 +56,7 @@ export function useSpeedTest(config: SpeedTestConfig): UseSpeedTestResult {
   const [error, setError] = useState<SpeedTestError | null>(null);
   const [partial, setPartial] = useState<PartialResult | null>(null);
   const [samples, setSamples] = useState<SpeedSample[]>([]);
+  const [latencySamples, setLatencySamples] = useState<LatencySample[]>([]);
   const activeRunRef = useRef<ActiveRun | null>(null);
   const lastEngineRunRef = useRef<EngineRun | null>(null);
   // The engine the run-owned view (result, error, partial, samples) belongs to.
@@ -73,6 +77,7 @@ export function useSpeedTest(config: SpeedTestConfig): UseSpeedTestResult {
       setError(null);
       setPartial(null);
       setSamples([]);
+      setLatencySamples([]);
     }
     const unsubscribe = engine.subscribe((nextState, event) => {
       if (event.type !== "window") {
@@ -98,6 +103,7 @@ export function useSpeedTest(config: SpeedTestConfig): UseSpeedTestResult {
       setError(null);
       setPartial(null);
       setSamples([]);
+      setLatencySamples([]);
       const isCurrentRun = (): boolean => activeRunRef.current === activeRun;
       // A disposed run (StrictMode's simulated unmount, for one) may still be
       // aborting, and the engine rejects a second concurrent run.
@@ -122,8 +128,14 @@ export function useSpeedTest(config: SpeedTestConfig): UseSpeedTestResult {
         subscribe("sample", (event) => {
           setSamples((current) => [...current, event.sample]);
         }),
+        subscribe("latency-sample", (event) => {
+          setLatencySamples((current) => [...current, event.sample]);
+        }),
         subscribe("phase-reset", (event) => {
           setSamples((current) =>
+            current.filter((sample) => sample.phase !== event.phase),
+          );
+          setLatencySamples((current) =>
             current.filter((sample) => sample.phase !== event.phase),
           );
         }),
@@ -173,6 +185,7 @@ export function useSpeedTest(config: SpeedTestConfig): UseSpeedTestResult {
     error,
     partial,
     samples,
+    latencySamples,
     config: engine.getConfig(),
     start,
     stop,

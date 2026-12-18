@@ -1,6 +1,6 @@
 {
   "name": "@comet-speedtest/config",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Runtime config defaults, validation, normalization, loading, and export helpers for Comet.",
   "keywords": [
     "browser",

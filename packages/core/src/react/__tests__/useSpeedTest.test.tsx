@@ -26,6 +26,7 @@ import {
 interface PendingPhase {
   options: PhaseOptions;
   emitSample: () => void;
+  emitLatency: () => void;
   succeed: () => Promise<void>;
   fail: (message: string) => void;
   abort: () => void;
@@ -54,6 +55,14 @@ class ControllableAdapter implements DeterministicPhaseAdapter {
               bitsPerSecond: 8,
               warmup: false,
               workerBreakdown: [{ workerId: "worker-1", bytes: 1 }],
+            }),
+          emitLatency: () =>
+            options.emit.latency({
+              phase: options.phase,
+              startedAtMs: 0,
+              endedAtMs: 1,
+              latencyMs: 1,
+              ok: true,
             }),
           succeed: async () => {
             try {
@@ -314,7 +323,7 @@ describe("useSpeedTest", () => {
     expect(adapter.pending[1]?.options.signal.aborted).toBe(true);
   });
 
-  it("drops the samples of a phase the engine resets on upload fallback", async () => {
+  it("drops the samples and latency of a phase the engine resets on upload fallback", async () => {
     mount();
     await act(async () => {
       root.render(<Harness config={makeConfig("fallback", ["download", "upload"])} />);
@@ -322,12 +331,18 @@ describe("useSpeedTest", () => {
     const { run } = await startRun();
 
     await act(async () => {
+      adapter.pending[0]?.emitLatency();
       await adapter.pending[0]?.succeed();
     });
     await act(async () => {
       adapter.pending[1]?.emitSample();
       adapter.pending[1]?.emitSample();
+      adapter.pending[1]?.emitLatency();
     });
+    expect(controller.latencySamples.map((sample) => sample.phase)).toEqual([
+      "download",
+      "upload",
+    ]);
     expect(controller.samples.map((sample) => sample.phase)).toEqual([
       "download",
       "upload",
@@ -337,6 +352,9 @@ describe("useSpeedTest", () => {
     // First upload attempt fails -> real engine emits phase-reset and retries with xhr-chunked.
     await act(async () => adapter.pending[1]?.fail("stream closed"));
     expect(controller.samples.map((sample) => sample.phase)).toEqual(["download"]);
+    expect(controller.latencySamples.map((sample) => sample.phase)).toEqual([
+      "download",
+    ]);
 
     let outcome: RunOutcome | null = null;
     await act(async () => {
