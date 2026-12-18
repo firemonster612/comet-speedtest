@@ -25,3 +25,5 @@ export { scoreConnectionQuality } from "./quality/scoreConnectionQuality";
 export type * from "./quality/qualityTypes";
 export { createResultRecord } from "./records/createResultRecord";
 export type * from "./records/resultRecordTypes";
+export { selectTarget, TargetSelectionError } from "./targets/selectTarget";
+export type * from "./targets/targetTypes";

@@ -1,4 +1,8 @@
-import type { SpeedTestError, SpeedTestState } from "../results/resultTypes";
+import type {
+  RunOutcome,
+  SpeedTestError,
+  SpeedTestState,
+} from "../results/resultTypes";
 
 export function initialState(): SpeedTestState {
   return {
@@ -11,6 +15,28 @@ export function initialState(): SpeedTestState {
     latestLatencySample: null,
     result: null,
     error: null,
+  };
+}
+
+export function settledState(
+  state: SpeedTestState,
+  outcome: RunOutcome,
+  aborted: boolean,
+): SpeedTestState {
+  if (outcome.ok) {
+    return {
+      ...state,
+      status: "complete",
+      phase: null,
+      completedAt: outcome.result.completedAt,
+      result: outcome.result,
+    };
+  }
+  return {
+    ...state,
+    status: aborted ? "aborted" : "error",
+    completedAt: outcome.partial?.completedAt ?? new Date().toISOString(),
+    error: outcome.error,
   };
 }
 

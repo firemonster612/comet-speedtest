@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, test } from "node:test";
+
+import { handleMockRequest, resolveMockPaths } from "../bin/mock-endpoints.js";
 
 // Requires a built @comet-speedtest/config; the package test script builds it first.
 const cliPath = resolve(import.meta.dirname, "../bin/comet-speedtest.js");
@@ -25,11 +30,12 @@ describe("help", () => {
         "--host",
         "--port",
         "--root",
+        "--mock",
       ]) {
         assert.ok(stdout.includes(`  ${entry} `), `help is missing ${entry}`);
       }
       assert.match(stdout, /--port <port> {3}Port for dev\/preview\. Default: 4173/);
-      assert.match(stdout, /comet-speedtest dev --port 5173/);
+      assert.match(stdout, /comet-speedtest dev --mock --port 5173/);
     });
   }
 
@@ -48,5 +54,83 @@ describe("help", () => {
 
     assert.equal(status, 1);
     assert.match(stderr, /Unknown command "deploy"\. Run comet-speedtest --help\./);
+  });
+});
+
+describe("dev --mock", () => {
+  test("resolves custom same-origin paths and serves latency, download, and upload endpoints", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "comet-cli-mock-"));
+    await mkdir(resolve(root, "public"), { recursive: true });
+    await writeFile(
+      resolve(root, "public/comet.config.json"),
+      JSON.stringify({
+        targets: {
+          download: "/custom/dl.bin",
+          upload: "/custom/ul",
+          latency: "/custom/ping",
+        },
+      }),
+    );
+
+    const mockPaths = await resolveMockPaths(root);
+    assert.deepEqual(mockPaths, {
+      download: "/custom/dl.bin",
+      upload: "/custom/ul",
+      latency: "/custom/ping",
+    });
+
+    const server = createServer(async (request, response) => {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const handled = await handleMockRequest(
+        request,
+        response,
+        url.pathname,
+        mockPaths,
+      );
+      if (!handled) {
+        response.writeHead(404);
+        response.end("Not found");
+      }
+    });
+
+    try {
+      await new Promise((resolveListen) =>
+        server.listen(0, "127.0.0.1", resolveListen),
+      );
+      const { port } = server.address();
+      const base = `http://127.0.0.1:${port}`;
+
+      const latency = await fetch(`${base}/custom/ping`, { method: "HEAD" });
+      assert.equal(latency.status, 204);
+
+      const downloadHead = await fetch(`${base}/custom/dl.bin`, { method: "HEAD" });
+      assert.equal(downloadHead.status, 200);
+      assert.equal(
+        downloadHead.headers.get("content-length"),
+        String(64 * 1024 * 1024),
+      );
+
+      const controller = new AbortController();
+      const download = await fetch(`${base}/custom/dl.bin`, {
+        signal: controller.signal,
+      });
+      assert.equal(download.status, 200);
+      const reader = download.body?.getReader();
+      const first = await reader?.read();
+      assert.ok((first?.value?.byteLength ?? 0) > 0);
+      controller.abort();
+
+      const upload = await fetch(`${base}/custom/ul`, {
+        method: "POST",
+        body: new Uint8Array(64 * 1024),
+      });
+      assert.equal(upload.status, 204);
+
+      const badMethod = await fetch(`${base}/custom/ul`, { method: "DELETE" });
+      assert.equal(badMethod.status, 405);
+    } finally {
+      server.close();
+      await rm(root, { force: true, recursive: true });
+    }
   });
 });

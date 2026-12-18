@@ -26,6 +26,7 @@
     "dist/**/*.d.ts.map",
     "dist/**/*.js",
     "dist/**/*.js.map",
+    "dist/comet.config.schema.json",
     "!dist/**/__tests__/**",
     "src",
     "!src/**/__tests__/**",
@@ -39,14 +40,15 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./schema.json": "./dist/comet.config.schema.json"
   },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist",
+    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist && node scripts/generate-json-schema.mjs",
     "prepack": "pnpm build && node ../../scripts/check-package-entries.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b --pretty false && tsc -p tsconfig.test.json --pretty false"

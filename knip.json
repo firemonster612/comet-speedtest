@@ -20,6 +20,9 @@
         "vitest"
       ]
     },
+    "packages/config": {
+      "entry": ["scripts/*.mjs", "src/jsonSchema.ts"]
+    },
     "packages/core": {
       "entry": [
         "src/download/fetchStreamDownloadWorker.ts",

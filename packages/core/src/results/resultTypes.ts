@@ -221,6 +221,10 @@ export type Unsubscribe = () => void;
 export type SpeedTestEventHandler<TEvent extends SpeedTestEvent["type"]> = (
   event: Extract<SpeedTestEvent, { type: TEvent }>,
 ) => void;
+export type SpeedTestSubscriber = (
+  state: SpeedTestState,
+  event: SpeedTestEvent,
+) => void;
 
 /**
  * The outcome of a single {@link SpeedTestEngine.run}. A measurement failure is
@@ -239,6 +243,8 @@ export interface SpeedTestEngine {
     event: TEvent,
     handler: SpeedTestEventHandler<TEvent>,
   ): Unsubscribe;
+  /** Subscribe to every event with the latest cloned engine state snapshot. */
+  subscribe(listener: SpeedTestSubscriber): Unsubscribe;
   getState(): SpeedTestState;
   /** The normalized config this engine runs — defaults filled, hash computed. */
   getConfig(): NormalizedSpeedTestConfig;
@@ -246,4 +252,6 @@ export interface SpeedTestEngine {
 
 export interface SpeedTestRunOptions {
   selection?: RuntimeTestSelectionConfig;
+  /** Optional caller AbortSignal to cancel the run without calling `stop()`. */
+  signal?: AbortSignal;
 }

@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 import { validateConfig } from "@comet-speedtest/config";
 
+import { handleMockRequest, resolveMockPaths } from "./mock-endpoints.js";
+
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bundledAppDir = resolve(packageRoot, "dist-app");
 
@@ -35,6 +37,9 @@ main().catch((error) => {
 async function main() {
   const { command, options } = parseArgs(process.argv.slice(2));
   const root = resolve(options.root ?? process.cwd());
+  if (options.mock && command !== "dev" && command !== "help") {
+    throw new Error("--mock is only supported with the dev command.");
+  }
 
   switch (command) {
     case "build":
@@ -49,6 +54,7 @@ async function main() {
         host: options.host ?? "0.0.0.0",
         port: Number(options.port ?? 4173),
         roots: [resolve(root, "public"), bundledAppDir],
+        mockPaths: options.mock ? await resolveMockPaths(root) : null,
       });
       return;
     case "preview":
@@ -56,6 +62,7 @@ async function main() {
         host: options.host ?? "0.0.0.0",
         port: Number(options.port ?? 4173),
         roots: [resolve(root, "dist")],
+        mockPaths: null,
       });
       return;
     case "help":
@@ -78,6 +85,10 @@ function parseArgs(args) {
     }
     if (!arg.startsWith("-") && command === "help") {
       command = arg;
+      continue;
+    }
+    if (arg === "--mock") {
+      options.mock = true;
       continue;
     }
     if (arg === "--host" || arg === "--port" || arg === "--root") {
@@ -139,22 +150,40 @@ async function check(root) {
   console.log("public/comet.config.json is valid.");
 }
 
-async function serve({ host, port, roots }) {
+async function serve({ host, port, roots, mockPaths }) {
   for (const root of roots) {
     await assertDirectory(root, `Missing static directory: ${root}`);
   }
+  let hintedMock = false;
+  const maybeHintMock = (pathname) => {
+    if (!mockPaths && !hintedMock && pathname.startsWith("/speedtest/")) {
+      hintedMock = true;
+      console.warn(
+        'Hint: speed test endpoints are not served by default. Run "comet-speedtest dev --mock" for local loopback endpoints.',
+      );
+    }
+  };
 
   const server = createServer(async (request, response) => {
     try {
+      const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
+      if (
+        mockPaths &&
+        (await handleMockRequest(request, response, url.pathname, mockPaths))
+      ) {
+        return;
+      }
+
       if (request.method !== "GET" && request.method !== "HEAD") {
+        maybeHintMock(url.pathname);
         response.writeHead(405);
         response.end("Method not allowed");
         return;
       }
 
-      const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
       const file = await findStaticFile(roots, url.pathname);
       if (!file) {
+        maybeHintMock(url.pathname);
         response.writeHead(404);
         response.end("Not found");
         return;
@@ -169,15 +198,26 @@ async function serve({ host, port, roots }) {
       }
       createReadStream(file).pipe(response);
     } catch (error) {
-      response.writeHead(500);
-      response.end(error instanceof Error ? error.message : String(error));
+      if (!response.headersSent) {
+        response.writeHead(500);
+        response.end(error instanceof Error ? error.message : String(error));
+      } else {
+        response.destroy();
+      }
     }
   });
 
   await new Promise((resolveServer) => {
     server.listen(port, host, resolveServer);
   });
-  console.log(`Comet production app running at http://${host}:${port}/`);
+  const address = server.address();
+  const actualPort = typeof address === "object" && address ? address.port : port;
+  console.log(`Comet production app running at http://${host}:${actualPort}/`);
+  if (mockPaths) {
+    console.log(
+      `Local mock endpoints active (loopback only): download=${mockPaths.download} upload=${mockPaths.upload} latency=${mockPaths.latency}`,
+    );
+  }
 }
 
 async function findStaticFile(roots, pathname) {
@@ -255,10 +295,12 @@ Options:
   --host <host>   Host for dev/preview. Default: 0.0.0.0
   --port <port>   Port for dev/preview. Default: 4173
   --root <path>   Project root. Default: current directory
+  --mock          Serve local loopback speed test endpoints in dev mode
 
-dev and preview serve static files only. The speed test endpoints in
-comet.config.json need their own server, and check does not contact them.
+dev and preview serve static files by default. Pass --mock to dev to test the UI
+locally against loopback endpoints before pointing comet.config.json at a real
+server. check never contacts the endpoints.
 
 Example:
-  comet-speedtest dev --port 5173 --root ./my-speedtest`);
+  comet-speedtest dev --mock --port 5173 --root ./my-speedtest`);
 }

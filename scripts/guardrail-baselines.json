@@ -1,7 +1,7 @@
 {
   "maxLines": {
     "packages/create-app/bin/create-comet-speedtest-app.js": 495,
-    "packages/create-app/scripts/prepare-templates.mjs": 606
+    "packages/create-app/scripts/prepare-templates.mjs": 600
   },
   "rawTimers": {},
   "effects": {

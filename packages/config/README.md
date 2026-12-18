@@ -13,6 +13,22 @@ This is the npm quick reference. The full guide lives in
 pnpm add @comet-speedtest/config
 ```
 
+### Editor autocomplete (JSON Schema)
+
+The package ships a Draft-07 JSON Schema at `@comet-speedtest/config/schema.json`.
+Reference it in `public/comet.config.json` for autocomplete and inline validation:
+
+```json
+{
+  "$schema": "./node_modules/@comet-speedtest/config/dist/comet.config.schema.json",
+  "targets": {
+    "download": "/speedtest/download/large.bin",
+    "upload": "/speedtest/upload",
+    "latency": "/speedtest/latency"
+  }
+}
+```
+
 ## Mental model
 
 There are two config shapes:

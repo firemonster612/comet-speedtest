@@ -300,40 +300,36 @@ describe(`formal invariants (seed=${BASE_SEED})`, () => {
       );
 
       let terminalCount = 0;
+      let terminalStatus: string | null = null;
       let eventsAfterTerminal = 0;
       let aborted = false;
-      const eventTypes: Array<SpeedTestEvent["type"]> = [
-        "start",
-        "phase-start",
-        "sample",
-        "phase-reset",
-        "window",
-        "latency-sample",
-        "phase-complete",
-        "result",
-        "error",
-      ];
-      const unsubs = eventTypes.map((type) =>
-        engine.on(type, () => {
-          if (terminalCount > 0) {
-            eventsAfterTerminal += 1;
-          }
-          if (type === "result" || type === "error") {
-            terminalCount += 1;
-          }
-          if (!aborted && abortOn === type) {
-            aborted = true;
+      const runController = new AbortController();
+      const abortViaSignal = rng() > 0.5;
+      const unsub = engine.subscribe((state, event) => {
+        if (terminalCount > 0) {
+          eventsAfterTerminal += 1;
+        }
+        if (event.type === "result" || event.type === "error") {
+          terminalCount += 1;
+          terminalStatus = state.status;
+        }
+        if (!aborted && abortOn === event.type) {
+          aborted = true;
+          if (abortViaSignal) {
+            runController.abort("property-abort");
+          } else {
             engine.stop("property-abort");
           }
-        }),
-      );
+        }
+      });
 
-      const outcome = await engine.run();
-      unsubs.forEach((u) => u());
+      const outcome = await engine.run({ signal: runController.signal });
+      unsub();
 
       expect(terminalCount, `seed=${BASE_SEED} trial=${trial}`).toBe(1);
       expect(eventsAfterTerminal, `seed=${BASE_SEED} trial=${trial}`).toBe(0);
       const state = engine.getState();
+      expect(terminalStatus, `seed=${BASE_SEED} trial=${trial}`).toBe(state.status);
       if (outcome.ok) {
         expect(state.status).toBe("complete");
         expect(state.phase).toBeNull();

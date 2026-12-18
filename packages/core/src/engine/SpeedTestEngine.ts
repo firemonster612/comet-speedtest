@@ -19,12 +19,13 @@ import type {
   SpeedTestPhase,
   SpeedTestRunOptions,
   SpeedTestState,
+  SpeedTestSubscriber,
   ThroughputPhase,
   Unsubscribe,
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
 import { EngineEventBus } from "./eventBus";
-import { initialState, makeRunId, toSpeedTestError } from "./lifecycle";
+import { initialState, makeRunId, settledState, toSpeedTestError } from "./lifecycle";
 import {
   type DeterministicPhaseAdapter,
   type PhaseEventSink,
@@ -37,6 +38,7 @@ import {
   cloneSpeedTestState,
   createRunDiagnostics,
   isNormalizedConfig,
+  linkRunAbortSignal,
   measurementBasisFor,
   resolveRunSelection,
   resolveRunTransports,
@@ -96,6 +98,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     const runId = makeRunId();
     const startedAt = new Date().toISOString();
     const controller = new AbortController();
+    const unlinkSignal = linkRunAbortSignal(controller, options.signal);
     this.activeController = controller;
     this.state = {
       ...initialState(),
@@ -129,6 +132,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.fallbackReasons = transports.fallbackReasons;
 
       this.events.emit({ type: "start", runId, config: this.config });
+      controller.signal.throwIfAborted();
 
       if (this.config.test.latency.reachabilityCheck && !this.adapter) {
         await assertTargetsReachable(this.config, selection, controller.signal);
@@ -212,6 +216,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         download: downloadResult,
         upload: uploadResult,
       });
+    } finally {
+      unlinkSignal();
     }
     this.settleRun(outcome, controller.signal.aborted);
     return outcome;
@@ -223,24 +229,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
    */
   private settleRun(outcome: RunOutcome, aborted: boolean): void {
     this.activeController = null;
-    if (outcome.ok) {
-      this.state = {
-        ...this.state,
-        status: "complete",
-        phase: null,
-        completedAt: outcome.result.completedAt,
-        result: outcome.result,
-      };
-      this.events.emit({ type: "result", result: outcome.result });
-      return;
-    }
-    this.state = {
-      ...this.state,
-      status: aborted ? "aborted" : "error",
-      completedAt: outcome.partial?.completedAt ?? new Date().toISOString(),
-      error: outcome.error,
-    };
-    this.events.emit({ type: "error", error: outcome.error });
+    this.state = settledState(this.state, outcome, aborted);
+    this.events.emit(
+      outcome.ok
+        ? { type: "result", result: outcome.result }
+        : { type: "error", error: outcome.error },
+    );
   }
 
   private failSelection(error: unknown): RunOutcome {
@@ -270,6 +264,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     handler: SpeedTestEventHandler<TEvent>,
   ): Unsubscribe {
     return this.events.on(event, handler);
+  }
+
+  subscribe(listener: SpeedTestSubscriber): Unsubscribe {
+    return this.events.onAny((event) => {
+      listener(cloneSpeedTestState(this.state), event);
+    });
   }
 
   getState(): SpeedTestState {

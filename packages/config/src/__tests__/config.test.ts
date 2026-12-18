@@ -7,6 +7,8 @@ import {
   RuntimeConfigError,
   validateConfig,
 } from "../index";
+import { buildRuntimeConfigJsonSchema } from "../jsonSchema";
+import { testFieldSchema } from "../schema";
 
 const minimal = {
   targets: {
@@ -744,5 +746,50 @@ describe("@comet-speedtest/config", () => {
         }),
       }),
     );
+  });
+
+  it("builds a Draft-07 JSON Schema matching testFieldSchema bounds and root fields", () => {
+    const schema = buildRuntimeConfigJsonSchema() as {
+      $schema: string;
+      required: string[];
+      properties: Record<string, unknown>;
+    };
+    expect(schema.$schema).toBe("http://json-schema.org/draft-07/schema#");
+    expect(schema.required).toEqual(["targets"]);
+    expect(Object.keys(schema.properties)).toEqual(
+      expect.arrayContaining([
+        "$schema",
+        "brand",
+        "theme",
+        "content",
+        "targets",
+        "targetProfiles",
+        "targetSelection",
+        "test",
+        "result",
+      ]),
+    );
+
+    const testProps = (
+      schema.properties.test as {
+        properties: Record<
+          string,
+          { properties: Record<string, Record<string, unknown>> }
+        >;
+      }
+    ).properties;
+    for (const field of testFieldSchema) {
+      const node = testProps[field.section]?.properties[field.key];
+      expect(node, `schema missing test.${field.section}.${field.key}`).toBeDefined();
+      if (field.min !== undefined) {
+        expect(node?.minimum).toBe(field.min);
+      }
+      if (field.max !== undefined) {
+        expect(node?.maximum).toBe(field.max);
+      }
+      if (field.allowed) {
+        expect(node?.enum).toEqual([...field.allowed]);
+      }
+    }
   });
 });

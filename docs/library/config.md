@@ -61,6 +61,11 @@ allowed.
 pnpm add @comet-speedtest/config
 ```
 
+The package also exports a Draft-07 JSON Schema at
+`@comet-speedtest/config/schema.json` (generated during build at
+`dist/comet.config.schema.json`) for `$schema` autocomplete and inline validation
+in `comet.config.json`.
+
 ## A minimal config
 
 The only required fields are the download and upload targets:

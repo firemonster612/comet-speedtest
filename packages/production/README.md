@@ -13,17 +13,19 @@ The package exposes commands, not React components:
 | `comet-speedtest preview` | Serve `dist/`                                                 |
 | `comet-speedtest --help`  | Show usage (also `-h` or `help`)                              |
 
-| Option          | Effect                   | Default           |
-| --------------- | ------------------------ | ----------------- |
-| `--host <host>` | Host for `dev`/`preview` | `0.0.0.0`         |
-| `--port <port>` | Port for `dev`/`preview` | `4173`            |
-| `--root <path>` | Project root             | Current directory |
+| Option          | Effect                                                  | Default           |
+| --------------- | ------------------------------------------------------- | ----------------- |
+| `--host <host>` | Host for `dev`/`preview`                                | `0.0.0.0`         |
+| `--port <port>` | Port for `dev`/`preview`                                | `4173`            |
+| `--root <path>` | Project root                                            | Current directory |
+| `--mock`        | Serve local loopback speed test endpoints in `dev` mode | Off               |
 
 Projects provide runtime files in `public/`, especially
 `public/comet.config.json`.
 
-`dev` and `preview` serve static files only. The speed test endpoints named in
-`comet.config.json` need their own server. Host them over **HTTPS with HTTP/2**
+`dev` and `preview` serve static files by default. Pass `--mock` (`comet-speedtest dev --mock`)
+to exercise the UI locally against built-in loopback endpoints before standing up
+real endpoints. For production, host speed test endpoints over **HTTPS with HTTP/2**
 (recommended; HTTP/1.1 works as a fallback via `xhr-chunked` but is not
 recommended). `check` validates the config structure without contacting them.
 See the

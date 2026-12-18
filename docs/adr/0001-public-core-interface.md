@@ -10,7 +10,7 @@ The root `@comet-speedtest/core` interface exported the concrete engine class, s
 
 ## Decision
 
-The root `@comet-speedtest/core` interface exposes `createSpeedTest`, speed-test/result types, result records, plans, quality scoring, and bufferbloat grading. Diagnostics helpers move to `@comet-speedtest/core/diagnostics`. Test adapters move to `@comet-speedtest/core/testing`.
+The root `@comet-speedtest/core` interface exposes `createSpeedTest`, target selection (`selectTarget`), speed-test/result types, result records, plans, quality scoring, and bufferbloat grading. Diagnostics helpers move to `@comet-speedtest/core/diagnostics`. Test adapters move to `@comet-speedtest/core/testing`.
 
 ## Consequences
 

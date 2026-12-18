@@ -918,6 +918,60 @@ describe("@comet-speedtest/core engine", () => {
     expect(worker.terminated).toBe(true);
     expect(pool.size()).toBe(0);
   });
+
+  it("streams cloned state snapshots through subscribe() and honors run({ signal })", async () => {
+    const engine = createTestSpeedTest(
+      {
+        targets: { download: "/d", upload: "/u" },
+        test: {
+          latency: { enabled: true, idleRequests: 2 },
+          sampling: {
+            intervalMs: 100,
+            samplesPerWindow: 1,
+            measuredWindowCount: 1,
+            warmupWindowCount: 0,
+          },
+        },
+      },
+      { measurementAdapter: new SyntheticMeasurementAdapter() },
+    );
+
+    const seen: Array<{ type: string; status: string; phase: string | null }> = [];
+    const unsubscribe = engine.subscribe((state, event) => {
+      seen.push({ type: event.type, status: state.status, phase: state.phase });
+      // Mutating the snapshot must not leak into engine internals.
+      state.status = "error";
+    });
+
+    const aborted = new AbortController();
+    aborted.abort("cancelled before start");
+    const preAborted = await engine.run({ signal: aborted.signal });
+    expect(preAborted).toMatchObject({ ok: false, error: { code: "aborted" } });
+    expect(seen.map((item) => item.type)).toEqual(["start", "error"]);
+    expect(seen.at(-1)?.status).toBe("aborted");
+
+    seen.length = 0;
+    const midRun = new AbortController();
+    const unsubMid = engine.subscribe((_state, event) => {
+      if (event.type === "phase-start" && event.phase === "download") {
+        midRun.abort("stop during download");
+      }
+    });
+    const cancelled = await engine.run({ signal: midRun.signal });
+    unsubMid();
+    expect(cancelled).toMatchObject({
+      ok: false,
+      error: { code: "aborted", phase: "download" },
+    });
+
+    unsubscribe();
+    seen.length = 0;
+    const okRun = await engine.run({
+      selection: { phases: ["idle-latency"], loadedLatency: false },
+    });
+    expect(okRun.ok).toBe(true);
+    expect(seen).toEqual([]);
+  });
 });
 
 class FakeWorker {

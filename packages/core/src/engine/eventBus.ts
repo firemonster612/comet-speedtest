@@ -24,6 +24,7 @@ function reportUncaught(error: unknown): void {
  */
 export class EngineEventBus {
   private readonly handlers = new Map<SpeedTestEvent["type"], Map<Listener, object>>();
+  private readonly anyHandlers = new Map<Listener, object>();
 
   on<TEvent extends SpeedTestEvent["type"]>(
     event: TEvent,
@@ -41,31 +42,45 @@ export class EngineEventBus {
     return () => registrations.delete(listener);
   }
 
+  onAny(handler: Listener): Unsubscribe {
+    if (!this.anyHandlers.has(handler)) {
+      this.anyHandlers.set(handler, {});
+    }
+    return () => this.anyHandlers.delete(handler);
+  }
+
   emit(event: SpeedTestEvent): void {
-    const registrations = this.handlers.get(event.type);
-    if (!registrations || registrations.size === 0) {
-      return;
-    }
-    if (registrations.size === 1) {
-      const entry = registrations.entries().next().value;
-      if (entry) {
-        try {
-          entry[0](event);
-        } catch (error) {
-          reportUncaught(error);
-        }
-      }
-      return;
-    }
-    for (const [listener, token] of [...registrations]) {
-      if (registrations.get(listener) !== token) {
-        continue;
-      }
+    dispatch(this.handlers.get(event.type), event);
+    dispatch(this.anyHandlers, event);
+  }
+}
+
+function dispatch(
+  registrations: Map<Listener, object> | undefined,
+  event: SpeedTestEvent,
+): void {
+  if (!registrations || registrations.size === 0) {
+    return;
+  }
+  if (registrations.size === 1) {
+    const entry = registrations.entries().next().value;
+    if (entry) {
       try {
-        listener(event);
+        entry[0](event);
       } catch (error) {
         reportUncaught(error);
       }
+    }
+    return;
+  }
+  for (const [listener, token] of [...registrations]) {
+    if (registrations.get(listener) !== token) {
+      continue;
+    }
+    try {
+      listener(event);
+    } catch (error) {
+      reportUncaught(error);
     }
   }
 }

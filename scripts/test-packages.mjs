@@ -114,7 +114,10 @@ async function checkConsumer(root, tarballs) {
     files: ["consumer.ts"],
   });
   run("pnpm", ["exec", "tsc", "-p", resolve(root, "tsconfig.json")]);
-  const imports = consumerEntryPoints.map((entry) => `await import("${entry}");`);
+  const imports = [
+    ...consumerEntryPoints.map((entry) => `await import("${entry}");`),
+    `await import("@comet-speedtest/config/schema.json", { with: { type: "json" } });`,
+  ];
   run("node", ["--input-type=module", "--eval", imports.join(" ")], root);
   for (const name of libraryPackages) {
     await checkDeclarationMaps(realpathSync(resolve(root, "node_modules", name)));

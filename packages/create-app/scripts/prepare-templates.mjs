@@ -82,6 +82,7 @@ async function createDeployableTemplate() {
     type: "module",
     scripts: {
       dev: "comet-speedtest dev",
+      "dev:mock": "comet-speedtest dev --mock",
       check: "comet-speedtest check",
       build: "comet-speedtest build",
       preview: "comet-speedtest preview",
@@ -107,9 +108,8 @@ __RUN_SCRIPT__ build
 __RUN_SCRIPT__ preview
 \`\`\`
 
-- \`dev\` serves the bundled Comet app with your \`public\` files on top.
-- \`check\` validates the structure of \`public/comet.config.json\`. It does not
-  contact the endpoints.
+- \`dev\` serves the bundled Comet app with your \`public\` files on top (use \`dev:mock\` to test locally against loopback endpoints).
+- \`check\` validates the structure of \`public/comet.config.json\`. It does not contact the endpoints.
 - \`build\` copies the app and your \`public\` files into \`dist\`.
 - \`preview\` serves the built app locally.
 
@@ -415,14 +415,9 @@ const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: {
-    alias: {
-      "@": resolve(projectRoot, "src"),
-    },
-  },
-  build: {
-    sourcemap: true,
-  },
+  optimizeDeps: { exclude: ["@comet-speedtest/core"] },
+  resolve: { alias: { "@": resolve(projectRoot, "src") } },
+  build: { sourcemap: true },
 });
 `,
   });
@@ -434,9 +429,8 @@ async function writeCoreFrontendFiles(root) {
     viteConfig: `import { defineConfig } from "vite";
 
 export default defineConfig({
-  build: {
-    sourcemap: true,
-  },
+  optimizeDeps: { exclude: ["@comet-speedtest/core"] },
+  build: { sourcemap: true },
 });
 `,
   });

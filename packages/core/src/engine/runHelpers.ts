@@ -285,6 +285,24 @@ export function isNormalizedConfig(
   return "diagnostics" in config && "configHash" in config.diagnostics;
 }
 
+export function linkRunAbortSignal(
+  controller: AbortController,
+  signal?: AbortSignal,
+): () => void {
+  if (!signal) {
+    return () => {};
+  }
+  const abortFromCaller = (): void => {
+    controller.abort(signal.reason ?? "Run aborted by caller signal.");
+  };
+  if (signal.aborted) {
+    abortFromCaller();
+    return () => {};
+  }
+  signal.addEventListener("abort", abortFromCaller, { once: true });
+  return () => signal.removeEventListener("abort", abortFromCaller);
+}
+
 export function cloneSpeedTestState(state: SpeedTestState): SpeedTestState {
   if (state.result !== null || state.error !== null) {
     return structuredCloneSafe(state);

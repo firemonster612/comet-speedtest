@@ -16,12 +16,14 @@ A run has three moving parts:
 1. An **engine**, created with `createSpeedTest(config, options?)`. The engine is
    stateful: it holds the normalized config and tracks whether a run is active.
    Create one engine and reuse it across runs, or create one per run; both work.
-2. **Events**, subscribed with `engine.on(...)`. Events stream live progress
-   while a run is in flight: throughput samples, latency samples, phase
+2. **Events**, subscribed with `engine.subscribe(...)` (all events with a cloned
+   state snapshot) or `engine.on(...)` (one event type). Events stream live
+   progress while a run is in flight: throughput samples, latency samples, phase
    transitions. Use them to drive a progress UI.
-3. An **outcome**, returned by `await engine.run()`. The outcome is the final
-   answer for one run. A measurement failure is a value on the outcome, not a
-   thrown exception.
+3. An **outcome**, returned by `await engine.run({ signal?, selection? })`. The
+   outcome is the final answer for one run. Pass an `AbortSignal` to cancel a run
+   without calling `engine.stop()`. A measurement failure is a value on the
+   outcome, not a thrown exception.
 
 Once a run finishes, the `SpeedTestResult` it produces is a plain data object.
 Everything else in the package operates on that result without re-running
@@ -32,12 +34,20 @@ activities.
 ## Install
 
 ```sh
-pnpm add @comet-speedtest/core @comet-speedtest/config
+pnpm add @comet-speedtest/core
 ```
 
-`@comet-speedtest/config` is listed alongside core because most callers also want
-the runtime config types and helpers. See `docs/library/config.md` for that
-package.
+Add `@comet-speedtest/config` too when you want `loadAndNormalizeConfig`,
+`validateConfig`, or the JSON Schema for `comet.config.json`. See
+`docs/library/config.md` for that package.
+
+### Bundler and SSR setup
+
+- **Vite:** add `optimizeDeps: { exclude: ["@comet-speedtest/core"] }` to
+  `vite.config.ts` so Vite does not pre-bundle the Web Worker entry URLs during
+  `vite dev`.
+- **Next.js / SSR:** call `createSpeedTest` and `engine.run()` in client-only
+  code.
 
 ## Entry points
 
@@ -45,12 +55,14 @@ The package has three import paths, separated so production code does not
 accidentally depend on test-only or low-level internals.
 
 - `@comet-speedtest/core` - the root. This is what production callers use:
-  `createSpeedTest`, the result types, `createResultRecord`, `compareAgainstPlan`,
-  `scoreConnectionQuality`, and `gradeBufferbloat`.
+  `createSpeedTest`, `selectTarget`, `TargetSelectionError`, the result types,
+  `createResultRecord`, `compareAgainstPlan`, `scoreConnectionQuality`, and
+  `gradeBufferbloat`.
 - `@comet-speedtest/core/diagnostics` - lower-level building blocks:
-  `selectTarget`, capability detection, transport resolution, latency
-  aggregation, percentile math, and throughput windowing. Reach for this only
-  when you need a piece of the pipeline on its own.
+  capability detection, transport resolution, latency aggregation, percentile
+  math, and throughput windowing (and `selectTarget` for backwards
+  compatibility). Reach for this only when you need a piece of the pipeline on
+  its own.
 - `@comet-speedtest/core/testing` - deterministic adapters for your own tests:
   `createTestSpeedTest` and `SyntheticMeasurementAdapter`. The root entry point
   does not accept a measurement adapter, which keeps test-only behavior off the
