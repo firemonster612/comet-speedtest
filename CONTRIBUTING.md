@@ -45,6 +45,20 @@ For public Interface changes, explain the compatibility impact. If a change
 makes callers learn more about internals, it probably belongs behind a narrower
 Module or subpath.
 
+### Guardrails
+
+`pnpm check` runs `pnpm guardrails` (`scripts/check-guardrails.mjs`), which
+enforces file-size limits, layer import boundaries, and bans on bare lint/type
+suppressions, raw timers, and raw React effects:
+
+- Existing exceptions live in `scripts/guardrail-baselines.json` and only
+  ratchet down. If your change lowers a file's count below its baseline, update
+  or remove that entry in `scripts/guardrail-baselines.json`.
+- Files listed in `scripts/formal-sync.json` are covered by property tests in
+  `packages/core/src/__tests__/formal.properties.test.ts`. When you edit a
+  covered file, review and update those properties, then run
+  `node scripts/update-formal-sync.mjs`.
+
 ## Architecture Notes
 
 The current architectural decisions live in `docs/adr/`. Read the ADRs before

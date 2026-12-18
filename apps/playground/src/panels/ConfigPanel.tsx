@@ -5,11 +5,11 @@ import {
   AlertDescription,
 } from "@comet-speedtest/internal-ui/components/ui/alert";
 import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
-import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
-import { Textarea } from "@comet-speedtest/internal-ui/components/ui/textarea";
 import { RefreshCcw, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { Input } from "../components/ui/input";
+import { Textarea } from "../components/ui/textarea";
 import { Field, Panel, useDraftText } from "./shared";
 
 export function ConfigPanel({

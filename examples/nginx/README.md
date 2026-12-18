@@ -37,6 +37,7 @@ deployment setup).
 Create the download file before running a real test:
 
 ```sh
+mkdir -p /usr/share/nginx/html/speedtest/download
 truncate --size 10G /usr/share/nginx/html/speedtest/download/large.bin
 ```
 

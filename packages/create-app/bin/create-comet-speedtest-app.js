@@ -26,6 +26,7 @@ Options:
   --no-nginx               Do not copy the NGINX example
   --install, --no-install  Install dependencies. Default: --install
   --git, --no-git          Initialize a git repository. Default: --git
+  -y, --yes                Accept defaults for any prompt not set by a flag
   -h, --help               Show this help
 
 Non-interactive runs also use the brand name "${defaultBrandName}", no result
@@ -59,7 +60,7 @@ async function main() {
     return;
   }
   const cli = parseArgs(args);
-  const prompt = createPrompt();
+  const prompt = createPrompt(cli.yes);
   const projectName = cli.target ?? (await promptText(prompt, "Project name"));
   if (!projectName) {
     throw new Error("Project name is required.");
@@ -112,6 +113,7 @@ function parseArgs(args) {
     packageManager: undefined,
     target: undefined,
     endpointKind: undefined,
+    yes: false,
   };
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
@@ -137,6 +139,8 @@ function parseArgs(args) {
       cli.endpointKind = "nginx";
     } else if (arg === "--no-nginx") {
       cli.nginx = false;
+    } else if (arg === "-y" || arg === "--yes") {
+      cli.yes = true;
     } else if (arg === "--package-manager" || arg === "--pm") {
       cli.packageManager = requireValue(args, index, arg);
       validatePackageManager(cli.packageManager);
@@ -174,9 +178,9 @@ function detectPackageManager() {
   return match?.[1] ?? null;
 }
 
-function createPrompt() {
+function createPrompt(yes) {
   return {
-    isInteractive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+    isInteractive: !yes && Boolean(process.stdin.isTTY && process.stdout.isTTY),
     input: process.stdin,
     output: process.stdout,
   };

@@ -4,5 +4,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["playwright.config.ts", "tests/browser/**/*.ts"]
+  "include": ["oxlint.config.ts", "playwright.config.ts", "tests/browser/**/*.ts"]
 }

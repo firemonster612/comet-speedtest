@@ -11,13 +11,16 @@
     "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:",
     "@comet-speedtest/config": "workspace:*",
     "@comet-speedtest/internal-ui": "workspace:*",
+    "class-variance-authority": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },
   "devDependencies": {
+    "@comet-speedtest/production": "workspace:*",
     "@vitejs/plugin-react": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

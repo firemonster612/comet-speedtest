@@ -8,16 +8,6 @@
         "scripts/*.mjs",
         "vitest-react-setup.ts",
         "workspace-vite-aliases.ts"
-      ],
-      "ignoreDependencies": [
-        "@vitejs/plugin-react",
-        "class-variance-authority",
-        "clsx",
-        "lucide-react",
-        "react",
-        "react-dom",
-        "tailwind-merge",
-        "vitest"
       ]
     },
     "packages/config": {

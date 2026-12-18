@@ -1,15 +1,5 @@
 import type { RuntimeConfig } from "@comet-speedtest/config";
 import { type TestFieldSpec, testFieldDefault } from "@comet-speedtest/config/fields";
-import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@comet-speedtest/internal-ui/components/ui/select";
-import { Switch } from "@comet-speedtest/internal-ui/components/ui/switch";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -18,6 +8,17 @@ import {
   useRef,
   useState,
 } from "react";
+
+import { Input } from "../components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
+import { Switch } from "../components/ui/switch";
 
 export type ConfigUpdater = (mutator: (config: RuntimeConfig) => RuntimeConfig) => void;
 

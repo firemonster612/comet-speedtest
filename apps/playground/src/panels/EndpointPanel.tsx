@@ -1,9 +1,9 @@
 import type { RuntimeConfig } from "@comet-speedtest/config";
 import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
-import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Activity } from "lucide-react";
 import { useState } from "react";
 
+import { Input } from "../components/ui/input";
 import { type ConfigUpdater, Field, Panel, useDraftText } from "./shared";
 
 export function EndpointPanel({

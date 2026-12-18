@@ -35,7 +35,7 @@
   "scripts": {
     "build": "node scripts/prepare-templates.mjs",
     "prepack": "pnpm build",
-    "test": "pnpm build && node --test test/*.test.js",
+    "test": "sh -c '[ \"$COMET_SKIP_BUILD\" = 1 ] || pnpm build' && node --test test/*.test.js",
     "typecheck": "node --check bin/create-comet-speedtest-app.js && node --check bin/endpoint-setup.js && node --check bin/fs-utils.js && node --check bin/project-scaffold.js && node --check scripts/prepare-templates.mjs && node --check scripts/vite-templates.mjs"
   },
   "dependencies": {
