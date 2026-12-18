@@ -16,7 +16,7 @@ const baselines = JSON.parse(
 );
 
 const MAX_FILE_LINES = 400;
-const SOURCE_ROOTS = ["apps", "internal", "packages", "scripts"];
+const SOURCE_ROOTS = ["apps", "packages", "scripts"];
 const IGNORED_DIRS = new Set([
   "dist",
   "dist-templates",
@@ -185,7 +185,7 @@ function checkRawEffects(sourceFiles) {
   for (const { rel, content } of sourceFiles) {
     if (
       !rel.startsWith("apps/") &&
-      !rel.startsWith("internal/") &&
+      !rel.startsWith("packages/widget/src/") &&
       !rel.startsWith("packages/core/src/react")
     ) {
       continue;
@@ -227,7 +227,7 @@ function checkLayerImports(sourceFiles) {
       if (
         rel.startsWith("packages/config/src/") &&
         (specifier.startsWith("@comet-speedtest/core") ||
-          specifier.startsWith("@comet-speedtest/internal-ui") ||
+          specifier.startsWith("@comet-speedtest/widget") ||
           specifier.includes("/apps/"))
       ) {
         violations.push(
@@ -236,7 +236,7 @@ function checkLayerImports(sourceFiles) {
       }
       if (
         rel.startsWith("packages/core/src/") &&
-        (specifier.startsWith("@comet-speedtest/internal-ui") ||
+        (specifier.startsWith("@comet-speedtest/widget") ||
           specifier.includes("/apps/"))
       ) {
         violations.push(
@@ -253,11 +253,19 @@ function checkLayerImports(sourceFiles) {
         );
       }
       if (
-        (rel.startsWith("apps/") || rel.startsWith("internal/")) &&
-        /packages\/(?:core|config)\/src\//.test(specifier)
+        specifier.startsWith("@comet-speedtest/widget/src/") &&
+        !rel.startsWith("apps/playground/src/")
       ) {
         violations.push(
-          `${rel}: do not import "${specifier}" directly; import from "@comet-speedtest/core" or "@comet-speedtest/config".`,
+          `${rel}: only the workspace playground may import widget internals ("${specifier}"). Use the exports of "@comet-speedtest/widget".`,
+        );
+      }
+      if (
+        (rel.startsWith("apps/") || rel.startsWith("packages/widget/src/")) &&
+        /packages\/(?:core|config|widget)\/src\//.test(specifier)
+      ) {
+        violations.push(
+          `${rel}: do not import "${specifier}" by path; import the "@comet-speedtest/*" package.`,
         );
       }
       if (

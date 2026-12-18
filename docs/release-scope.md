@@ -2,11 +2,11 @@
 
 Comet currently has two release tracks:
 
-- Published library Modules: `@comet-speedtest/core` and `@comet-speedtest/config`.
+- Published library Modules: `@comet-speedtest/core`, `@comet-speedtest/config`
+  and `@comet-speedtest/widget`.
 - Published distribution Modules: `@comet-speedtest/production` and
   `@comet-speedtest/create-app`.
-- Repository-owned app implementation: the Production app in `apps/production`
-  and private UI in `internal/ui`.
+- Repository-owned app implementation: the Production app in `apps/production`.
 
 ## Published Libraries
 
@@ -18,6 +18,11 @@ Adapters do not become part of the default production Interface by accident.
 `@comet-speedtest/config` is the publishable Runtime config Module. It owns schema,
 defaults, validation, normalization, and export helpers for apps and library
 callers.
+
+`@comet-speedtest/widget` is the publishable first-party UI Module (ADR 0007).
+Its Interface is `SpeedTestWidget`, `ThemeToggle`, their prop types, the scoped
+`styles.css`, the CSS tokens on the widget root, and the `data-comet` test hooks.
+Its shadcn primitives, hooks and helpers are internal.
 
 These are the library packages intended for custom speed test clients.
 
@@ -39,14 +44,11 @@ tree.
 The workspace root remains private and exists for repository coordination,
 scripts, and dependency catalogs.
 
-`@comet-speedtest/internal-ui` remains private/internal. It is an app-facing React
-UI Module used by the Production app and Playground, not a public package with a
-stable npm Interface. Source app generation copies its implementation into
-`src/comet-ui`, after which the generated project owns that source.
-
 `apps/production` remains private. The Production app is canonical first-party
 source that builds the bundled static app shipped by
-`@comet-speedtest/production`.
+`@comet-speedtest/production`, and the app shell Source app generation copies.
+It uses only the widget's public Interface.
 
 `apps/playground` remains private. The Playground is the engineering workbench for
 tuning Runtime config, endpoints, theme, sampling, latency, and throughput live.
+It is the one workspace consumer allowed to import the widget's internals.

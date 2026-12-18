@@ -14,8 +14,8 @@ import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Verifies what users install: packs the publishable packages from a clean state,
-// compiles a consumer against the packed config and core, checks their declaration
-// maps resolve, and builds a project from every create-app mode.
+// compiles consumers against the packed config, core and widget, checks their
+// declaration maps resolve, and builds a project from every create-app mode.
 
 const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const rootPackageManager = JSON.parse(
@@ -27,12 +27,14 @@ const configVersion = JSON.parse(
 const packageNames = {
   config: "@comet-speedtest/config",
   core: "@comet-speedtest/core",
+  widget: "@comet-speedtest/widget",
   production: "@comet-speedtest/production",
   createApp: "@comet-speedtest/create-app",
 };
 const internalDependencies = {
   config: [],
   core: ["config"],
+  widget: ["config", "core"],
   production: ["config"],
   createApp: [],
 };
@@ -43,13 +45,14 @@ const createAppModes = [
   { name: "source", args: ["--source"], scripts: ["check"] },
   { name: "core", args: ["--core"], scripts: ["check"] },
 ];
-const libraryPackages = [packageNames.config, packageNames.core];
+const libraryPackages = [packageNames.config, packageNames.core, packageNames.widget];
 const consumerEntryPoints = [
   "@comet-speedtest/config",
   "@comet-speedtest/core",
   "@comet-speedtest/core/diagnostics",
   "@comet-speedtest/core/react",
   "@comet-speedtest/core/testing",
+  "@comet-speedtest/widget",
 ];
 
 const tempRoot = await mkdtemp(resolve(tmpdir(), "comet-package-smoke-"));
@@ -58,6 +61,7 @@ try {
   for (const relativeDir of [
     "packages/config/dist",
     "packages/core/dist",
+    "packages/widget/dist",
     "packages/production/dist-app",
     "packages/create-app/dist-templates",
   ]) {
@@ -110,15 +114,16 @@ async function checkConsumer(root, tarballs) {
   await writePackageJson(root, {
     [packageNames.config]: `file:${tarballs.config}`,
     [packageNames.core]: `file:${tarballs.core}`,
-    // The optional peer of @comet-speedtest/core/react.
+    [packageNames.widget]: `file:${tarballs.widget}`,
+    // The optional peer of @comet-speedtest/core/react, and the widget's peers.
     react: "19.2.7",
+    "react-dom": "19.2.7",
     "@types/react": "19.2.17",
   });
   await installFromTarballs(root, tarballs);
-  await copyFile(
-    resolve(workspaceRoot, "docs/npm-smoke/consumer.ts"),
-    resolve(root, "consumer.ts"),
-  );
+  for (const file of ["consumer.ts", "widget-consumer.tsx"]) {
+    await copyFile(resolve(workspaceRoot, "docs/npm-smoke", file), resolve(root, file));
+  }
   // NodeNext is the strictest resolver for `exports` and declaration imports, and
   // skipLibCheck stays off so the packed declarations are checked too.
   await writeJson(resolve(root, "tsconfig.json"), {
@@ -128,16 +133,22 @@ async function checkConsumer(root, tarballs) {
       moduleResolution: "NodeNext",
       lib: ["ES2022", "DOM", "DOM.Iterable"],
       types: [],
+      jsx: "react-jsx",
       strict: true,
       noEmit: true,
       skipLibCheck: false,
     },
-    files: ["consumer.ts"],
+    files: ["consumer.ts", "widget-consumer.tsx"],
   });
   run("pnpm", ["exec", "tsc", "-p", resolve(root, "tsconfig.json")]);
   const imports = [
     ...consumerEntryPoints.map((entry) => `await import("${entry}");`),
     `await import("@comet-speedtest/config/schema.json", { with: { type: "json" } });`,
+    // The stylesheet export and the font it references both ship.
+    `const css = new URL(import.meta.resolve("@comet-speedtest/widget/styles.css"));`,
+    `const { readFileSync } = await import("node:fs");`,
+    `const font = /url\\(["']?([^"')]+)/.exec(readFileSync(css, "utf8"))[1];`,
+    `readFileSync(new URL(font, css));`,
   ];
   run("node", ["--input-type=module", "--eval", imports.join(" ")], root);
   for (const name of libraryPackages) {
@@ -229,13 +240,10 @@ async function assertGeneratedFiles(root, modeName) {
       }
     }
   }
-  if (modeName === "source") {
-    for (const primitive of ["input", "select", "switch", "tabs", "textarea"]) {
-      const path = resolve(root, `src/comet-ui/components/ui/${primitive}.tsx`);
-      if (existsSync(path)) {
-        throw new Error(`source generated project should not copy ${primitive}.tsx.`);
-      }
-    }
+  if (modeName === "source" && existsSync(resolve(root, "src/comet-ui"))) {
+    throw new Error(
+      "source generated project should depend on the widget, not copy it.",
+    );
   }
 }
 

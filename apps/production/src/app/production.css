@@ -1,8 +1,42 @@
+/*
+ * The page shell. The widget styles only itself, so the page margin and
+ * background live here. The shell defines Comet's default tokens for what
+ * renders outside the widget (loading, a config error); inside the widget its
+ * own theme tokens take over, so `.production-notice` reads the same names in
+ * both places.
+ */
+body {
+  margin: 0;
+}
+
 .production-shell {
+  --background: light-dark(#f7f6ff, #1b1633);
+  --foreground: light-dark(#231b40, #f7f5ff);
+  --card: light-dark(#ffffff, #251f40);
+  --muted-foreground: light-dark(#5e5776, #beb7d7);
+  --border: light-dark(#d9d5ea, #484161);
+  --primary: light-dark(#5834df, #ad9aff);
+  --destructive: light-dark(#ac1241, #ff94a9);
+  --radius: 6px;
+
+  color-scheme: light dark;
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-height: 100svh;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family:
+    "Comet Space Grotesk", "Avenir Next", "Helvetica Neue", ui-sans-serif, system-ui,
+    sans-serif;
+}
+
+.production-shell[data-color-scheme="light"] {
+  color-scheme: light;
+}
+
+.production-shell[data-color-scheme="dark"] {
+  color-scheme: dark;
 }
 
 .production-theme {
@@ -12,6 +46,94 @@
   right: clamp(1.25rem, 4vw, 4rem);
 }
 
+/* Room for the theme toggle beside the brand. */
 .production-shell .ls-brand {
   padding-right: 8rem;
+}
+
+.production-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.production-spinner {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: production-spin 1s linear infinite;
+}
+
+@keyframes production-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.production-error {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 36rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+.production-notice {
+  position: relative;
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.5rem 3rem 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background-color: var(--card);
+  color: var(--destructive);
+  font-size: 0.875rem;
+  line-height: 1.43;
+  overflow-wrap: anywhere;
+}
+
+.production-notice strong {
+  font-weight: 500;
+}
+
+.production-notice p {
+  margin: 0;
+}
+
+.production-notice code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+}
+
+.production-notice button {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.production-notice button svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .production-spinner {
+    animation: none;
+  }
 }

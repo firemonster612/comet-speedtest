@@ -4,8 +4,7 @@
   "effects": {
     "apps/playground/src/app/PlaygroundApp.tsx": 2,
     "apps/production/src/app/ProductionApp.tsx": 1,
-    "internal/ui/src/hooks/useCountUp.ts": 1,
-    "internal/ui/src/hooks/useTheme.ts": 1,
-    "packages/core/src/react/useSpeedTest.ts": 1
+    "packages/core/src/react/useSpeedTest.ts": 1,
+    "packages/widget/src/hooks/useCountUp.ts": 1
   }
 }

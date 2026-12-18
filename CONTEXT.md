@@ -13,7 +13,8 @@ Comet is a browser-first speed test toolkit with two deliverables: a core librar
 - **Production app**: the deployable customer-facing app that loads `/comet.config.json`, selects a target profile when configured, runs the widget, and optionally submits a result record.
 - **Create command**: the project generator that creates a deployable configured app, a source app based on the Comet UI, or a minimal core-library example without requiring users to clone the monorepo.
 - **Deployable configured app**: a small generated project that owns `public/comet.config.json` and brand assets while delegating app serving and builds to `@comet-speedtest/production`.
-- **Source app**: a generated standalone Vite app that receives a copied, local `src/comet-ui` implementation based on the first-party UI. The user owns that source after creation.
+- **Source app**: a generated standalone Vite app that owns the app shell (the production app source) and renders `SpeedTestWidget` from `@comet-speedtest/widget`. The user owns the shell; the widget updates by version bump.
+- **Widget**: `SpeedTestWidget` in `@comet-speedtest/widget`, the published first-party UI. Its CSS is scoped to its root and its theme lives on that root.
 - **Playground**: the engineering console for tuning runtime config, endpoints, theme, sampling, latency, throughput, and diagnostics.
 
 ## Architectural Vocabulary
@@ -22,4 +23,4 @@ Comet is a browser-first speed test toolkit with two deliverables: a core librar
 - Diagnostic and test-only seams live on explicit subpaths so production callers do not learn internal transport, sampling, or synthetic adapter details by accident.
 - Runtime config compatibility is strict for malformed known sections and lenient for unknown fields unless strict mode is requested.
 - Workspace apps and tests consume source through Vite/Vitest aliases; published package interfaces continue to point at `dist`.
-- First-party UI lives in an internal private module. It is never a public npm interface; it is either bundled behind the production app commands or copied into a source app.
+- First-party UI is the published `@comet-speedtest/widget` (ADR 0007). Its interface is `SpeedTestWidget`, `ThemeToggle`, their props, the scoped stylesheet, its CSS tokens and its `data-comet` test hooks; primitives and hooks stay internal.

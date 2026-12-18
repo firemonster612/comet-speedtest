@@ -30,7 +30,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
       borderColor: "#484161",
     },
     fontFamily:
-      '"Space Grotesk", "Avenir Next", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif',
+      '"Comet Space Grotesk", "Avenir Next", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif',
     radius: "6px",
   },
   content: {

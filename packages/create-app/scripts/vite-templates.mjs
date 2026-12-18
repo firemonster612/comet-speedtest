@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { collectFiles } from "../bin/fs-utils.js";
@@ -8,9 +8,6 @@ export async function createSourceTemplate(
   { workspaceRoot, versions, catalogVersion, endpointSetupSection, oxfmtConfig },
 ) {
   await cp(resolve(workspaceRoot, "apps/production/src"), resolve(root, "src"), {
-    recursive: true,
-  });
-  await cp(resolve(workspaceRoot, "internal/ui/src"), resolve(root, "src/comet-ui"), {
     recursive: true,
   });
   await removeTests(resolve(root, "src"));
@@ -23,33 +20,27 @@ export async function createSourceTemplate(
     resolve(root, "public/fonts"),
     { recursive: true },
   );
-  await rewriteInternalUiImports(resolve(root, "src"));
   await writeJson(resolve(root, "package.json"), {
     name: "__PROJECT_NAME__",
     private: true,
     type: "module",
     scripts: viteScripts(),
     dependencies: {
-      "@base-ui/react": catalogVersion("@base-ui/react"),
       "@comet-speedtest/config": `^${versions.config}`,
       "@comet-speedtest/core": `^${versions.core}`,
-      "class-variance-authority": catalogVersion("class-variance-authority"),
-      clsx: catalogVersion("clsx"),
+      "@comet-speedtest/widget": `^${versions.widget}`,
       "lucide-react": catalogVersion("lucide-react"),
       react: catalogVersion("react"),
       "react-dom": catalogVersion("react-dom"),
-      "tailwind-merge": catalogVersion("tailwind-merge"),
     },
     devDependencies: {
       "@comet-speedtest/production": `^${versions.production}`,
-      "@tailwindcss/vite": catalogVersion("@tailwindcss/vite"),
       "@types/node": catalogVersion("@types/node"),
       "@types/react": catalogVersion("@types/react"),
       "@types/react-dom": catalogVersion("@types/react-dom"),
       "@vitejs/plugin-react": catalogVersion("@vitejs/plugin-react"),
       oxfmt: catalogVersion("oxfmt"),
       oxlint: catalogVersion("oxlint"),
-      tailwindcss: catalogVersion("tailwindcss"),
       typescript: catalogVersion("typescript"),
       vite: catalogVersion("vite"),
     },
@@ -59,19 +50,12 @@ export async function createSourceTemplate(
     jsx: "react-jsx",
     oxfmtConfig,
     oxlintPlugins: ["typescript", "react"],
-    viteConfig: `import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
-import tailwindcss from "@tailwindcss/vite";
+    viteConfig: `import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-const projectRoot = fileURLToPath(new URL(".", import.meta.url));
-
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), ...(mode === "mock" ? [cometMockEndpoints()] : [])],
-  resolve: { alias: { "@": resolve(projectRoot, "src") } },
+  plugins: [react(), ...(mode === "mock" ? [cometMockEndpoints()] : [])],
   build: { sourcemap: true },
 }));
 `,
@@ -82,9 +66,11 @@ export default defineConfig(({ mode }) => ({
 
 Source Comet speed test app.
 
-The Comet UI source has been copied into \`src/comet-ui\`. It is now your code to
-modify. The app still uses \`@comet-speedtest/core\` and
-\`@comet-speedtest/config\` for measurement and runtime config.
+This project owns the app shell around the speed test: page layout, loading and
+error states, the theme toggle, and result submission. The speed test itself is
+\`SpeedTestWidget\` from \`@comet-speedtest/widget\`, so you get widget fixes by
+bumping its version. \`@comet-speedtest/core\` and \`@comet-speedtest/config\`
+handle measurement and runtime config.
 
 ## Commands
 
@@ -105,19 +91,23 @@ __RUN_SCRIPT__ preview
 ## Project layout
 
 - \`src/main.tsx\` boots the app.
-- \`src/comet-ui\` contains the copied Comet UI source. Edit this directory when
-  changing layout, styling, labels, or controls.
+- \`src/app/ProductionApp.tsx\` is the app shell: it loads the runtime config,
+  renders \`SpeedTestWidget\`, and submits results. Anything you render as the
+  widget's children appears below its results, inside its theme.
+- \`src/app/production.css\` styles the page around the widget. Plain CSS; add
+  Tailwind or anything else only if you want it.
 - \`public/comet.config.json\` controls branding, endpoint URLs, target
   selection, and result submission at runtime.
 - \`public/logo.svg\` and \`public/favicon.svg\` are the default brand assets.
 - \`deploy/nginx\` is present when you chose the NGINX examples during creation.
 
 ${endpointSetupSection}
-## Source ownership
+## Customizing
 
-This template intentionally gives you the UI source instead of depending on a
-Comet UI package. Treat \`src/comet-ui\` as application code: rename files,
-delete parts you do not need, and adapt it to your product.
+Labels, branding, and colors come from \`public/comet.config.json\`. Layout
+around the widget is yours in \`src/app\`. The widget's props, CSS tokens, and
+stable \`data-comet\` test hooks are documented in the
+[\`@comet-speedtest/widget\` README](https://github.com/firemonster612/comet-speedtest/tree/main/packages/widget#readme).
 `,
   );
   await writeDefaultAssets(root);
@@ -305,9 +295,6 @@ async function writeCommonFrontendFiles(
     noImplicitOverride: true,
     skipLibCheck: true,
     noEmit: true,
-    paths: {
-      "@/*": ["./src/*"],
-    },
   };
   if (jsx) {
     compilerOptions.jsx = jsx;
@@ -326,20 +313,6 @@ export default defineConfig({
 });
 `,
   );
-}
-
-async function rewriteInternalUiImports(root) {
-  const files = await collectFiles(root);
-  for (const file of files) {
-    if (!/\.(css|ts|tsx)$/.test(file)) {
-      continue;
-    }
-    const text = await readFile(file, "utf8");
-    await writeFile(
-      file,
-      text.replaceAll("@comet-speedtest/internal-ui", "@/comet-ui"),
-    );
-  }
 }
 
 async function removeTests(root) {

@@ -76,6 +76,7 @@ describe("applyTheme", () => {
           },
         },
         root,
+        "light",
       );
       const fg = parseHex(root.style.getPropertyValue("--primary-foreground")).slice(
         0,
@@ -98,6 +99,7 @@ describe("applyTheme", () => {
         },
       },
       root,
+      "light",
     );
 
     expect(root.style.getPropertyValue("--download-ink")).toBe("#231b40");
@@ -113,6 +115,7 @@ describe("applyTheme", () => {
         dark: { backgroundColor: "#ffffff" },
       },
       darkOnWhite,
+      "dark",
     );
     const white: Rgb = [255, 255, 255];
     const darkCard: Rgb = [37, 31, 64]; // default dark surfaceColor #251f40
@@ -161,6 +164,7 @@ describe("applyTheme", () => {
         },
       },
       blackCard,
+      "light",
     );
     expect(
       wcagContrast(
@@ -183,6 +187,7 @@ describe("applyTheme", () => {
         },
       },
       translucent,
+      "dark",
     );
     const fillRgb = compositeOver(parseHex("#00000033"), white);
     expect(

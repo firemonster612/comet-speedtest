@@ -19,7 +19,7 @@ function getReducedMotionSnapshot(): boolean {
 }
 
 /** Live-updating `(prefers-reduced-motion: reduce)` flag. */
-export function usePrefersReducedMotion(): boolean {
+function usePrefersReducedMotion(): boolean {
   return useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,

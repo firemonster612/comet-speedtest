@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["docs/npm-smoke/consumer.ts"],
+  "ignore": ["docs/npm-smoke/consumer.ts", "docs/npm-smoke/widget-consumer.tsx"],
   "workspaces": {
     ".": {
       "entry": [
@@ -27,6 +27,9 @@
     },
     "packages/create-app": {
       "entry": ["bin/*.js", "scripts/*.mjs", "test/*.js"]
+    },
+    "packages/widget": {
+      "entry": ["scripts/*.mjs"]
     }
   }
 }

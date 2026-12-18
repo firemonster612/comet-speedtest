@@ -213,6 +213,29 @@ describe("useSpeedTest", () => {
     expect(controller.error?.code).toBe("download-failed");
   });
 
+  it("reports the engine's run id to onStart, and not for a concurrent start", async () => {
+    mount();
+    await act(async () => {
+      root.render(<Harness config={makeConfig("one")} />);
+    });
+    const started: string[] = [];
+    let run!: Promise<RunOutcome | null>;
+    await act(async () => {
+      run = controller.start(undefined, (runId) => started.push(runId));
+    });
+    await expect(
+      controller.start(undefined, (runId) => started.push(`second:${runId}`)),
+    ).resolves.toBeNull();
+
+    let outcome: RunOutcome | null = null;
+    await act(async () => {
+      await adapter.pending[0]?.succeed();
+      outcome = await run;
+    });
+    expect(started).toEqual([controller.state.runId]);
+    expect(outcome).toMatchObject({ ok: true, result: { runId: started[0] } });
+  });
+
   it("stops the active run on unmount, including under StrictMode", async () => {
     mount();
     await act(async () => {

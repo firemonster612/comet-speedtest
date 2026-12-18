@@ -11,6 +11,66 @@ test("production app loads runtime config and renders the speed test widget", as
     page.getByRole("heading", { name: "Internet Speed Test" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /go/i })).toBeEnabled();
+  // The pre-data-comet selectors hosts already use keep working.
+  await expect(page.locator('.ls-widget[data-status="idle"] .ls-launch')).toBeVisible();
+});
+
+test("widget styles and host styles stay on their own side", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4173/");
+  const widget = page.locator('[data-comet="widget"]');
+  await expect(widget.locator('[data-comet="action"]')).toBeVisible();
+
+  // A host page with its own global rules and tokens, and its own elements.
+  await page.addStyleTag({
+    content: `:root { --primary: rgb(0, 255, 0); } button { background: rgb(255, 0, 0); }`,
+  });
+  await page.evaluate(() => {
+    const host = document.createElement("div");
+    host.id = "host";
+    host.innerHTML = "<button>Host</button><ul><li>Item</li></ul><h1>Host</h1>";
+    document.body.append(host);
+  });
+  const style = (selector: string, property: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate(
+        (element, name) => getComputedStyle(element).getPropertyValue(name),
+        property,
+      );
+
+  // Host rules don't reach in: the widget's scoped reset and tokens win.
+  expect(await style('[data-comet="widget"]', "--primary")).toBe("#5834df");
+  expect(await style('[data-comet="action"]', "background-color")).toBe(
+    "rgb(255, 255, 255)",
+  );
+  expect(await style(".production-theme button", "background-color")).toBe(
+    "rgba(0, 0, 0, 0)",
+  );
+
+  // Widget rules don't reach out: host elements keep host and browser styles.
+  expect(await style("html", "--primary")).toBe("rgb(0, 255, 0)");
+  expect(await page.locator("html").getAttribute("data-color-scheme")).toBeNull();
+  expect(await style("#host button", "background-color")).toBe("rgb(255, 0, 0)");
+  expect(await style("#host button", "font-family")).not.toContain("Comet");
+  expect(await style("#host ul", "list-style-type")).toBe("disc");
+  expect(await style("#host ul", "padding-left")).toBe("40px");
+  expect(await style("#host h1", "font-size")).toBe("32px");
+});
+
+test("a failed run shows the widget's error notice", async ({ page }) => {
+  await routeFixtureSpeedTest(page);
+  await page.route("**/fixture/download.bin**", (route) =>
+    route.fulfill({ status: 500 }),
+  );
+
+  await page.goto("http://127.0.0.1:4173/");
+  await page.locator('[data-comet="action"]').click();
+
+  const widget = page.locator('[data-comet="widget"]');
+  await expect(widget).toHaveAttribute("data-status", "error", { timeout: 15_000 });
+  await expect(widget.locator('[data-comet="error"]')).toBeVisible();
+  await expect(widget.locator('[data-comet="status"]')).toHaveText("Test failed.");
 });
 
 test("production app completes a real worker-backed run against fixture endpoints", async ({
@@ -30,9 +90,27 @@ test("production app completes a real worker-backed run against fixture endpoint
   await expect(quality.getByText("Gaming", { exact: true })).toBeVisible();
   await expect(quality.getByText("Streaming", { exact: true })).toBeVisible();
   await expect(quality.getByText("Video calls", { exact: true })).toBeVisible();
-  const results = page.locator(".ls-results");
-  await expect(results.locator("strong")).toHaveCount(2);
-  await expect(results.getByText("Mbps", { exact: true })).toHaveCount(2);
+
+  const widget = page.locator('[data-comet="widget"]');
+  await expect(widget).toHaveAttribute("data-status", "complete");
+  await expect(widget.locator('[data-comet="status"]')).toHaveText("Test complete.");
+  for (const metric of [
+    "download",
+    "upload",
+    "idle-latency",
+    "download-latency",
+    "upload-latency",
+    "jitter",
+  ]) {
+    await expect(widget.locator(`[data-comet-metric="${metric}"]`)).toHaveAttribute(
+      "data-comet-value",
+      /^\d+(\.\d+)?(e[+-]?\d+)?$/,
+    );
+  }
+
+  // Tooltips portal into the widget root, inside its scope and theme.
+  await widget.getByRole("button", { name: "About Download", exact: true }).hover();
+  await expect(widget.locator('[data-slot="tooltip-content"]')).toBeVisible();
 });
 
 test("production result submission posts once per completed run", async ({
@@ -162,22 +240,19 @@ test("production applies theme variables from runtime config", async ({ page }) 
   });
 
   await page.goto("http://127.0.0.1:4173/");
-  // Theme tokens + the .dark class are applied to <html> so portaled UI (Base UI
-  // Select popups render on document.body) inherits them too.
-  const html = page.locator("html");
+  // The theme lives on the widget root, never on the document.
+  const widget = page.locator('[data-comet="widget"]');
 
-  await expect(html).toHaveAttribute("data-color-scheme", "dark");
-  await expect(html).toHaveAttribute("data-effective-color-scheme", "dark");
-  await expect(html).toHaveClass(/dark/);
+  await expect(widget).toHaveAttribute("data-color-scheme", "dark");
+  await expect(widget).toHaveAttribute("data-effective-color-scheme", "dark");
   await expect
     .poll(() =>
-      page
-        .locator(".production-shell")
-        .evaluate((element) =>
-          getComputedStyle(element).getPropertyValue("--primary").trim(),
-        ),
+      widget.evaluate((element) =>
+        getComputedStyle(element).getPropertyValue("--primary").trim(),
+      ),
     )
     .toBe("#2255aa");
+  expect(await page.locator("html").getAttribute("data-color-scheme")).toBeNull();
 });
 
 test("production keeps long config errors within the viewport", async ({ page }) => {

@@ -1,5 +1,5 @@
 import type { RuntimeConfig } from "@comet-speedtest/config";
-import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
+import { Button } from "@comet-speedtest/widget/src/components/ui/button";
 import { Activity } from "lucide-react";
 import { useState } from "react";
 

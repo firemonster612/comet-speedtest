@@ -8,7 +8,6 @@ test-results/
 
 apps/*/dist/
 packages/*/dist/
-internal/*/dist/
 packages/*/dist-app/
 packages/*/dist-templates/
 .playwright-mcp/
