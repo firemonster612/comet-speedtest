@@ -118,6 +118,12 @@ export interface SpeedTestDiagnostics {
   requestedTransports: Record<ThroughputPhase, string | null>;
   actualTransports: Record<ThroughputPhase, "fetch-stream" | "xhr-chunked" | null>;
   measurementBasis: Record<ThroughputPhase, string | null>;
+  /**
+   * HTTP protocol each phase ran over (`"h2"`, `"http/1.1"`, `"h3"`), from
+   * `PerformanceResourceTiming.nextHopProtocol`. `null` when unknown, such as a
+   * cross-origin endpoint without `Timing-Allow-Origin`.
+   */
+  httpProtocol: Record<ThroughputPhase, string | null>;
   fallbackReasons: string[];
   workersRequested: Record<ThroughputPhase, number>;
   workersStarted: Record<ThroughputPhase, number>;

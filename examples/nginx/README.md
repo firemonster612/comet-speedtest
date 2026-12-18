@@ -63,7 +63,9 @@ the measurement phase ends. A bare Nginx `return 204;` answers in the rewrite
 phase before reading the body, which aborts the HTTP/2 stream in milliseconds.
 `upload-discard.conf` streams bytes with `proxy_request_buffering off` to
 `upload-discard-server.mjs` (or any custom Go/Rust/Node handler that reads the
-body to EOF before replying `204`), avoiding temp-file writes to disk.
+body to EOF before replying `204`), avoiding temp-file writes to disk. The
+upload location must also answer `HEAD` (the run's reachability probe); a
+handler that only allows `POST`/`PUT` makes the browser log a `403`/`405`.
 
 ## HTTP/1.1 fallback (not recommended)
 

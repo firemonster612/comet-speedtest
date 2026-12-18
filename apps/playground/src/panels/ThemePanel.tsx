@@ -74,6 +74,20 @@ export function ThemePanel({
           />
           <TextField
             area="brand"
+            configKey="logoDarkUrl"
+            label="Dark logo URL"
+            value={config.brand?.logoDarkUrl ?? ""}
+            onUpdate={onUpdate}
+          />
+          <TextField
+            area="brand"
+            configKey="homeUrl"
+            label="Home URL"
+            value={config.brand?.homeUrl ?? ""}
+            onUpdate={onUpdate}
+          />
+          <TextField
+            area="brand"
             configKey="serverLabel"
             label="Server label"
             value={config.brand?.serverLabel ?? ""}

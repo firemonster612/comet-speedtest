@@ -51,6 +51,10 @@ export function createRunDiagnostics(input: {
       download: null,
       upload: null,
     },
+    httpProtocol: {
+      download: null,
+      upload: null,
+    },
     fallbackReasons: [],
     workersRequested: {
       download: selectedThroughputPhases.includes("download")
@@ -131,11 +135,13 @@ export function buildFailureOutcome(
   if (partialPhase && ctx.phase === "download" && !download) {
     download = partialPhase;
     diagnostics.workersStarted.download = partialPhase.workersStarted;
+    diagnostics.httpProtocol.download = partialPhase.httpProtocol ?? null;
     diagnostics.errors.push(...partialPhase.workerErrors);
   }
   if (partialPhase && ctx.phase === "upload" && !upload) {
     upload = partialPhase;
     diagnostics.workersStarted.upload = partialPhase.workersStarted;
+    diagnostics.httpProtocol.upload = partialPhase.httpProtocol ?? null;
     diagnostics.errors.push(...partialPhase.workerErrors);
   }
   const speedError = toSpeedTestError(error, fallbackError);

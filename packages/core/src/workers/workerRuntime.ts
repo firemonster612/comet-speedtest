@@ -63,6 +63,7 @@ export function runMeasurementWorker<T extends StartType>(
       return;
     }
     const job = (command as { job: unknown }).job as JobFor<T>;
+    reportProtocol(job.workerId, runtime.post);
     handler(job, runtime).catch((error: unknown) => {
       if (stopped) {
         return;
@@ -74,4 +75,25 @@ export function runMeasurementWorker<T extends StartType>(
       });
     });
   };
+}
+
+/**
+ * Post the HTTP protocol (`h2`, `http/1.1`, `h3`) of this worker's first
+ * finished request. A resource timing entry only exists once a request finishes
+ * or aborts, and a cross-origin one is blank without `Timing-Allow-Origin`.
+ */
+function reportProtocol(workerId: string, post: WorkerRuntime["post"]): void {
+  if (typeof PerformanceObserver === "undefined") {
+    return;
+  }
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
+      if (entry.nextHopProtocol) {
+        observer.disconnect();
+        post({ type: "protocol", workerId, protocol: entry.nextHopProtocol });
+        return;
+      }
+    }
+  });
+  observer.observe({ type: "resource", buffered: true });
 }

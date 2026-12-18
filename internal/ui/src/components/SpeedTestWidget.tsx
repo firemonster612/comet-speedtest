@@ -118,16 +118,13 @@ export function SpeedTestWidget(props: {
       data-status={status}
     >
       <header className="ls-brand">
-        {brand.logoUrl ? (
-          <img
-            alt=""
-            className="max-h-10 max-w-24 object-contain"
-            src={brand.logoUrl}
-          />
+        {brand.homeUrl ? (
+          <a className="contents" href={brand.homeUrl}>
+            <BrandMark brand={brand} />
+          </a>
         ) : (
-          <CometMark />
+          <BrandMark brand={brand} />
         )}
-        <span>{brand.name}</span>
       </header>
 
       <div className="ls-test">
@@ -222,4 +219,24 @@ export function SpeedTestWidget(props: {
 
 function errorKey(error: SpeedTestError): string {
   return `${error.code}:${error.phase ?? ""}:${error.message}`;
+}
+
+/** The logo (swapped for `logoDarkUrl` under `.dark`) and the brand name. */
+function BrandMark({ brand }: { brand: Required<RuntimeBrand> }) {
+  const logo = "max-h-10 max-w-24 object-contain";
+  return (
+    <>
+      <span className={brand.logoDarkUrl ? "contents dark:hidden" : "contents"}>
+        {brand.logoUrl ? (
+          <img alt="" className={logo} src={brand.logoUrl} />
+        ) : (
+          <CometMark />
+        )}
+      </span>
+      {brand.logoDarkUrl ? (
+        <img alt="" className={`hidden dark:block ${logo}`} src={brand.logoDarkUrl} />
+      ) : null}
+      <span>{brand.name}</span>
+    </>
+  );
 }

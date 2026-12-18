@@ -67,7 +67,12 @@ test("production result submission posts once per completed run", async ({
   // and falls back at runtime; Firefox doesn't stream request bodies at all.
   // Either way the measured upload must be the XHR one.
   expect(postedBody).toMatchObject({
-    result: { diagnostics: { actualTransports: { upload: "xhr-chunked" } } },
+    result: {
+      diagnostics: {
+        actualTransports: { upload: "xhr-chunked" },
+        httpProtocol: { download: "http/1.1", upload: "http/1.1" },
+      },
+    },
   });
   const fallbackReasons = (
     postedBody as unknown as { result: { diagnostics: { fallbackReasons: string[] } } }

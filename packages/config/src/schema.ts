@@ -15,6 +15,7 @@ export type RuntimeFieldKind =
   | "string"
   | "nullableString"
   | "nullableUrl"
+  | "linkUrl"
   | "boolean"
   | "object";
 
@@ -50,6 +51,8 @@ const MAX_DURATION_MS = 30 * 60 * 1000;
 export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
   { section: "brand", key: "name", label: "Brand name", kind: "string" },
   { section: "brand", key: "logoUrl", label: "Logo URL", kind: "string" },
+  { section: "brand", key: "logoDarkUrl", label: "Dark logo URL", kind: "string" },
+  { section: "brand", key: "homeUrl", label: "Home URL", kind: "linkUrl" },
   { section: "brand", key: "faviconUrl", label: "Favicon URL", kind: "string" },
   {
     section: "brand",

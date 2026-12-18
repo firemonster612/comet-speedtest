@@ -25,6 +25,8 @@ export interface ThroughputPhaseResult {
   loadedLatency: LatencyResult | null;
   workersStarted: number;
   workerErrors: SpeedTestError[];
+  /** HTTP protocol the phase's requests used, when known. */
+  httpProtocol?: string | null;
 }
 
 export class PartialThroughputPhaseError extends Error {
@@ -98,6 +100,9 @@ export async function runWorkerPhase(options: {
     if (event.type === "ready" && source === "throughput") {
       readyThroughputWorkers += 1;
     }
+    if (event.type === "protocol" && source === "throughput") {
+      workerProtocol ??= event.protocol;
+    }
     if (event.type === "bytes" && event.phase === options.phase) {
       run.record(event);
       totalBytesObserved += event.bytes;
@@ -125,6 +130,7 @@ export async function runWorkerPhase(options: {
   let sampleCount = 0;
   let workersStarted = 0;
   let readyThroughputWorkers = 0;
+  let workerProtocol: string | null = null;
   // Cumulative bytes seen across the whole phase. The unreachable/hung-connection
   // guards key off this, never off a single sample — so a stream that transfers,
   // dips to a 0 window, then resumes is never mistaken for a dead connection.
@@ -250,6 +256,8 @@ export async function runWorkerPhase(options: {
         workersStarted,
         throughputErrors,
         loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
+        httpProtocol:
+          workerProtocol ?? pageProtocol(options.config.targets[options.phase]),
       }),
     );
   }
@@ -277,6 +285,7 @@ export async function runWorkerPhase(options: {
     workersStarted,
     throughputErrors,
     loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
+    httpProtocol: workerProtocol ?? pageProtocol(options.config.targets[options.phase]),
   });
   if (!result.throughput.windows?.some((window) => !window.warmup)) {
     throw new Error(
@@ -297,10 +306,12 @@ function buildThroughputPhaseResult(input: {
   workersStarted: number;
   throughputErrors: Error[];
   loadedLatency: boolean;
+  httpProtocol: string | null;
 }): ThroughputPhaseResult {
   const { throughput } = input.run.finish();
   return {
     workersStarted: input.workersStarted,
+    httpProtocol: input.httpProtocol,
     loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,
     throughput,
     workerErrors: input.throughputErrors.map((error) => ({
@@ -326,4 +337,23 @@ function noMeasuredWindowMessage(
     `((warmupWindowCount + 1) × samplesPerWindow × intervalMs). ` +
     `Raise maxDurationMs or shorten the sampling settings.`
   );
+}
+
+/**
+ * The protocol of the page's latest finished request to `target`'s origin, such
+ * as the reachability probe. Used when no worker request finished during the
+ * phase (a download file larger than the phase transfers); the page and its
+ * workers share one connection pool per origin.
+ */
+function pageProtocol(target: string): string | null {
+  if (typeof performance === "undefined" || !("getEntriesByType" in performance)) {
+    return null;
+  }
+  const origin = new URL(target).origin;
+  const entry = (
+    performance.getEntriesByType("resource") as PerformanceResourceTiming[]
+  )
+    .filter((timing) => timing.nextHopProtocol && timing.name.startsWith(`${origin}/`))
+    .at(-1);
+  return entry?.nextHopProtocol ?? null;
 }

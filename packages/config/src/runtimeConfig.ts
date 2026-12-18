@@ -10,6 +10,10 @@ export type ThroughputRunPhase = "download" | "upload";
 export interface RuntimeBrand {
   name?: string;
   logoUrl?: string;
+  /** Logo shown in the dark color scheme. Empty uses `logoUrl`. */
+  logoDarkUrl?: string;
+  /** Where the logo links, such as the provider's homepage. Must be http(s). */
+  homeUrl?: string;
   faviconUrl?: string;
   serverLabel?: string;
 }

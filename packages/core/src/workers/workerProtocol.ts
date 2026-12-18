@@ -49,4 +49,5 @@ export type WorkerEvent =
       at: number;
       ok: boolean;
     }
+  | { type: "protocol"; workerId: string; protocol: string }
   | { type: "error"; workerId: string; error: { message: string; name?: string } };
