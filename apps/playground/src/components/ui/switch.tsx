@@ -1,5 +1,5 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
-import { cn } from "@comet-speedtest/internal-ui/lib/utils";
+import { cn } from "@comet-speedtest/widget/src/lib/utils";
 
 function Switch({
   className,

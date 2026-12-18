@@ -1,29 +1,22 @@
-import type { NormalizedSpeedTestConfig, RuntimeTheme } from "@comet-speedtest/config";
+import {
+  type ColorScheme,
+  type NormalizedSpeedTestConfig,
+  RuntimeConfigError,
+} from "@comet-speedtest/config";
 import {
   createResultRecord,
   selectConfiguredTarget,
   type SpeedTestResult,
   type TargetProfileSummary,
 } from "@comet-speedtest/core";
-import {
-  ErrorNotice,
-  CometThemeProvider,
-  SpeedTestWidget,
-  ThemeToggle,
-  useColorScheme,
-} from "@comet-speedtest/internal-ui";
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-} from "@comet-speedtest/internal-ui/components/ui/alert";
-import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
+import { SpeedTestWidget, ThemeToggle } from "@comet-speedtest/widget";
 
-import "@comet-speedtest/internal-ui/styles.css";
+import "@comet-speedtest/widget/styles.css";
 import { X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { loadProductionConfig } from "../config/loadProductionConfig";
+import { useColorScheme } from "./useColorScheme";
 
 import "./production.css";
 
@@ -47,13 +40,8 @@ export function ProductionApp() {
     null,
   );
 
-  const readyConfig = state.status === "ready" ? state.config : null;
   const [scheme, setScheme] = useColorScheme(
-    readyConfig?.theme.colorScheme ?? "system",
-  );
-  const themed = useMemo<RuntimeTheme>(
-    () => ({ ...(readyConfig?.theme ?? {}), colorScheme: scheme }),
-    [readyConfig, scheme],
+    state.status === "ready" ? state.config.theme.colorScheme : "system",
   );
 
   useEffect(() => {
@@ -88,37 +76,39 @@ export function ProductionApp() {
     state.status === "error" ? `${state.error.name}:${state.error.message}` : null;
 
   return (
-    <CometThemeProvider theme={themed}>
-      <main className="production-shell">
-        <div className="production-theme">
-          <ThemeToggle onChange={setScheme} value={scheme} />
-        </div>
+    <main className="production-shell" data-color-scheme={scheme}>
+      <div className="production-theme">
+        <ThemeToggle onChange={setScheme} value={scheme} />
+      </div>
 
-        {state.status === "loading" ? (
-          <div
-            className="mx-auto flex items-center justify-center gap-3 text-muted-foreground"
-            role="status"
+      {state.status === "loading" ? (
+        <p className="production-loading" role="status">
+          <span aria-hidden="true" className="production-spinner" />
+          Loading speed test
+        </p>
+      ) : null}
+      {state.status === "error" && loadErrorKey !== dismissedLoadErrorKey ? (
+        <section className="production-error">
+          <Notice
+            dismissLabel="Dismiss error"
+            onDismiss={() => setDismissedLoadErrorKey(loadErrorKey)}
+            title="Test unavailable"
           >
-            <span className="size-[22px] animate-spin rounded-full border-[3px] border-border border-t-primary" />
-            Loading speed test
-          </div>
-        ) : null}
-        {state.status === "error" && loadErrorKey !== dismissedLoadErrorKey ? (
-          <section className="mx-auto w-full max-w-xl px-5 [overflow-wrap:anywhere]">
-            <ErrorNotice
-              error={state.error}
-              onDismiss={() => setDismissedLoadErrorKey(loadErrorKey)}
-            />
-          </section>
-        ) : null}
-        {state.status === "ready" ? (
-          <ProductionSpeedTest
-            config={state.config}
-            selectedTarget={state.selectedTarget}
-          />
-        ) : null}
-      </main>
-    </CometThemeProvider>
+            <p>{state.error.message}</p>
+            {state.error instanceof RuntimeConfigError ? (
+              <code>{state.error.code}</code>
+            ) : null}
+          </Notice>
+        </section>
+      ) : null}
+      {state.status === "ready" ? (
+        <ProductionSpeedTest
+          colorScheme={scheme}
+          config={state.config}
+          selectedTarget={state.selectedTarget}
+        />
+      ) : null}
+    </main>
   );
 }
 
@@ -128,9 +118,11 @@ export function ProductionApp() {
  * response from an earlier run never shows during or over a later one.
  */
 function ProductionSpeedTest({
+  colorScheme,
   config,
   selectedTarget,
 }: {
+  colorScheme: ColorScheme;
   config: NormalizedSpeedTestConfig;
   selectedTarget: TargetProfileSummary | null;
 }) {
@@ -161,33 +153,47 @@ function ProductionSpeedTest({
       : null;
 
   return (
-    <>
-      <SpeedTestWidget
-        brand={config.brand}
-        config={config}
-        content={config.content}
-        onResult={handleResult}
-        onStart={() => setSubmission(null)}
-      />
+    <SpeedTestWidget
+      brand={config.brand}
+      colorScheme={colorScheme}
+      config={config}
+      content={config.content}
+      onResult={handleResult}
+      onStart={() => setSubmission(null)}
+      theme={config.theme}
+    >
       {failure && failure.runId !== dismissedWarningRunId ? (
-        <div className="mx-auto mb-8 w-full max-w-xl px-5">
-          <Alert className="[overflow-wrap:anywhere]" variant="destructive">
-            <AlertDescription>{failure.message}</AlertDescription>
-            <AlertAction>
-              <Button
-                aria-label="Dismiss warning"
-                onClick={() => setDismissedWarningRunId(failure.runId)}
-                size="icon-xs"
-                type="button"
-                variant="ghost"
-              >
-                <X aria-hidden="true" />
-              </Button>
-            </AlertAction>
-          </Alert>
-        </div>
+        <Notice
+          dismissLabel="Dismiss warning"
+          onDismiss={() => setDismissedWarningRunId(failure.runId)}
+        >
+          {failure.message}
+        </Notice>
       ) : null}
-    </>
+    </SpeedTestWidget>
+  );
+}
+
+/** A dismissible alert, drawn with the theme tokens of wherever it renders. */
+function Notice({
+  title,
+  dismissLabel,
+  onDismiss,
+  children,
+}: {
+  title?: string;
+  dismissLabel: string;
+  onDismiss: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="production-notice" role="alert">
+      {title ? <strong>{title}</strong> : null}
+      <div>{children}</div>
+      <button aria-label={dismissLabel} onClick={onDismiss} type="button">
+        <X aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 

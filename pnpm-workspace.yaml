@@ -1,11 +1,15 @@
 packages:
   - "apps/*"
-  - "internal/*"
   - "packages/*"
+
+allowBuilds:
+  # Only the Tailwind CLI's --watch mode needs the native watcher.
+  "@parcel/watcher": false
 
 catalog:
   "@base-ui/react": 1.6.0
   "@playwright/test": 1.61.0
+  "@tailwindcss/cli": 4.3.1
   "@tailwindcss/vite": 4.3.1
   "@types/node": 26.0.0
   "@types/react": 19.2.17

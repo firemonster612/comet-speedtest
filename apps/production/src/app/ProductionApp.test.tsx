@@ -1,5 +1,5 @@
 import type { SpeedTestResult } from "@comet-speedtest/core";
-import type { SpeedTestWidget } from "@comet-speedtest/internal-ui";
+import type { SpeedTestWidget } from "@comet-speedtest/widget";
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,11 +10,11 @@ type WidgetProps = ComponentProps<typeof SpeedTestWidget>;
 
 const widget = vi.hoisted(() => ({ props: null as WidgetProps | null }));
 
-vi.mock("@comet-speedtest/internal-ui", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@comet-speedtest/internal-ui")>()),
+vi.mock("@comet-speedtest/widget", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@comet-speedtest/widget")>()),
   SpeedTestWidget: (props: WidgetProps) => {
     widget.props = props;
-    return null;
+    return props.children;
   },
 }));
 
@@ -110,7 +110,7 @@ describe("ProductionApp result submission", () => {
     await renderReadyApp();
     await reportResult("run-a");
     await act(async () => {
-      widget.props?.onStart?.();
+      widget.props?.onStart?.({ runId: "run-b" });
     });
 
     await act(async () => {

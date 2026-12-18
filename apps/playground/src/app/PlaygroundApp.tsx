@@ -4,16 +4,15 @@ import {
   normalizeConfig,
   validateConfig,
   type RuntimeConfig,
-  type RuntimeTheme,
 } from "@comet-speedtest/config";
-import { CometThemeProvider } from "@comet-speedtest/internal-ui";
 import {
   Alert,
   AlertDescription,
-} from "@comet-speedtest/internal-ui/components/ui/alert";
-import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
+} from "@comet-speedtest/widget/src/components/ui/alert";
+import { Button } from "@comet-speedtest/widget/src/components/ui/button";
+import { useThemeRoot } from "@comet-speedtest/widget/src/hooks/useTheme";
 
-import "@comet-speedtest/internal-ui/styles.css";
+import "@comet-speedtest/widget/styles.css";
 import { Check, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
@@ -164,12 +163,10 @@ export function PlaygroundApp() {
     }
   }, [configUrl, draft, validation.ok]);
 
-  const previewTheme = useMemo<RuntimeTheme | undefined>(() => {
-    if (previewScheme === "config") {
-      return draft.theme;
-    }
-    return { ...draft.theme, colorScheme: previewScheme };
-  }, [draft.theme, previewScheme]);
+  const colorScheme =
+    previewScheme === "config" ? (draft.theme?.colorScheme ?? "system") : previewScheme;
+  // The editor wears the draft theme too, like the preview.
+  const themeEditor = useThemeRoot(draft.theme, colorScheme);
 
   function update(mutator: (config: RuntimeConfig) => RuntimeConfig): void {
     setDraftState((current) => ({
@@ -238,80 +235,82 @@ export function PlaygroundApp() {
   }
 
   return (
-    <CometThemeProvider theme={previewTheme}>
-      <main className="ls-playground">
-        <section className="ls-editor">
-          <h1 className="text-[1.875rem] font-semibold tracking-[-0.05em] leading-tight">
-            Speed test playground
-          </h1>
-          {loading || error || !validation.ok ? (
-            <div className="flex flex-col gap-3 empty:hidden">
-              {loading ? (
-                <Alert>
-                  <AlertDescription>Loading runtime config…</AlertDescription>
-                </Alert>
-              ) : null}
-              {error ? (
-                <DismissibleErrorNotice
-                  error={error}
-                  key={`${configUrl}:${reloadNonce}`}
-                />
-              ) : null}
-              {!validation.ok ? (
-                <DismissibleValidationAlert
-                  key={validationKey ?? "invalid"}
-                  message={validationMessage}
-                />
-              ) : null}
-            </div>
-          ) : null}
-
-          <PlaygroundConfigBench
-            activeTab={activeTab}
-            key={resetNonce}
-            onTab={setActiveTab}
-            renderPanel={renderPanel}
-          />
-          <footer className="flex items-center justify-between gap-2 border-t pt-5 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-2" role="status">
-              {loading ? (
-                "Loading…"
-              ) : error ? (
-                "Load failed"
-              ) : validation.ok ? (
-                <>
-                  <Check aria-hidden="true" className="size-4" /> Config valid
-                </>
-              ) : (
-                `${issueCount} issue${issueCount === 1 ? "" : "s"}`
-              )}
-            </span>
-            <Button
-              onClick={() => {
-                setDraftState({
-                  url: configUrl,
-                  config: completeRuntimeConfig(defaultRuntimeConfig),
-                });
-                probeSeqRef.current += 1;
-                setProbeResult(null);
-                setResetNonce((current) => current + 1);
-              }}
-              type="button"
-              variant="ghost"
-            >
-              <RotateCcw aria-hidden="true" />
-              Reset all
-            </Button>
-          </footer>
-        </section>
-
-        <aside className="ls-preview-stage" aria-label="Speed test preview">
-          <div className="ls-preview-theme">
-            <PreviewThemeToggle onChange={setPreviewScheme} value={previewScheme} />
+    <main className="ls-playground" ref={themeEditor}>
+      <section className="ls-editor">
+        <h1 className="text-[1.875rem] font-semibold tracking-[-0.05em] leading-tight">
+          Speed test playground
+        </h1>
+        {loading || error || !validation.ok ? (
+          <div className="flex flex-col gap-3 empty:hidden">
+            {loading ? (
+              <Alert>
+                <AlertDescription>Loading runtime config…</AlertDescription>
+              </Alert>
+            ) : null}
+            {error ? (
+              <DismissibleErrorNotice
+                error={error}
+                key={`${configUrl}:${reloadNonce}`}
+              />
+            ) : null}
+            {!validation.ok ? (
+              <DismissibleValidationAlert
+                key={validationKey ?? "invalid"}
+                message={validationMessage}
+              />
+            ) : null}
           </div>
-          <PlaygroundPreview invalidKey={validationKey} normalized={normalized} />
-        </aside>
-      </main>
-    </CometThemeProvider>
+        ) : null}
+
+        <PlaygroundConfigBench
+          activeTab={activeTab}
+          key={resetNonce}
+          onTab={setActiveTab}
+          renderPanel={renderPanel}
+        />
+        <footer className="flex items-center justify-between gap-2 border-t pt-5 text-sm text-muted-foreground">
+          <span className="inline-flex items-center gap-2" role="status">
+            {loading ? (
+              "Loading…"
+            ) : error ? (
+              "Load failed"
+            ) : validation.ok ? (
+              <>
+                <Check aria-hidden="true" className="size-4" /> Config valid
+              </>
+            ) : (
+              `${issueCount} issue${issueCount === 1 ? "" : "s"}`
+            )}
+          </span>
+          <Button
+            onClick={() => {
+              setDraftState({
+                url: configUrl,
+                config: completeRuntimeConfig(defaultRuntimeConfig),
+              });
+              probeSeqRef.current += 1;
+              setProbeResult(null);
+              setResetNonce((current) => current + 1);
+            }}
+            type="button"
+            variant="ghost"
+          >
+            <RotateCcw aria-hidden="true" />
+            Reset all
+          </Button>
+        </footer>
+      </section>
+
+      <aside className="ls-preview-stage" aria-label="Speed test preview">
+        <div className="ls-preview-theme">
+          <PreviewThemeToggle onChange={setPreviewScheme} value={previewScheme} />
+        </div>
+        <PlaygroundPreview
+          colorScheme={colorScheme}
+          invalidKey={validationKey}
+          normalized={normalized}
+        />
+      </aside>
+    </main>
   );
 }

@@ -17,7 +17,7 @@ bun create @comet-speedtest/app my-speedtest
 The command can create:
 
 - a deployable configured app with no source code exposed.
-- a source app based on the Comet UI, with the UI copied into the project.
+- a source app that owns the app shell and renders `@comet-speedtest/widget`.
 - a minimal core-library example for building a custom client.
 
 ## Options
@@ -29,7 +29,7 @@ Run `create-comet-speedtest-app --help` for the same reference.
 | Flag                               | Effect                                                                | Default                                              |
 | ---------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------- |
 | `--deploy`, `--deployable`         | Deployable configured app                                             | Yes                                                  |
-| `--source`                         | Source app with the Comet UI copied into `src/`                       |                                                      |
+| `--source`                         | Source app: editable app shell in `src/`, UI from the widget package  |                                                      |
 | `--core`                           | Minimal custom app using the core library                             |                                                      |
 | `--pm`, `--package-manager <name>` | `pnpm`, `npm`, `yarn`, or `bun` for the generated project             | The package manager running the command, else `pnpm` |
 | `--nginx`                          | Same-origin NGINX endpoints, with the NGINX example in `deploy/nginx` | Off: endpoint URLs are placeholders                  |

@@ -11,17 +11,17 @@ const DARK_INK_RGB: Rgb = [11, 16, 20];
 
 /**
  * Apply a runtime theme by writing semantic tokens (--primary, --background,
- * --foreground, ...) onto `root` and toggling `.dark`. Composites translucent
- * surfaces and brand fills against the real backdrop and ensures WCAG AA ink.
+ * --foreground, ...) and the color-scheme data attributes onto `root`.
+ * `effectiveScheme` is the light/dark scheme `theme.colorScheme` resolves to.
+ * Composites translucent surfaces and brand fills against the real backdrop
+ * and ensures WCAG AA ink.
  */
-export function applyTheme(theme: RuntimeTheme | undefined, root: HTMLElement): void {
+export function applyTheme(
+  theme: RuntimeTheme | undefined,
+  root: HTMLElement,
+  effectiveScheme: "light" | "dark",
+): void {
   const requestedScheme = theme?.colorScheme ?? defaultThemeTokens.colorScheme;
-  const effectiveScheme =
-    requestedScheme === "system"
-      ? prefersDark(root.ownerDocument.defaultView)
-        ? "dark"
-        : "light"
-      : requestedScheme;
   const tokens = resolveThemeTokens(theme, effectiveScheme, requestedScheme);
   const doc = root.ownerDocument;
   const { primaryColor, accentColor, backgroundColor, surfaceColor, textColor } =
@@ -89,7 +89,6 @@ export function applyTheme(theme: RuntimeTheme | undefined, root: HTMLElement): 
     tokens.colorScheme === "system" ? "light dark" : tokens.colorScheme;
   root.dataset.colorScheme = tokens.colorScheme;
   root.dataset.effectiveColorScheme = effectiveScheme;
-  root.classList.toggle("dark", effectiveScheme === "dark");
 }
 
 /** Compute WCAG 2.x contrast ratio between two sRGB triples. */
@@ -362,11 +361,4 @@ function pickThemePalette(
     ...(theme.mutedTextColor ? { mutedTextColor: theme.mutedTextColor } : {}),
     ...(theme.borderColor ? { borderColor: theme.borderColor } : {}),
   };
-}
-
-function prefersDark(view: Window | null): boolean {
-  return (
-    typeof view?.matchMedia === "function" &&
-    view.matchMedia("(prefers-color-scheme: dark)").matches
-  );
 }

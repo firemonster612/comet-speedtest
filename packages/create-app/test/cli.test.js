@@ -195,7 +195,7 @@ describe("modes and flags", () => {
     assert.equal("oxlint-tsgolint" in pkg.devDependencies, false);
   });
 
-  test("--source omits playground-only UI primitives, vitest, and oxlint-tsgolint", async () => {
+  test("--source owns the app shell and depends on the published widget", async () => {
     const result = runCli(
       ["source-app", "--source", "--pm", "pnpm", "--no-install", "--no-git"],
       workDir,
@@ -203,19 +203,23 @@ describe("modes and flags", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /\n {2}pnpm dev:mock\s*$/);
 
-    for (const primitive of ["input", "select", "switch", "tabs", "textarea"]) {
-      assert.equal(
-        existsSync(
-          join(workDir, `source-app/src/comet-ui/components/ui/${primitive}.tsx`),
-        ),
-        false,
-        `source template should not copy ${primitive}.tsx`,
-      );
-    }
+    assert.equal(existsSync(join(workDir, "source-app/src/comet-ui")), false);
+    const app = await readFile(
+      join(workDir, "source-app/src/app/ProductionApp.tsx"),
+      "utf8",
+    );
+    assert.match(app, /from "@comet-speedtest\/widget"/);
 
     const pkg = JSON.parse(
       await readFile(join(workDir, "source-app/package.json"), "utf8"),
     );
+    const widgetVersion = JSON.parse(
+      await readFile(resolve(import.meta.dirname, "../../widget/package.json"), "utf8"),
+    ).version;
+    assert.equal(pkg.dependencies["@comet-speedtest/widget"], `^${widgetVersion}`);
+    for (const tailwind of ["tailwindcss", "@tailwindcss/vite"]) {
+      assert.equal(tailwind in pkg.devDependencies, false);
+    }
     assert.equal(pkg.scripts["dev:mock"], "vite --mode mock --host 127.0.0.1");
     assert.equal("test" in pkg.scripts, false);
     assert.equal("vitest" in pkg.devDependencies, false);

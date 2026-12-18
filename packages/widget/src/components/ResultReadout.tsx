@@ -77,12 +77,14 @@ export function ResultReadout({
         <dl className="ls-sheet ls-latency">
           <Timing
             infoKey="idleLatency"
+            metric="idle-latency"
             label={labels.idleLatency}
             value={values.idleLatencyMs}
           />
           {jitter !== null ? (
             <Timing
               infoKey="jitter"
+              metric="jitter"
               label="Jitter"
               tag={jitterTag}
               value={jitter.valueMs}
@@ -92,12 +94,14 @@ export function ResultReadout({
           <Timing
             bloat={downloadBufferbloat}
             infoKey="downloadLatency"
+            metric="download-latency"
             label={labels.downloadLatency}
             value={values.downloadLatencyMs}
           />
           <Timing
             bloat={uploadBufferbloat}
             infoKey="uploadLatency"
+            metric="upload-latency"
             label={labels.uploadLatency}
             value={values.uploadLatencyMs}
           />
@@ -119,7 +123,11 @@ function Reading({
   const parts = speedParts(value);
   const Arrow = direction === "download" ? ArrowDown : ArrowUp;
   return (
-    <div className={`ls-${direction}`}>
+    <div
+      className={`ls-${direction}`}
+      data-comet-metric={direction}
+      data-comet-value={value ?? undefined}
+    >
       <div className="flex items-center justify-center gap-1 font-semibold">
         <Arrow aria-hidden="true" className="size-[1.2em] shrink-0" />
         {label}
@@ -137,6 +145,7 @@ function Timing({
   label,
   value,
   infoKey,
+  metric,
   bloat,
   detail,
   tag,
@@ -144,12 +153,14 @@ function Timing({
   label: string;
   value: number | null;
   infoKey: MetricInfoKey;
+  /** The stable `data-comet-metric` name. */
+  metric: "idle-latency" | "jitter" | "download-latency" | "upload-latency";
   bloat?: DirectionBufferbloat | null | undefined;
   detail?: string | undefined;
   tag?: string | undefined;
 }) {
   return (
-    <div>
+    <div data-comet-metric={metric} data-comet-value={value ?? undefined}>
       <dt className="flex items-center gap-0.5 text-muted-foreground">
         {label}
         <MetricInfo label={label}>

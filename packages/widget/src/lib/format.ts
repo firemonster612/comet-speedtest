@@ -1,6 +1,6 @@
 /** Shared display formatting for throughput and latency. */
 
-export function mbps(bitsPerSecond: number | null): number | null {
+function mbps(bitsPerSecond: number | null): number | null {
   return bitsPerSecond === null ? null : bitsPerSecond / 1_000_000;
 }
 
@@ -15,7 +15,7 @@ export interface SpeedParts {
  * displayed precision stays consistent across the whole range (values with 3+
  * integer digits are shown whole). Never uses exponential notation.
  */
-export function threeDigits(value: number): string {
+function threeDigits(value: number): string {
   if (!Number.isFinite(value)) {
     return value.toFixed(0);
   }

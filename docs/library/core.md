@@ -252,11 +252,13 @@ The hook returns a `UseSpeedTestResult`:
 - `latencySamples` - every idle and loaded `latency-sample` of the current or
   last run.
 - `config` - the normalized config the engine runs.
-- `start(options?)` - starts a run with the same `SpeedTestRunOptions` as
-  `engine.run()`. It resolves to the `RunOutcome`, or `null` when the run was
-  superseded (a config change, or `start()` called while a run is active) or the
-  component unmounted. `start()` clears `result`, `error`, `partial`, and both
-  sample lists.
+- `start(options?, onStart?)` - starts a run with the same
+  `SpeedTestRunOptions` as `engine.run()`. It resolves to the `RunOutcome`, or
+  `null` when the run was superseded (a config change, or `start()` called while
+  a run is active) or the component unmounted. `start()` clears `result`,
+  `error`, `partial`, and both sample lists. `onStart(runId)` is called with the
+  engine's run id once the run has actually started, so you can key your own
+  records by the id the result will carry.
 - `stop()` - stops the active run. The run then resolves to an `aborted` outcome.
 
 On `phase-reset` the hook drops that phase's `samples` and `latencySamples`, so

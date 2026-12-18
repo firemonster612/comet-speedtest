@@ -35,7 +35,10 @@ test("playground loads a profile, edits config, and runs a test", async ({ page 
   await page.getByRole("tab", { name: "Endpoints" }).click();
   await page.getByRole("button", { name: /go/i }).click();
   await expect(page.getByText("Test complete.")).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator(".ls-results")).toBeVisible();
+  await expect(page.locator('[data-comet="widget"]')).toHaveAttribute(
+    "data-status",
+    "complete",
+  );
 });
 
 test("playground recovers fetched configs after transient 503 failures", async ({

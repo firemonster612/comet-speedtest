@@ -1,0 +1,80 @@
+{
+  "name": "@comet-speedtest/widget",
+  "version": "0.3.1",
+  "description": "Comet's speed test UI as a React component, with prebuilt CSS scoped to the widget.",
+  "keywords": [
+    "internet-speed-test",
+    "react",
+    "speed-test",
+    "widget"
+  ],
+  "homepage": "https://github.com/firemonster612/comet-speedtest/tree/main/packages/widget#readme",
+  "bugs": {
+    "url": "https://github.com/firemonster612/comet-speedtest/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/firemonster612/comet-speedtest.git",
+    "directory": "packages/widget"
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
+    "dist/**/*.js",
+    "dist/styles.css",
+    "dist/fonts/*",
+    "!dist/**/*.test.*",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/**/*.test.tsx"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist && tailwindcss -i src/styles.css -o dist/styles.css --minify && cp -R src/fonts dist/ && node scripts/finish-css.mjs dist/styles.css",
+    "prepack": "pnpm build && node ../../scripts/check-package-entries.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -b --pretty false && tsc -p tsconfig.test.json --pretty false"
+  },
+  "dependencies": {
+    "@base-ui/react": "catalog:",
+    "class-variance-authority": "catalog:",
+    "clsx": "catalog:",
+    "lucide-react": "catalog:",
+    "tailwind-merge": "catalog:"
+  },
+  "devDependencies": {
+    "@comet-speedtest/config": "workspace:*",
+    "@comet-speedtest/core": "workspace:*",
+    "@tailwindcss/cli": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@comet-speedtest/config": "workspace:^",
+    "@comet-speedtest/core": "workspace:^",
+    "react": ">=19",
+    "react-dom": ">=19"
+  }
+}

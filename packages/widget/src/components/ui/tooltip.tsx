@@ -1,5 +1,15 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
-import { cn } from "@comet-speedtest/internal-ui/lib/utils";
+import { createContext, type RefObject, useContext } from "react";
+
+import { cn } from "../../lib/utils";
+
+/**
+ * Where tooltips portal to: the widget root, so they stay inside its CSS scope
+ * and inherit its theme tokens instead of rendering on `document.body`.
+ */
+export const PortalContainer = createContext<RefObject<HTMLElement | null> | null>(
+  null,
+);
 
 function TooltipProvider({ delay = 0, ...props }: TooltipPrimitive.Provider.Props) {
   return (
@@ -28,8 +38,9 @@ function TooltipContent({
     TooltipPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
+  const container = useContext(PortalContainer);
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={container ?? undefined}>
       <TooltipPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

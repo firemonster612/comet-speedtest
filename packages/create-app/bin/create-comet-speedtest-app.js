@@ -14,7 +14,7 @@ defaults below, and project-name is required.
 
 Modes (default: --deploy):
   --deploy, --deployable   Deployable configured app with no source code
-  --source                 Source app with the Comet UI copied into src/
+  --source                 Source app: editable app shell, UI from @comet-speedtest/widget
   --core                   Minimal custom app using the core library
 
 Options:
@@ -189,7 +189,7 @@ function createPrompt(yes) {
 async function promptMode(prompt) {
   return promptSelect(prompt, "What do you want to create?", "deployable", [
     { value: "deployable", label: "Deployable configured app" },
-    { value: "source", label: "Source app based on the Comet UI" },
+    { value: "source", label: "Source app with an editable app shell" },
     { value: "core", label: "Minimal custom app using the core library" },
   ]);
 }

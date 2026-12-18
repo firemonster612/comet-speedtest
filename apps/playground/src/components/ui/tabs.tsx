@@ -1,5 +1,5 @@
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
-import { cn } from "@comet-speedtest/internal-ui/lib/utils";
+import { cn } from "@comet-speedtest/widget/src/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
 
 function Tabs({

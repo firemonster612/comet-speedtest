@@ -24,6 +24,7 @@ const versions = {
   production: await packageVersion(
     resolve(workspaceRoot, "packages/production/package.json"),
   ),
+  widget: await packageVersion(resolve(workspaceRoot, "packages/widget/package.json")),
 };
 const catalog = await workspaceCatalog();
 const oxfmtConfig = await generatedOxfmtConfig();

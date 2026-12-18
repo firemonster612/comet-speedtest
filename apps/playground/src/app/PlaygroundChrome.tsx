@@ -1,11 +1,12 @@
-import type { normalizeConfig } from "@comet-speedtest/config";
-import { ErrorNotice, SpeedTestWidget } from "@comet-speedtest/internal-ui";
+import type { ColorScheme, normalizeConfig } from "@comet-speedtest/config";
+import { SpeedTestWidget } from "@comet-speedtest/widget";
+import { ErrorNotice } from "@comet-speedtest/widget/src/components/ErrorNotice";
 import {
   Alert,
   AlertAction,
   AlertDescription,
-} from "@comet-speedtest/internal-ui/components/ui/alert";
-import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
+} from "@comet-speedtest/widget/src/components/ui/alert";
+import { Button } from "@comet-speedtest/widget/src/components/ui/button";
 import { Monitor, Moon, Sun, X } from "lucide-react";
 import { useState } from "react";
 
@@ -89,9 +90,11 @@ export function DismissibleValidationAlert({
 /** The live preview pane: the speed-test widget, or a validation notice. */
 export function PlaygroundPreview({
   normalized,
+  colorScheme,
   invalidKey,
 }: {
   normalized: ReturnType<typeof normalizeConfig> | null;
+  colorScheme: ColorScheme;
   invalidKey: string | null;
 }) {
   if (!normalized) {
@@ -106,8 +109,10 @@ export function PlaygroundPreview({
   return (
     <SpeedTestWidget
       brand={normalized.brand}
+      colorScheme={colorScheme}
       config={normalized}
       content={normalized.content}
+      theme={normalized.theme}
     />
   );
 }

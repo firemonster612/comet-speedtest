@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Superseded in part by [ADR 0007](0007-published-widget.md): first-party UI is now
+the published `@comet-speedtest/widget`, and source apps depend on it instead of
+copying it. The deployable and core-library parts stand.
 
 ## Context
 

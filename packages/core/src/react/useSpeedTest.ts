@@ -45,7 +45,14 @@ export interface UseSpeedTestResult {
   /** Idle and loaded latency probes so far, for a live latency readout. */
   latencySamples: LatencySample[];
   config: NormalizedSpeedTestConfig;
-  start: (options?: SpeedTestRunOptions) => Promise<RunOutcome | null>;
+  /**
+   * Starts a run. `onStart` is called with the engine's run id once the run has
+   * actually started (not when `start` returns null because one is in flight).
+   */
+  start: (
+    options?: SpeedTestRunOptions,
+    onStart?: (runId: string) => void,
+  ) => Promise<RunOutcome | null>;
   stop: () => void;
 }
 
@@ -130,7 +137,10 @@ export function useSpeedTest(
   }, [engine]);
 
   const start = useCallback(
-    async (options?: SpeedTestRunOptions): Promise<RunOutcome | null> => {
+    async (
+      options?: SpeedTestRunOptions,
+      onStart?: (runId: string) => void,
+    ): Promise<RunOutcome | null> => {
       if (activeRunRef.current) {
         return null;
       }
@@ -162,6 +172,7 @@ export function useSpeedTest(
           }
         });
       const unsubscribers = [
+        subscribe("start", (event) => onStart?.(event.runId)),
         subscribe("sample", (event) => {
           setSamples((current) => [...current, event.sample]);
         }),

@@ -1,7 +1,51 @@
+/*
+ * The playground's own Tailwind build. It also compiles the widget primitives it
+ * reuses (Button, Alert, ErrorNotice), which render here outside any widget.
+ */
+@import "tailwindcss";
+@import "../../../../packages/widget/src/theme.css";
+
+@source "../../../../packages/widget/src/components";
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 4px;
+  }
+
+  button:enabled,
+  summary {
+    cursor: pointer;
+  }
+}
+
+/*
+ * useThemeRoot writes the draft theme's tokens onto this element. The few it
+ * doesn't brand come from Comet's defaults.
+ */
 .ls-playground {
+  --destructive: #ac1241;
+  --destructive-foreground: #ffffff;
+  --input: color-mix(in srgb, var(--card) 10%, var(--muted-foreground));
+  --radius-md: calc(var(--radius) - 2px);
+
   display: grid;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font);
   grid-template-columns: clamp(32rem, 40vw, 37rem) minmax(0, 1fr);
   min-height: 100svh;
+}
+
+.ls-playground[data-effective-color-scheme="dark"] {
+  --destructive: #ff94a9;
+  --destructive-foreground: #0b1014;
 }
 
 .ls-editor {

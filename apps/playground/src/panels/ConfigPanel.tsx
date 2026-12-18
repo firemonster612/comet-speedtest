@@ -3,8 +3,8 @@ import {
   Alert,
   AlertAction,
   AlertDescription,
-} from "@comet-speedtest/internal-ui/components/ui/alert";
-import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
+} from "@comet-speedtest/widget/src/components/ui/alert";
+import { Button } from "@comet-speedtest/widget/src/components/ui/button";
 import { RefreshCcw, X } from "lucide-react";
 import { useMemo, useState } from "react";
 

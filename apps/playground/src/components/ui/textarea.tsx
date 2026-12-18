@@ -1,4 +1,4 @@
-import { cn } from "@comet-speedtest/internal-ui/lib/utils";
+import { cn } from "@comet-speedtest/widget/src/lib/utils";
 import * as React from "react";
 
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {

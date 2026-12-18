@@ -22,6 +22,13 @@ building.
 You bring the configuration and the UI. The packages do the measurement and the
 config plumbing.
 
+To use Comet's own UI in your React app instead of building one, install
+**`@comet-speedtest/widget`**. `SpeedTestWidget` takes a config (raw or
+normalized), a theme and a controlled color scheme, and renders the full test
+with prebuilt CSS scoped to the widget. It needs no Tailwind and adds no global
+styles. Its [README](../../packages/widget/README.md) covers props, theming, the
+slot for your own panel, and stable test hooks.
+
 ## Package docs
 
 The package READMEs (`packages/core/README.md`, `packages/config/README.md`) are
@@ -41,6 +48,11 @@ a doc says "the production app does this", you can read the actual integration.
 Treat it as the worked reference for custom clients.
 
 ## What to read next
+
+**Using Comet's UI in your own React app.** Install `@comet-speedtest/widget`
+and read its [README](../../packages/widget/README.md). Load the config with
+`loadAndNormalizeConfig` from [`config.md`](./config.md), pass it to
+`SpeedTestWidget`, and handle `onResult`.
 
 **Deploying the production app.** Read [`config.md`](./config.md) to write
 `/comet.config.json`: targets, branding, theme, phase selection, and optional

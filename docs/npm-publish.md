@@ -53,11 +53,14 @@ gh secret set NPM_TOKEN
 checks what users install rather than the workspace source:
 
 1. Packs every published package from a clean `dist`. Each `prepack` builds what
-   it ships, and config and core fail the pack if any `main`, `types` or
-   `exports` target is missing (`scripts/check-package-entries.mjs`).
-2. Installs the config and core tarballs into a consumer project, type-checks
-   `docs/npm-smoke/consumer.ts` with `NodeNext` resolution and `skipLibCheck`
-   off, imports every `exports` entry in Node, and checks the declaration maps.
+   it ships, and config, core and widget fail the pack if any `main`, `types` or
+   `exports` target is missing (`scripts/check-package-entries.mjs`). The widget
+   build also fails if its `styles.css` has a rule outside `@scope (.comet)`.
+2. Installs the config, core and widget tarballs into a consumer project,
+   type-checks `docs/npm-smoke/consumer.ts` and `widget-consumer.tsx` with
+   `NodeNext` resolution and `skipLibCheck` off, imports every JS `exports` entry
+   in Node, checks the widget stylesheet and its font ship, and checks the
+   declaration maps.
 3. Runs the packed `create-comet-speedtest-app` in every mode, installs each
    generated project, and runs its `check` (and `build` for the deployable one).
 
