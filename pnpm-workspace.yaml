@@ -17,7 +17,6 @@ catalog:
   lucide-react: 1.21.0
   oxfmt: 0.55.0
   oxlint: 1.70.0
-  oxlint-tsgolint: 0.23.0
   react: 19.2.7
   react-dom: 19.2.7
   tailwind-merge: 3.6.0

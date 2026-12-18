@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, test } from "node:test";
 
-import { createMockContext, handleMockRequest } from "../bin/mock-endpoints.js";
+import { handleMockRequest, readMockContext } from "../bin/mock-endpoints.js";
+import { cometMockEndpoints } from "../bin/vite-mock.js";
 
 // Requires a built @comet-speedtest/config; the package test script builds it first.
 const cliPath = resolve(import.meta.dirname, "../bin/comet-speedtest.js");
@@ -87,7 +88,7 @@ describe("dev --mock", () => {
       }),
     );
 
-    const mock = await createMockContext(root);
+    const mock = await readMockContext(root);
     assert.deepEqual(mock.paths, {
       download: "/speedtest/download/large.bin",
       upload: "/custom/ul",
@@ -106,7 +107,7 @@ describe("dev --mock", () => {
           );
         });
       }
-      const handlePromise = handleMockRequest(request, response, url.pathname, mock);
+      const handlePromise = handleMockRequest(request, response, url.pathname, root);
       if (url.pathname === mock.paths.download && request.method === "GET") {
         activeDownloadDone = handlePromise;
       }
@@ -171,6 +172,11 @@ describe("dev --mock", () => {
         `Expected <=2 close listeners during active drain, saw ${maxCloseListeners}`,
       );
 
+      for (const method of ["HEAD", "GET"]) {
+        const uploadProbe = await fetch(`${base}/custom/ul`, { method });
+        assert.equal(uploadProbe.status, 204);
+      }
+
       const upload = await fetch(`${base}/custom/ul`, {
         method: "POST",
         body: new Uint8Array(64 * 1024),
@@ -181,6 +187,74 @@ describe("dev --mock", () => {
       assert.equal(badMethod.status, 405);
     } finally {
       process.off("warning", onWarning);
+      server.close();
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  test("re-reads comet.config.json per request and returns 500 on malformed JSON", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "comet-cli-reload-"));
+    const configPath = resolve(root, "public/comet.config.json");
+    await mkdir(resolve(root, "public"), { recursive: true });
+    await writeFile(configPath, JSON.stringify({ brand: { name: "Before" } }));
+
+    let middleware;
+    const plugin = cometMockEndpoints();
+    assert.equal(plugin.apply, "serve");
+    plugin.configResolved({ root });
+    plugin.configureServer({
+      config: { root },
+      middlewares: {
+        use(fn) {
+          middleware = fn;
+        },
+      },
+    });
+
+    const server = createServer((request, response) => {
+      middleware(request, response, () => {
+        response.writeHead(404);
+        response.end("Not found");
+      });
+    });
+
+    const errors = [];
+    const originalError = console.error;
+    console.error = (...args) => errors.push(args.join(" "));
+
+    try {
+      await new Promise((resolveListen) =>
+        server.listen(0, "127.0.0.1", resolveListen),
+      );
+      const { port } = server.address();
+      const base = `http://127.0.0.1:${port}`;
+
+      const first = await (await fetch(`${base}/comet.config.json`)).json();
+      assert.equal(first.brand.name, "Before");
+
+      await writeFile(
+        configPath,
+        JSON.stringify({
+          brand: { name: "After" },
+          targets: { upload: "/live/upload" },
+        }),
+      );
+      const second = await (await fetch(`${base}/comet.config.json`)).json();
+      assert.equal(second.brand.name, "After");
+      const liveUploadProbe = await fetch(`${base}/live/upload`, { method: "GET" });
+      assert.equal(liveUploadProbe.status, 204);
+
+      await writeFile(configPath, "{not valid json");
+      const malformed = await fetch(`${base}/comet.config.json`);
+      assert.equal(malformed.status, 500);
+      assert.match(await malformed.text(), /Invalid .*comet\.config\.json/);
+      assert.equal(errors.length, 1);
+      assert.match(errors[0], /Invalid .*comet\.config\.json/);
+
+      const unrelated = await fetch(`${base}/index.html`);
+      assert.equal(unrelated.status, 404);
+    } finally {
+      console.error = originalError;
       server.close();
       await rm(root, { force: true, recursive: true });
     }

@@ -11,12 +11,20 @@ const defaultMockPaths = {
   latency: "/speedtest/latency",
 };
 
-export async function createMockContext(root) {
+export async function readMockContext(root) {
+  const configPath = resolve(root, "public/comet.config.json");
   let raw = {};
   try {
-    raw = JSON.parse(await readFile(resolve(root, "public/comet.config.json"), "utf8"));
-  } catch {
-    // Missing or unreadable config falls back to default mock paths.
+    const parsed = JSON.parse(await readFile(configPath, "utf8"));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Expected a JSON object.");
+    }
+    raw = parsed;
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Invalid ${configPath}: ${message}`, { cause: error });
+    }
   }
   const targets = raw?.targets ?? {};
   const paths = {
@@ -50,8 +58,25 @@ function pathnameOf(value) {
   return new URL(value, "http://localhost").pathname;
 }
 
-export async function handleMockRequest(request, response, pathname, mock) {
+export async function handleMockRequest(request, response, pathname, root) {
   const method = request.method ?? "GET";
+  let mock;
+  try {
+    mock = await readMockContext(root);
+  } catch (error) {
+    if (pathname === "/comet.config.json" && (method === "GET" || method === "HEAD")) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(message);
+      response.writeHead(500, {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+      });
+      response.end(method === "HEAD" ? undefined : message);
+      return true;
+    }
+    return false;
+  }
+
   if (pathname === "/comet.config.json" && (method === "GET" || method === "HEAD")) {
     response.writeHead(200, {
       "content-type": "application/json; charset=utf-8",
@@ -87,7 +112,7 @@ export async function handleMockRequest(request, response, pathname, mock) {
     return true;
   }
 
-  if (isUpload && method === "HEAD") {
+  if (isUpload && (method === "HEAD" || (method === "GET" && !isDownload))) {
     response.writeHead(204, { "cache-control": "no-store" });
     response.end();
     return true;

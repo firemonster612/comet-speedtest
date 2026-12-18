@@ -29,30 +29,19 @@
     "test:packages": "node scripts/test-packages.mjs",
     "check": "pnpm fmt:check && pnpm lint && pnpm dead-code && pnpm guardrails && pnpm typecheck && pnpm test && pnpm build && pnpm test:browser && pnpm test:packages"
   },
-  "dependencies": {
-    "lucide-react": "catalog:",
-    "react": "catalog:",
-    "react-dom": "catalog:"
-  },
   "devDependencies": {
     "@playwright/test": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@vitejs/plugin-react": "catalog:",
-    "class-variance-authority": "catalog:",
-    "clsx": "catalog:",
     "jsdom": "catalog:",
     "knip": "^6.56.2",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
-    "oxlint-tsgolint": "catalog:",
-    "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:",
-    "vitest": "catalog:"
+    "vite": "catalog:"
   },
   "packageManager": "pnpm@11.8.0"
 }

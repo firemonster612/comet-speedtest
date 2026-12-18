@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,6 +8,10 @@ import { after, before, describe, test } from "node:test";
 
 // Requires dist-templates; the package test script builds them first.
 const cliPath = resolve(import.meta.dirname, "../bin/create-comet-speedtest-app.js");
+const configVersion = JSON.parse(
+  await readFile(resolve(import.meta.dirname, "../../config/package.json"), "utf8"),
+).version;
+const expectedSchemaUrl = `https://unpkg.com/@comet-speedtest/config@${configVersion}/dist/comet.config.schema.json`;
 const endpointContractUrl =
   "https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/config.md#targets";
 
@@ -29,6 +34,7 @@ describe("help", () => {
         "--nginx",
         "--no-install",
         "--no-git",
+        "-y, --yes",
       ]) {
         assert.ok(stdout.includes(option), `help is missing ${option}`);
       }
@@ -91,7 +97,8 @@ describe("deployable project with endpoints configured later", () => {
       );
     }
     assert.ok(result.stdout.includes(endpointContractUrl));
-    assert.match(result.stdout, /check and build never contact the endpoints/);
+    assert.match(result.stdout, /check and build never\s+contact the endpoints/);
+    assert.match(result.stdout, /\n {2}pnpm dev:mock\s*$/);
   });
 
   test("README explains the endpoint requirement and next steps", async () => {
@@ -113,15 +120,105 @@ describe("deployable project with endpoints configured later", () => {
     assert.match(readme, /Run `pnpm check`, then `pnpm build`/);
   });
 
-  test("config holds the placeholder targets the output lists", async () => {
+  test("config holds $schema and the placeholder targets the output lists", async () => {
     const config = JSON.parse(
       await readFile(join(workDir, "my-speedtest/public/comet.config.json"), "utf8"),
     );
 
+    assert.equal(config.$schema, expectedSchemaUrl);
     assert.deepEqual(config.targets, {
       download: "/speedtest/download/large.bin",
       upload: "/speedtest/upload",
       latency: "/speedtest/latency",
     });
+
+    const gitignore = await readFile(join(workDir, "my-speedtest/.gitignore"), "utf8");
+    assert.match(gitignore, /^node_modules\/$/m);
+    assert.match(gitignore, /^dist\/$/m);
+    assert.match(gitignore, /^\*\.tsbuildinfo$/m);
+  });
+});
+
+describe("modes and flags", () => {
+  let workDir;
+
+  before(async () => {
+    workDir = await mkdtemp(join(tmpdir(), "comet-create-app-modes-"));
+  });
+
+  after(async () => {
+    await rm(workDir, { force: true, recursive: true });
+  });
+
+  test("-y scaffolds defaults and --nginx README creates download dir and installs snippets", async () => {
+    const result = runCli(
+      ["nginx-app", "-y", "--nginx", "--pm", "pnpm", "--no-install", "--no-git"],
+      workDir,
+    );
+    assert.equal(result.status, 0, result.stderr);
+
+    const nginxReadme = await readFile(
+      join(workDir, "nginx-app/deploy/nginx/README.md"),
+      "utf8",
+    );
+    assert.match(
+      nginxReadme,
+      /mkdir -p \/usr\/share\/nginx\/html\/speedtest\/download\ntruncate --size 10G \/usr\/share\/nginx\/html\/speedtest\/download\/large\.bin/,
+    );
+    assert.ok(
+      nginxReadme.includes(
+        "install -D -m 0644 upload-discard.conf /etc/nginx/snippets/comet-upload-discard.conf",
+      ),
+    );
+  });
+
+  test("--core omits unused brand config and default brand assets", async () => {
+    const result = runCli(
+      ["core-app", "--core", "--yes", "--pm", "pnpm", "--no-install", "--no-git"],
+      workDir,
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /\n {2}pnpm dev:mock\s*$/);
+
+    const config = JSON.parse(
+      await readFile(join(workDir, "core-app/public/comet.config.json"), "utf8"),
+    );
+    assert.equal(config.$schema, expectedSchemaUrl);
+    assert.equal("brand" in config, false);
+    assert.equal(existsSync(join(workDir, "core-app/public/logo.svg")), false);
+    assert.equal(existsSync(join(workDir, "core-app/public/favicon.svg")), false);
+
+    const pkg = JSON.parse(
+      await readFile(join(workDir, "core-app/package.json"), "utf8"),
+    );
+    assert.equal(pkg.scripts["dev:mock"], "vite --mode mock --host 127.0.0.1");
+    assert.equal("oxlint-tsgolint" in pkg.devDependencies, false);
+  });
+
+  test("--source omits playground-only UI primitives, vitest, and oxlint-tsgolint", async () => {
+    const result = runCli(
+      ["source-app", "--source", "--pm", "pnpm", "--no-install", "--no-git"],
+      workDir,
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /\n {2}pnpm dev:mock\s*$/);
+
+    for (const primitive of ["input", "select", "switch", "tabs", "textarea"]) {
+      assert.equal(
+        existsSync(
+          join(workDir, `source-app/src/comet-ui/components/ui/${primitive}.tsx`),
+        ),
+        false,
+        `source template should not copy ${primitive}.tsx`,
+      );
+    }
+
+    const pkg = JSON.parse(
+      await readFile(join(workDir, "source-app/package.json"), "utf8"),
+    );
+    assert.equal(pkg.scripts["dev:mock"], "vite --mode mock --host 127.0.0.1");
+    assert.equal("test" in pkg.scripts, false);
+    assert.equal("vitest" in pkg.devDependencies, false);
+    assert.equal("oxlint-tsgolint" in pkg.devDependencies, false);
   });
 });

@@ -18,11 +18,23 @@ import { fileURLToPath } from "node:url";
 // maps resolve, and builds a project from every create-app mode.
 
 const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const rootPackageManager = JSON.parse(
+  await readFile(resolve(workspaceRoot, "package.json"), "utf8"),
+).packageManager;
+const configVersion = JSON.parse(
+  await readFile(resolve(workspaceRoot, "packages/config/package.json"), "utf8"),
+).version;
 const packageNames = {
   config: "@comet-speedtest/config",
   core: "@comet-speedtest/core",
   production: "@comet-speedtest/production",
   createApp: "@comet-speedtest/create-app",
+};
+const internalDependencies = {
+  config: [],
+  core: ["config"],
+  production: ["config"],
+  createApp: [],
 };
 // Source and core `check` scripts end with a build; the deployable one only
 // validates config through the packed production CLI.
@@ -42,9 +54,14 @@ const consumerEntryPoints = [
 
 const tempRoot = await mkdtemp(resolve(tmpdir(), "comet-package-smoke-"));
 try {
-  // A clean checkout has no library dist, so packing must build it via prepack.
-  for (const name of ["config", "core"]) {
-    await rm(resolve(workspaceRoot, "packages", name, "dist"), {
+  // A clean checkout has no built artifacts, so packing must build them via prepack.
+  for (const relativeDir of [
+    "packages/config/dist",
+    "packages/core/dist",
+    "packages/production/dist-app",
+    "packages/create-app/dist-templates",
+  ]) {
+    await rm(resolve(workspaceRoot, relativeDir), {
       force: true,
       recursive: true,
     });
@@ -164,9 +181,61 @@ async function checkGeneratedProject(createAppRunner, root, mode, tarballs) {
     ],
     createAppRunner,
   );
+  await assertGeneratedFiles(root, mode.name);
   await installFromTarballs(root, tarballs);
+  if (mode.name !== "deployable") {
+    run(
+      "node",
+      [
+        "--input-type=module",
+        "--eval",
+        'const mod = await import("@comet-speedtest/production/vite-mock"); if (typeof mod.cometMockEndpoints !== "function") throw new Error("Missing cometMockEndpoints export");',
+      ],
+      root,
+    );
+  }
   for (const script of mode.scripts) {
     run("pnpm", ["run", script], root);
+  }
+}
+
+async function assertGeneratedFiles(root, modeName) {
+  const gitignorePath = resolve(root, ".gitignore");
+  if (!existsSync(gitignorePath)) {
+    throw new Error(`${modeName} generated project is missing .gitignore.`);
+  }
+  const gitignore = await readFile(gitignorePath, "utf8");
+  for (const entry of ["node_modules/", "dist/", "*.tsbuildinfo"]) {
+    if (!gitignore.includes(entry)) {
+      throw new Error(`${modeName} .gitignore is missing "${entry}".`);
+    }
+  }
+  const config = JSON.parse(
+    await readFile(resolve(root, "public/comet.config.json"), "utf8"),
+  );
+  const expectedSchema = `https://unpkg.com/@comet-speedtest/config@${configVersion}/dist/comet.config.schema.json`;
+  if (config.$schema !== expectedSchema) {
+    throw new Error(
+      `${modeName} comet.config.json $schema mismatch: expected "${expectedSchema}", got "${config.$schema}".`,
+    );
+  }
+  if (modeName === "core") {
+    if ("brand" in config) {
+      throw new Error("core comet.config.json should not include unused brand config.");
+    }
+    for (const asset of ["public/logo.svg", "public/favicon.svg"]) {
+      if (existsSync(resolve(root, asset))) {
+        throw new Error(`core generated project should not include unused ${asset}.`);
+      }
+    }
+  }
+  if (modeName === "source") {
+    for (const primitive of ["input", "select", "switch", "tabs", "textarea"]) {
+      const path = resolve(root, `src/comet-ui/components/ui/${primitive}.tsx`);
+      if (existsSync(path)) {
+        throw new Error(`source generated project should not copy ${primitive}.tsx.`);
+      }
+    }
   }
 }
 
@@ -177,13 +246,39 @@ async function writePackageJson(root, dependencies) {
     private: true,
     type: "module",
     dependencies,
+    ...(rootPackageManager ? { packageManager: rootPackageManager } : {}),
   });
 }
 
-// Overrides every @comet-speedtest package with its local tarball, including
-// transitive ones such as core's config dependency, so none come from the registry.
+// Overrides only the @comet-speedtest packages a scratch project depends on
+// (including transitive ones), and pins pnpm to the workspace packageManager.
 async function installFromTarballs(root, tarballs) {
+  const packageJsonPath = resolve(root, "package.json");
+  const pkg = JSON.parse(await readFile(packageJsonPath, "utf8"));
+  if (rootPackageManager && pkg.packageManager !== rootPackageManager) {
+    pkg.packageManager = rootPackageManager;
+    await writeJson(packageJsonPath, pkg);
+  }
+  const allDeps = new Set([
+    ...Object.keys(pkg.dependencies ?? {}),
+    ...Object.keys(pkg.devDependencies ?? {}),
+  ]);
+  const needed = new Set();
+  const queue = Object.entries(packageNames)
+    .filter(([, name]) => allDeps.has(name))
+    .map(([key]) => key);
+  while (queue.length > 0) {
+    const key = queue.pop();
+    if (needed.has(key)) {
+      continue;
+    }
+    needed.add(key);
+    for (const dep of internalDependencies[key]) {
+      queue.push(dep);
+    }
+  }
   const overrides = Object.entries(packageNames)
+    .filter(([key]) => needed.has(key))
     .map(([key, name]) => `  "${name}": "file:${tarballs[key]}"`)
     .join("\n");
   await writeFile(resolve(root, "pnpm-workspace.yaml"), `overrides:\n${overrides}\n`);

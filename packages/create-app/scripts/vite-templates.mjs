@@ -28,7 +28,7 @@ export async function createSourceTemplate(
     name: "__PROJECT_NAME__",
     private: true,
     type: "module",
-    scripts: viteScripts(true),
+    scripts: viteScripts(),
     dependencies: {
       "@base-ui/react": catalogVersion("@base-ui/react"),
       "@comet-speedtest/config": `^${versions.config}`,
@@ -41,6 +41,7 @@ export async function createSourceTemplate(
       "tailwind-merge": catalogVersion("tailwind-merge"),
     },
     devDependencies: {
+      "@comet-speedtest/production": `^${versions.production}`,
       "@tailwindcss/vite": catalogVersion("@tailwindcss/vite"),
       "@types/node": catalogVersion("@types/node"),
       "@types/react": catalogVersion("@types/react"),
@@ -48,32 +49,31 @@ export async function createSourceTemplate(
       "@vitejs/plugin-react": catalogVersion("@vitejs/plugin-react"),
       oxfmt: catalogVersion("oxfmt"),
       oxlint: catalogVersion("oxlint"),
-      "oxlint-tsgolint": catalogVersion("oxlint-tsgolint"),
       tailwindcss: catalogVersion("tailwindcss"),
       typescript: catalogVersion("typescript"),
       vite: catalogVersion("vite"),
-      vitest: catalogVersion("vitest"),
     },
     packageManager: "__PACKAGE_MANAGER__",
   });
   await writeCommonFrontendFiles(root, {
     jsx: "react-jsx",
     oxfmtConfig,
-    oxlintPlugins: ["typescript", "react", "react-hooks"],
+    oxlintPlugins: ["typescript", "react"],
     viteConfig: `import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), ...(mode === "mock" ? [cometMockEndpoints()] : [])],
   resolve: { alias: { "@": resolve(projectRoot, "src") } },
   build: { sourcemap: true },
-});
+}));
 `,
   });
   await writeFile(
@@ -89,14 +89,16 @@ modify. The app still uses \`@comet-speedtest/core\` and
 ## Commands
 
 \`\`\`sh
+__RUN_SCRIPT__ dev:mock
 __RUN_SCRIPT__ dev
 __RUN_SCRIPT__ check
 __RUN_SCRIPT__ build
 __RUN_SCRIPT__ preview
 \`\`\`
 
+- \`dev:mock\` starts Vite with isolated local loopback speed test endpoints.
 - \`dev\` starts Vite for local development.
-- \`check\` runs formatting, linting, typechecking, tests, and a production build.
+- \`check\` runs formatting, linting, typechecking, and a production build.
 - \`build\` creates the static production bundle in \`dist\`.
 - \`preview\` serves the built app locally.
 
@@ -182,16 +184,16 @@ start?.addEventListener("click", async () => {
     name: "__PROJECT_NAME__",
     private: true,
     type: "module",
-    scripts: viteScripts(false),
+    scripts: viteScripts(),
     dependencies: {
       "@comet-speedtest/config": `^${versions.config}`,
       "@comet-speedtest/core": `^${versions.core}`,
     },
     devDependencies: {
+      "@comet-speedtest/production": `^${versions.production}`,
       "@types/node": catalogVersion("@types/node"),
       oxfmt: catalogVersion("oxfmt"),
       oxlint: catalogVersion("oxlint"),
-      "oxlint-tsgolint": catalogVersion("oxlint-tsgolint"),
       typescript: catalogVersion("typescript"),
       vite: catalogVersion("vite"),
     },
@@ -200,11 +202,13 @@ start?.addEventListener("click", async () => {
   await writeCommonFrontendFiles(root, {
     oxfmtConfig,
     oxlintPlugins: ["typescript"],
-    viteConfig: `import { defineConfig } from "vite";
+    viteConfig: `import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
+import { defineConfig } from "vite";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  plugins: mode === "mock" ? [cometMockEndpoints()] : [],
   build: { sourcemap: true },
-});
+}));
 `,
   });
   await writeFile(
@@ -217,12 +221,14 @@ test UI with \`@comet-speedtest/core\` and \`@comet-speedtest/config\`.
 ## Commands
 
 \`\`\`sh
+__RUN_SCRIPT__ dev:mock
 __RUN_SCRIPT__ dev
 __RUN_SCRIPT__ check
 __RUN_SCRIPT__ build
 __RUN_SCRIPT__ preview
 \`\`\`
 
+- \`dev:mock\` starts Vite with isolated local loopback speed test endpoints.
 - \`dev\` starts Vite for local development.
 - \`check\` runs formatting, linting, typechecking, and a production build.
 - \`build\` creates the static production bundle in \`dist\`.
@@ -234,7 +240,6 @@ __RUN_SCRIPT__ preview
   creates a speed test, listens for progress events, and prints the final
   outcome.
 - \`public/comet.config.json\` controls endpoint URLs and test settings at runtime.
-- \`public/logo.svg\` and \`public/favicon.svg\` are placeholder brand assets.
 - \`deploy/nginx\` is present when you chose the NGINX examples during creation.
 
 ${endpointSetupSection}
@@ -244,18 +249,6 @@ Start in \`src/main.ts\`. Keep the config loading and \`createSpeedTest(config)\
 call, then replace the example DOM updates with your own rendering layer. The
 core package owns measurement behavior; this project owns everything about the
 user experience around it.
-`,
-  );
-  await writeDefaultAssets(root);
-}
-
-export async function writeGitignore(root) {
-  await writeFile(
-    resolve(root, ".gitignore"),
-    `node_modules/
-dist/
-dist-app/
-*.log
 `,
   );
 }
@@ -271,23 +264,22 @@ export async function writeJson(path, value) {
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-function viteScripts(includeTest) {
+function viteScripts() {
   const checkSteps = [
     "__RUN_SCRIPT__ fmt:check",
     "__RUN_SCRIPT__ lint",
     "__RUN_SCRIPT__ typecheck",
-    ...(includeTest ? ["__RUN_SCRIPT__ test"] : []),
     "__RUN_SCRIPT__ build",
   ];
   return {
     dev: "vite --host 0.0.0.0",
+    "dev:mock": "vite --mode mock --host 127.0.0.1",
     build: "tsc -b && vite build",
     preview: "vite preview --host 0.0.0.0",
     lint: "oxlint src vite.config.ts oxlint.config.ts",
     "lint:fix": "oxlint --fix src vite.config.ts oxlint.config.ts",
     fmt: "oxfmt",
     "fmt:check": "oxfmt --check",
-    ...(includeTest ? { test: "vitest run --passWithNoTests" } : {}),
     typecheck: "tsc -b --pretty false",
     check: checkSteps.join(" && "),
   };
@@ -297,7 +289,6 @@ async function writeCommonFrontendFiles(
   root,
   { jsx, oxfmtConfig, oxlintPlugins, viteConfig },
 ) {
-  await writeGitignore(root);
   await writeFile(resolve(root, ".oxfmtrc.json"), oxfmtConfig);
   const compilerOptions = {
     target: "ES2022",
@@ -323,7 +314,7 @@ async function writeCommonFrontendFiles(
   }
   await writeJson(resolve(root, "tsconfig.json"), {
     compilerOptions,
-    include: ["src", "vite.config.ts"],
+    include: ["src", "vite.config.ts", "oxlint.config.ts"],
   });
   await writeFile(resolve(root, "vite.config.ts"), viteConfig);
   await writeFile(

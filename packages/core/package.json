@@ -62,7 +62,7 @@
   },
   "scripts": {
     "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist && node scripts/bundle-inline-workers.mjs",
-    "prepack": "pnpm --filter @comet-speedtest/config build && pnpm build && node ../../scripts/check-package-entries.mjs",
+    "prepack": "pnpm build && node ../../scripts/check-package-entries.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b --pretty false && tsc -p tsconfig.test.json --pretty false"
   },

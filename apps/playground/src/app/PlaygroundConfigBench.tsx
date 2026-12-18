@@ -1,10 +1,6 @@
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@comet-speedtest/internal-ui/components/ui/tabs";
 import type { ReactNode } from "react";
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 
 export const SECTIONS = [
   { id: "endpoints", label: "Endpoints" },

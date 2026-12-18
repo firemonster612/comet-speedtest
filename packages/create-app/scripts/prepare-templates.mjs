@@ -12,7 +12,6 @@ import {
   createCoreTemplate,
   createSourceTemplate,
   writeDefaultAssets,
-  writeGitignore,
   writeJson,
 } from "./vite-templates.mjs";
 
@@ -85,6 +84,7 @@ await createCoreTemplate(resolve(outputRoot, "core"), {
   oxfmtConfig,
 });
 await createNginxTemplate();
+await writeJson(resolve(outputRoot, "versions.json"), { config: versions.config });
 formatTemplates();
 
 console.log(`Generated create-app templates in ${outputRoot}`);
@@ -108,7 +108,6 @@ async function createDeployableTemplate() {
     },
     packageManager: "__PACKAGE_MANAGER__",
   });
-  await writeGitignore(root);
   await writeFile(
     resolve(root, "README.md"),
     `# COMET_PROJECT_NAME
@@ -118,13 +117,15 @@ Deployable Comet speed test app.
 ## Commands
 
 \`\`\`sh
+__RUN_SCRIPT__ dev:mock
 __RUN_SCRIPT__ dev
 __RUN_SCRIPT__ check
 __RUN_SCRIPT__ build
 __RUN_SCRIPT__ preview
 \`\`\`
 
-- \`dev\` serves the bundled Comet app with your \`public\` files on top (use \`dev:mock\` to test locally against loopback endpoints).
+- \`dev:mock\` serves the bundled Comet app with isolated local loopback speed test endpoints.
+- \`dev\` serves the bundled Comet app with your \`public\` files on top.
 - \`check\` validates the structure of \`public/comet.config.json\`. It does not contact the endpoints.
 - \`build\` copies the app and your \`public\` files into \`dist\`.
 - \`preview\` serves the built app locally.
@@ -159,13 +160,20 @@ Use HTTP/1.1 with \`xhr-chunked\` only as a fallback.
 Create a large download file on the server before running real tests:
 
 \`\`\`sh
+mkdir -p /usr/share/nginx/html/speedtest/download
 truncate --size 10G /usr/share/nginx/html/speedtest/download/large.bin
 \`\`\`
 
-Install \`upload-discard.conf\` as an NGINX snippet, run
-\`node upload-discard-server.mjs\` on loopback port \`9080\` (so streaming HTTP/2
-uploads drain the full body before replying \`204\`), and adapt
-\`comet-site.conf\` for your TLS certificate, server name, and static asset path.
+Install the NGINX snippets at the paths referenced by \`comet-site.conf\`:
+
+\`\`\`sh
+install -D -m 0644 upload-discard.conf /etc/nginx/snippets/comet-upload-discard.conf
+install -D -m 0644 cors.conf /etc/nginx/snippets/comet-cors.conf
+\`\`\`
+
+Run \`node upload-discard-server.mjs\` on loopback port \`9080\` (so streaming HTTP/2
+uploads drain the full body before replying \`204\`), and adapt \`comet-site.conf\`
+for your TLS certificate, server name, and static asset path.
 `,
   );
 }

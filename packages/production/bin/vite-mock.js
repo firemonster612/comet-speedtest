@@ -1,0 +1,25 @@
+import { handleMockRequest } from "./mock-endpoints.js";
+
+export function cometMockEndpoints(options = {}) {
+  let root = options.root;
+  return {
+    name: "comet-mock-endpoints",
+    apply: "serve",
+    configResolved(config) {
+      root ??= config.root;
+    },
+    configureServer(server) {
+      const projectRoot = root ?? server.config.root;
+      server.middlewares.use((request, response, next) => {
+        const url = new URL(request.url ?? "/", "http://localhost");
+        handleMockRequest(request, response, url.pathname, projectRoot)
+          .then((handled) => {
+            if (!handled) {
+              next();
+            }
+          })
+          .catch(next);
+      });
+    },
+  };
+}

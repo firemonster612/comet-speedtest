@@ -39,8 +39,9 @@ export async function scaffoldProject({
     __RUN_SCRIPT__: runScriptPrefix(packageManager),
     COMET_PROJECT_NAME: packageName,
   });
+  await writeGitignore(root);
   await writePackageManager(root, packageManager);
-  await writeRuntimeConfig(root, brandName, endpoints, result);
+  await writeRuntimeConfig(root, mode, brandName, endpoints, result);
 
   if (git) {
     run("git", ["init"], root);
@@ -73,15 +74,16 @@ Speed test endpoints (targets in public/comet.config.json):
 ${targetLines}
 
 A test needs real servers behind these URLs. Use HTTPS with HTTP/2 for production.
-HTTP/1.1 is a fallback. The dev and preview servers only serve the app.
-The commands check and build never contact the endpoints.
+HTTP/1.1 is a fallback. Use dev:mock to try the app against local loopback
+endpoints; dev and preview only serve the app. The commands check and build never
+contact the endpoints.
   Endpoint contract: ${endpointContractUrl}
   NGINX example:     ${includeNginx ? "deploy/nginx" : nginxExampleUrl}
 README.md has the full setup steps.
 
 Next steps:
   cd ${projectName}${installStep}
-  ${runScriptPrefix(packageManager)} dev`);
+  ${runScriptPrefix(packageManager)} dev:mock`);
 }
 
 async function copyProject(mode, root) {
@@ -90,13 +92,33 @@ async function copyProject(mode, root) {
   await cp(source, root, { recursive: true });
 }
 
-async function writeRuntimeConfig(root, brandName, endpoints, result) {
+async function writeGitignore(root) {
+  await writeFile(
+    resolve(root, ".gitignore"),
+    `node_modules/
+dist/
+dist-app/
+*.tsbuildinfo
+*.log
+`,
+  );
+}
+
+async function writeRuntimeConfig(root, mode, brandName, endpoints, result) {
+  const { config: configVersion } = JSON.parse(
+    await readFile(resolve(templatesRoot, "versions.json"), "utf8"),
+  );
   const config = {
-    brand: {
-      name: brandName,
-      logoUrl: "/logo.svg",
-      faviconUrl: "/favicon.svg",
-    },
+    $schema: `https://unpkg.com/@comet-speedtest/config@${configVersion}/dist/comet.config.schema.json`,
+    ...(mode === "core"
+      ? {}
+      : {
+          brand: {
+            name: brandName,
+            logoUrl: "/logo.svg",
+            faviconUrl: "/favicon.svg",
+          },
+        }),
     targets: endpointConfig(endpoints),
     result,
   };
