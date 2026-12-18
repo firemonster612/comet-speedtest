@@ -6,7 +6,7 @@ import type {
 import { defaultRuntimeConfig } from "@comet-speedtest/config";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Moon, Sun } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { type ConfigUpdater, Field, Panel, SelectField } from "./shared";
 
@@ -226,18 +226,14 @@ function ColorTokenRow({
   value: string;
   onCommit: (value: string) => void;
 }) {
-  const [text, setText] = useState(value);
-
-  useEffect(() => {
-    setText(value);
-  }, [value]);
+  const [edited, setEdited] = useState<{ base: string; value: string } | null>(null);
+  const text = edited?.base === value ? edited.value : value;
 
   function commitText(): void {
     const normalized = normalizeHex(text);
+    setEdited(null);
     if (normalized) {
       onCommit(normalized);
-    } else {
-      setText(value);
     }
   }
 
@@ -258,7 +254,7 @@ function ColorTokenRow({
         spellCheck={false}
         value={text}
         onBlur={commitText}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => setEdited({ base: value, value: event.target.value })}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.currentTarget.blur();

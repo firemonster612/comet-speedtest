@@ -8,7 +8,7 @@ import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Textarea } from "@comet-speedtest/internal-ui/components/ui/textarea";
 import { RefreshCcw, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Field, Panel } from "./shared";
 
@@ -28,12 +28,9 @@ export function ConfigPanel({
   onResetFetched: () => void;
 }) {
   const text = useMemo(() => exportConfig(config), [config]);
-  const [draftText, setDraftText] = useState(text);
+  const [edited, setEdited] = useState<{ base: string; value: string } | null>(null);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setDraftText(text);
-  }, [text]);
+  const draftText = edited?.base === text ? edited.value : text;
 
   return (
     <Panel>
@@ -61,6 +58,7 @@ export function ConfigPanel({
             onClick={() => {
               try {
                 onImport(JSON.parse(draftText) as RuntimeConfig);
+                setEdited(null);
                 setError("");
               } catch (nextError) {
                 setError(
@@ -95,7 +93,7 @@ export function ConfigPanel({
             className="max-h-[52vh] min-h-[440px] overflow-auto font-mono text-xs"
             spellCheck={false}
             value={draftText}
-            onChange={(event) => setDraftText(event.target.value)}
+            onChange={(event) => setEdited({ base: text, value: event.target.value })}
           />
         </Field>
       </div>

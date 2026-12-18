@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,25 +17,16 @@ const coveredPaths = [
   "packages/core/src/engine/phases.ts",
 ];
 
-const syncCommit = execFileSync("git", ["rev-parse", "HEAD"], {
-  cwd: root,
-  encoding: "utf8",
-}).trim();
-
-const coveredFiles = Object.fromEntries(
-  coveredPaths.map((rel) => [
-    rel,
-    execFileSync("git", ["hash-object", resolve(root, rel)], {
-      cwd: root,
-      encoding: "utf8",
-    }).trim(),
-  ]),
-);
+function sha256(filePath) {
+  return createHash("sha256").update(readFileSync(filePath)).digest("hex");
+}
 
 const payload = {
-  syncCommit,
+  hashAlgorithm: "sha256",
   formalTest,
-  coveredFiles,
+  coveredFiles: Object.fromEntries(
+    coveredPaths.map((rel) => [rel, sha256(resolve(root, rel))]),
+  ),
 };
 
 writeFileSync(
@@ -43,5 +34,5 @@ writeFileSync(
   `${JSON.stringify(payload, null, 2)}\n`,
 );
 console.log(
-  `Synced scripts/formal-sync.json at ${syncCommit.slice(0, 7)} (${coveredPaths.length} covered files).`,
+  `Synced scripts/formal-sync.json (${coveredPaths.length} covered files, sha256).`,
 );

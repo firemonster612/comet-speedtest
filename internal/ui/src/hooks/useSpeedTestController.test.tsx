@@ -137,8 +137,8 @@ describe("useSpeedTestController", () => {
   }
 
   // Wrapped so awaiting `startRun` doesn't also await the run itself.
-  async function startRun(): Promise<{ run: Promise<void> }> {
-    let run!: Promise<void>;
+  async function startRun(): Promise<{ run: Promise<unknown> }> {
+    let run!: Promise<unknown>;
     await act(async () => {
       run = controller.start();
     });

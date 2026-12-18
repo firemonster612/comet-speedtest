@@ -13,7 +13,6 @@ import { Switch } from "@comet-speedtest/internal-ui/components/ui/switch";
 import {
   type KeyboardEvent,
   type ReactNode,
-  useEffect,
   useId,
   useMemo,
   useRef,
@@ -197,12 +196,9 @@ function DeferredNumberField({
     () => numberFieldText(current, fallback, nullable),
     [current, fallback, nullable],
   );
-  const [draftText, setDraftText] = useState(committedText);
+  const [edited, setEdited] = useState<{ base: string; value: string } | null>(null);
+  const draftText = edited?.base === committedText ? edited.value : committedText;
   const skipNextCommitRef = useRef(false);
-
-  useEffect(() => {
-    setDraftText(committedText);
-  }, [committedText]);
 
   function commit(): void {
     if (skipNextCommitRef.current) {
@@ -210,12 +206,11 @@ function DeferredNumberField({
       return;
     }
     const parsed = numberValue(draftText);
+    setEdited(null);
     if (parsed === undefined) {
       if (nullable && draftText.trim() === "") {
         onCommit(null);
-        return;
       }
-      setDraftText(committedText);
       return;
     }
     onCommit(parsed);
@@ -227,7 +222,7 @@ function DeferredNumberField({
     }
     if (event.key === "Escape") {
       skipNextCommitRef.current = true;
-      setDraftText(committedText);
+      setEdited(null);
       event.currentTarget.blur();
     }
   }
@@ -244,7 +239,9 @@ function DeferredNumberField({
         type="number"
         value={draftText}
         onBlur={commit}
-        onChange={(event) => setDraftText(event.target.value)}
+        onChange={(event) =>
+          setEdited({ base: committedText, value: event.target.value })
+        }
         onKeyDown={handleKeyDown}
       />
     </Field>

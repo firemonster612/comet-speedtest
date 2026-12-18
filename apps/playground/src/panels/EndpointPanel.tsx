@@ -2,7 +2,7 @@ import type { RuntimeConfig } from "@comet-speedtest/config";
 import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Activity } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { type ConfigUpdater, Field, Panel } from "./shared";
 
@@ -17,9 +17,16 @@ export function EndpointPanel({
   onProbe: () => void;
   probeResult: string;
 }) {
-  const [serverOrigin, setServerOrigin] = useState(() =>
-    inferServerOrigin(config.targets),
+  const { download, upload, latency } = config.targets;
+  const inferredOrigin = inferServerOrigin(
+    latency === undefined ? { download, upload } : { download, upload, latency },
   );
+  const [editedOrigin, setEditedOrigin] = useState<{
+    base: string;
+    value: string;
+  } | null>(null);
+  const serverOrigin =
+    editedOrigin?.base === inferredOrigin ? editedOrigin.value : inferredOrigin;
   const [serverOriginError, setServerOriginError] = useState("");
   const normalizedServerOrigin = normalizeServerOrigin(serverOrigin);
   const currentOrigin = getCurrentOrigin();
@@ -28,15 +35,6 @@ export function EndpointPanel({
     currentOrigin !== null &&
     normalizedServerOrigin !== currentOrigin;
 
-  const { download, upload, latency } = config.targets;
-  useEffect(() => {
-    setServerOrigin(
-      inferServerOrigin(
-        latency === undefined ? { download, upload } : { download, upload, latency },
-      ),
-    );
-  }, [download, upload, latency]);
-
   function applyServerOrigin(): void {
     const origin = normalizeServerOrigin(serverOrigin);
     if (!origin) {
@@ -44,6 +42,7 @@ export function EndpointPanel({
       return;
     }
     setServerOriginError("");
+    setEditedOrigin(null);
     onUpdate((draft) => ({
       ...draft,
       targets: {
@@ -64,7 +63,7 @@ export function EndpointPanel({
               placeholder="192.168.1.50:8080"
               value={serverOrigin}
               onChange={(event) => {
-                setServerOrigin(event.target.value);
+                setEditedOrigin({ base: inferredOrigin, value: event.target.value });
                 setServerOriginError("");
               }}
             />

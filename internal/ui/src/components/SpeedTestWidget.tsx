@@ -10,7 +10,7 @@ import type {
   SpeedTestResult,
 } from "@comet-speedtest/core";
 import { Check, RotateCcw, Server, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { useSpeedTestController } from "../hooks/useSpeedTestController";
 import { useSpeedTestView } from "../hooks/useSpeedTestView";
@@ -37,8 +37,6 @@ export function SpeedTestWidget(props: {
   const controller = useSpeedTestController(props.config);
   const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
   const [showChart, setShowChart] = useState(false);
-  const reportedResultRunRef = useRef<string | null>(null);
-  const reportedErrorRef = useRef<string | null>(null);
   const content = {
     ...(defaultRuntimeConfig.content as Required<RuntimeContent>),
     ...props.content,
@@ -82,34 +80,23 @@ export function SpeedTestWidget(props: {
             : "";
   const idle = status === "idle";
 
-  useEffect(() => {
-    if (controller.result && reportedResultRunRef.current !== controller.result.runId) {
-      reportedResultRunRef.current = controller.result.runId;
-      void onResult?.(controller.result);
-    }
-  }, [controller.result, onResult]);
-
-  useEffect(() => {
-    if (controller.error) {
-      const key = errorKey(controller.error);
-      if (reportedErrorRef.current === key) {
-        return;
-      }
-      reportedErrorRef.current = key;
-      onError?.(controller.error);
-    }
-  }, [controller.error, onError]);
-
-  function handlePrimary(): void {
+  async function handlePrimary(): Promise<void> {
     if (active) {
       controller.stop();
       return;
     }
     setDismissedErrorKey(null);
     setShowChart(false);
-    reportedErrorRef.current = null;
     onStart?.();
-    void controller.start();
+    const outcome = await controller.start();
+    if (!outcome) {
+      return;
+    }
+    if (outcome.ok) {
+      void onResult?.(outcome.result);
+    } else {
+      onError?.(outcome.error);
+    }
   }
 
   const primaryLabel = active

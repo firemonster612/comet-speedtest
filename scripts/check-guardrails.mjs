@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -273,12 +273,13 @@ function checkFormalSync() {
     violations.push(`Formal check file missing: ${sync.formalTest}`);
     return;
   }
-  if (!/^[0-9a-f]{40}$/.test(sync.syncCommit ?? "")) {
+  if (sync.hashAlgorithm !== "sha256") {
     violations.push(
-      `scripts/formal-sync.json syncCommit (${sync.syncCommit}) is not a valid 40-char git SHA. Run "node scripts/update-formal-sync.mjs" after verifying ${sync.formalTest}.`,
+      `scripts/formal-sync.json must use hashAlgorithm "sha256". Run "node scripts/update-formal-sync.mjs" after verifying ${sync.formalTest}.`,
     );
+    return;
   }
-  for (const [rel, expectedBlob] of Object.entries(sync.coveredFiles ?? {})) {
+  for (const [rel, expectedHash] of Object.entries(sync.coveredFiles ?? {})) {
     const full = resolve(root, rel);
     if (!existsSync(full)) {
       violations.push(
@@ -286,13 +287,10 @@ function checkFormalSync() {
       );
       continue;
     }
-    const actualBlob = execFileSync("git", ["hash-object", full], {
-      cwd: root,
-      encoding: "utf8",
-    }).trim();
-    if (actualBlob !== expectedBlob) {
+    const actualHash = createHash("sha256").update(readFileSync(full)).digest("hex");
+    if (actualHash !== expectedHash) {
       violations.push(
-        `${rel}: covered by formal verification (${sync.formalTest}) and changed since syncCommit ${sync.syncCommit.slice(0, 7)}. Review/update the formal invariants and run "node scripts/update-formal-sync.mjs".`,
+        `${rel}: covered by formal verification (${sync.formalTest}) and changed since last sync. Review/update the formal invariants and run "node scripts/update-formal-sync.mjs".`,
       );
     }
   }

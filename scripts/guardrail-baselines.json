@@ -2,13 +2,8 @@
   "maxLines": {},
   "rawTimers": {},
   "effects": {
-    "apps/playground/src/app/PlaygroundApp.tsx": 3,
-    "apps/playground/src/panels/ConfigPanel.tsx": 1,
-    "apps/playground/src/panels/EndpointPanel.tsx": 1,
-    "apps/playground/src/panels/ThemePanel.tsx": 1,
-    "apps/playground/src/panels/shared.tsx": 1,
+    "apps/playground/src/app/PlaygroundApp.tsx": 2,
     "apps/production/src/app/ProductionApp.tsx": 1,
-    "internal/ui/src/components/SpeedTestWidget.tsx": 2,
     "internal/ui/src/hooks/useCountUp.ts": 1,
     "internal/ui/src/hooks/useSpeedTestController.ts": 1,
     "internal/ui/src/hooks/useTheme.ts": 1

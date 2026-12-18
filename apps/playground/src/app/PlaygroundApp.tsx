@@ -74,24 +74,23 @@ function PreviewThemeToggle({
 /** The live preview pane: the speed-test widget, or a validation notice. */
 function PlaygroundPreview({
   normalized,
+  invalidKey,
 }: {
   normalized: ReturnType<typeof normalizeConfig> | null;
+  invalidKey: string | null;
 }) {
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    setDismissed(false);
-  }, [normalized]);
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
   if (!normalized) {
-    return dismissed ? null : (
+    const key = invalidKey ?? "invalid";
+    return dismissedKey === key ? null : (
       <div className="mx-auto w-full max-w-xl px-5">
         <Alert variant="destructive">
           <AlertDescription>Fix config validation before running.</AlertDescription>
           <AlertAction>
             <Button
               aria-label="Dismiss validation error"
-              onClick={() => setDismissed(true)}
+              onClick={() => setDismissedKey(key)}
               size="icon-xs"
               type="button"
               variant="ghost"
@@ -372,7 +371,7 @@ export function PlaygroundApp() {
           <div className="ls-preview-theme">
             <PreviewThemeToggle onChange={setPreviewScheme} value={previewScheme} />
           </div>
-          <PlaygroundPreview normalized={normalized} />
+          <PlaygroundPreview invalidKey={validationKey} normalized={normalized} />
         </aside>
       </main>
     </CometThemeProvider>
