@@ -72,7 +72,10 @@ async function main() {
       ? defaultBrandName
       : await promptText(prompt, "Brand name", defaultBrandName);
   const endpoints = await promptEndpoints(prompt, cli.endpointKind);
-  const result = await promptResultSubmission(prompt);
+  const result =
+    mode === "core"
+      ? { submitUrl: null, includeRawSamples: false }
+      : await promptResultSubmission(prompt);
   const includeNginx =
     endpoints.kind === "nginx" &&
     (cli.nginx ?? (await promptYesNo(prompt, "Include NGINX example files?", true)));

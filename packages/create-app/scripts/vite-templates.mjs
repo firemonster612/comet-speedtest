@@ -235,8 +235,7 @@ __RUN_SCRIPT__ preview
 - \`src/main.ts\` is the complete minimal example. It loads runtime config,
   creates a speed test, listens for progress events, and prints the final
   outcome.
-- \`public/comet.config.json\` controls endpoint URLs, target selection, and
-  result submission at runtime.
+- \`public/comet.config.json\` controls endpoint URLs and test settings at runtime.
 - \`public/logo.svg\` and \`public/favicon.svg\` are placeholder brand assets.
 - \`deploy/nginx\` is present when you chose the NGINX examples during creation.
 

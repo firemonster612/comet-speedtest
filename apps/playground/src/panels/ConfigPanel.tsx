@@ -15,6 +15,7 @@ import { Field, Panel, useDraftText } from "./shared";
 export function ConfigPanel({
   config,
   configUrl,
+  hasFetched,
   onImport,
   onReloadConfig,
   onConfigUrlChange,
@@ -22,6 +23,7 @@ export function ConfigPanel({
 }: {
   config: RuntimeConfig;
   configUrl: string;
+  hasFetched: boolean;
   onImport: (config: RuntimeConfig) => void;
   onReloadConfig: () => void;
   onConfigUrlChange: (url: string) => void;
@@ -51,6 +53,7 @@ export function ConfigPanel({
       <div className="col-span-2 flex flex-col gap-3 max-md:col-span-1">
         <div className="flex flex-wrap gap-2">
           <Button
+            disabled={!hasFetched}
             onClick={() => {
               resetDraftText();
               setError("");

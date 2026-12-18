@@ -71,15 +71,23 @@ function PreviewThemeToggle({
   );
 }
 
-function PreviewValidationNotice() {
+function DismissibleValidationAlert({
+  className,
+  message,
+}: {
+  className?: string;
+  message: string;
+}) {
   const [dismissed, setDismissed] = useState(false);
   if (dismissed) {
     return null;
   }
   return (
-    <div className="mx-auto w-full max-w-xl px-5">
+    <div className={className}>
       <Alert variant="destructive">
-        <AlertDescription>Fix config validation before running.</AlertDescription>
+        <AlertDescription className="[overflow-wrap:anywhere]">
+          {message}
+        </AlertDescription>
         <AlertAction>
           <Button
             aria-label="Dismiss validation error"
@@ -105,7 +113,13 @@ function PlaygroundPreview({
   invalidKey: string | null;
 }) {
   if (!normalized) {
-    return <PreviewValidationNotice key={invalidKey ?? "invalid"} />;
+    return (
+      <DismissibleValidationAlert
+        className="mx-auto w-full max-w-xl px-5"
+        key={invalidKey ?? "invalid"}
+        message="Fix config validation before running."
+      />
+    );
   }
   return (
     <SpeedTestWidget
@@ -153,9 +167,7 @@ export function PlaygroundApp() {
   });
   const [error, setError] = useState<Error | null>(null);
   const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
-  const [dismissedValidationKey, setDismissedValidationKey] = useState<string | null>(
-    null,
-  );
+  const [resetNonce, setResetNonce] = useState(0);
   const [loading, setLoading] = useState(true);
   const [probeResult, setProbeResult] = useState<string>("");
   const [previewScheme, setPreviewScheme] = useState<PreviewScheme>("config");
@@ -292,6 +304,7 @@ export function PlaygroundApp() {
           <ConfigPanel
             config={draft}
             configUrl={configUrl}
+            hasFetched={fetched !== null}
             onImport={importConfig}
             onConfigUrlChange={setConfigUrl}
             onReloadConfig={() => setReloadNonce((current) => current + 1)}
@@ -321,29 +334,18 @@ export function PlaygroundApp() {
                   onDismiss={() => setDismissedErrorKey(loadErrorKey)}
                 />
               ) : null}
-              {!validation.ok && validationKey !== dismissedValidationKey ? (
-                <Alert variant="destructive">
-                  <AlertDescription className="[overflow-wrap:anywhere]">
-                    {validationMessage}
-                  </AlertDescription>
-                  <AlertAction>
-                    <Button
-                      aria-label="Dismiss validation error"
-                      onClick={() => setDismissedValidationKey(validationKey)}
-                      size="icon-xs"
-                      type="button"
-                      variant="ghost"
-                    >
-                      <X aria-hidden="true" />
-                    </Button>
-                  </AlertAction>
-                </Alert>
+              {!validation.ok ? (
+                <DismissibleValidationAlert
+                  key={validationKey ?? "invalid"}
+                  message={validationMessage}
+                />
               ) : null}
             </div>
           ) : null}
 
           <PlaygroundConfigBench
             activeTab={activeTab}
+            key={resetNonce}
             onTab={setActiveTab}
             renderPanel={renderPanel}
           />
@@ -362,7 +364,10 @@ export function PlaygroundApp() {
               )}
             </span>
             <Button
-              onClick={() => setDraft(completeRuntimeConfig(defaultRuntimeConfig))}
+              onClick={() => {
+                setDraft(completeRuntimeConfig(defaultRuntimeConfig));
+                setResetNonce((current) => current + 1);
+              }}
               type="button"
               variant="ghost"
             >

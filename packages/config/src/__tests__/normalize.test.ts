@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeConfig } from "../index";
+import { defaultRuntimeConfig, normalizeConfig } from "../index";
 
 const minimal = {
   targets: {
@@ -86,14 +86,17 @@ describe("normalizeConfig", () => {
         },
       },
     });
+    expect(explicit.theme.colorScheme).toBe("system");
     expect(explicit.theme.light).toMatchObject({
       primaryColor: "#123456",
       backgroundColor: "#f8fafc",
+      surfaceColor: defaultRuntimeConfig.theme?.light?.surfaceColor,
       textColor: "#111827",
     });
     expect(explicit.theme.dark).toMatchObject({
       primaryColor: "#abcdef",
       backgroundColor: "#020617",
+      surfaceColor: defaultRuntimeConfig.theme?.dark?.surfaceColor,
       textColor: "#f9fafb",
     });
 

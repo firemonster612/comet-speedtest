@@ -283,6 +283,7 @@ function checkFormalSync() {
     return;
   }
   const covered = sync.coveredFiles ?? {};
+  const expectedPaths = new Set(COVERED_PATHS);
   for (const rel of COVERED_PATHS) {
     if (!(rel in covered)) {
       violations.push(
@@ -291,6 +292,12 @@ function checkFormalSync() {
     }
   }
   for (const [rel, expectedHash] of Object.entries(covered)) {
+    if (!expectedPaths.has(rel)) {
+      violations.push(
+        `${rel}: stale entry in ${FORMAL_SYNC_PATH} (not in COVERED_PATHS). Run "node scripts/update-formal-sync.mjs".`,
+      );
+      continue;
+    }
     const full = resolve(root, rel);
     if (!existsSync(full)) {
       violations.push(

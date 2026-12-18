@@ -136,22 +136,29 @@ describe("aggregateLatency and idle probes", () => {
     expect(agg.iqmMs).toBeCloseTo(25, 6);
   });
 
-  it("aborts idle latency without returning failed samples", async () => {
-    globalThis.fetch = (async (_input, init) =>
-      new Promise<Response>((resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
-        setTimeout(() => resolve(new Response(null, { status: 204 })), 50);
-      })) as typeof fetch;
+  it("aborts in-flight idle latency without emitting failed samples", async () => {
     const controller = new AbortController();
-    controller.abort();
+    const emitted: LatencySample[] = [];
+    let fetchCalls = 0;
+    globalThis.fetch = (async (_input, init) => {
+      fetchCalls += 1;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), {
+          once: true,
+        });
+        queueMicrotask(() => controller.abort());
+      });
+    }) as typeof fetch;
 
     await expect(
       runIdleLatency(
         "https://speed.example.test/latency",
         config,
-        () => {},
+        (entry) => emitted.push(entry),
         controller.signal,
       ),
     ).rejects.toThrow("Run aborted");
+    expect(fetchCalls).toBe(1);
+    expect(emitted).toEqual([]);
   });
 });

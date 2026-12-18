@@ -10,7 +10,7 @@ import type {
   SpeedTestResult,
 } from "@comet-speedtest/core";
 import { Check, RotateCcw, Server, Square } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useSpeedTestController } from "../hooks/useSpeedTestController";
 import { useSpeedTestView } from "../hooks/useSpeedTestView";
@@ -33,6 +33,8 @@ export function SpeedTestWidget(props: {
   onError?: (error: SpeedTestError) => void;
 }) {
   const { onError, onResult, onStart } = props;
+  const callbacksRef = useRef({ onError, onResult });
+  callbacksRef.current = { onError, onResult };
   useApplyTheme(props.theme);
   const controller = useSpeedTestController(props.config);
   const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
@@ -93,9 +95,9 @@ export function SpeedTestWidget(props: {
       return;
     }
     if (outcome.ok) {
-      void onResult?.(outcome.result);
+      void callbacksRef.current.onResult?.(outcome.result);
     } else {
-      onError?.(outcome.error);
+      callbacksRef.current.onError?.(outcome.error);
     }
   }
 

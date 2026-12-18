@@ -60,7 +60,10 @@ class ControllableAdapter implements DeterministicPhaseAdapter {
             }
           },
           fail: (message) => reject(new Error(message)),
-          abort: () => reject(new Error("Run aborted")),
+          abort: () => {
+            expect(options.signal.aborted).toBe(true);
+            reject(new Error("Run aborted"));
+          },
         });
       },
     );
@@ -136,7 +139,9 @@ describe("useSpeedTestController", () => {
     expect(engines[0]?.stopSpy).toHaveBeenCalledOnce();
     expect(engines[1]?.stopSpy).not.toHaveBeenCalled();
 
-    adapter.pending[0]?.emitSample();
+    act(() => {
+      adapter.pending[0]?.emitSample();
+    });
     expect(controller.samples).toHaveLength(0);
 
     let outcome: RunOutcome | null = null;
