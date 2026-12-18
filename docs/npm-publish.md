@@ -1,99 +1,92 @@
-# npm Publish Runbook
+# Releasing
 
-This repo publishes four packages:
+Every non-private package under `packages/` is published to npm at one shared
+version. `scripts/release.mjs` lists them, and `pnpm check` (the guardrails)
+fails when their versions differ or when `CHANGELOG.md`'s newest release heading
+doesn't match.
 
-- `@comet-speedtest/config`
-- `@comet-speedtest/core`
-- `@comet-speedtest/production`
-- `@comet-speedtest/create-app`
+## Release steps
 
-Publish `@comet-speedtest/config` first. `@comet-speedtest/core` depends on it.
-Publish the distribution packages after the libraries so generated projects can
-install the versions they reference.
+1. On a branch, set the version and write the changelog section:
 
-## Before Publishing
+   ```sh
+   node scripts/release.mjs set-version 0.4.0
+   ```
 
-Run these checks from the workspace root:
+   Add `## 0.4.0 - YYYY-MM-DD` to the top of `CHANGELOG.md`. Its body becomes
+   the GitHub release notes.
+
+2. Run `pnpm check`, open a PR, and merge it once CI passes.
+
+3. Tag the merge commit on `main` and push the tag:
+
+   ```sh
+   git checkout main && git pull
+   git tag -a v0.4.0 -m "Release 0.4.0"
+   git push origin v0.4.0
+   ```
+
+The tag starts `.github/workflows/release.yml`, which:
+
+1. Runs the full `pnpm check` (the same workflow as PRs).
+2. Fails unless the tag equals `v<version>` of every published package and the
+   newest changelog release (`release.mjs verify-tag`).
+3. Publishes every package with `pnpm -r publish`, which goes in dependency
+   order and skips versions npm already has, so a rerun after a partial failure
+   is safe.
+4. Waits until every tarball downloads (`release.mjs wait-for-npm`). npm serves
+   the new metadata minutes before the tarballs, so installing straight away can 404.
+5. Creates the GitHub release from the changelog section.
+
+### One-time setup
+
+The workflow publishes with the `NPM_TOKEN` repository secret: an npm automation
+or granular token with publish rights on the `@comet-speedtest` scope.
 
 ```sh
+gh secret set NPM_TOKEN
+```
+
+## What `pnpm check` proves about the packages
+
+`pnpm check` ends with `pnpm test:packages` (`scripts/test-packages.mjs`), which
+checks what users install rather than the workspace source:
+
+1. Packs every published package from a clean `dist`. Each `prepack` builds what
+   it ships, and config and core fail the pack if any `main`, `types` or
+   `exports` target is missing (`scripts/check-package-entries.mjs`).
+2. Installs the config and core tarballs into a consumer project, type-checks
+   `docs/npm-smoke/consumer.ts` with `NodeNext` resolution and `skipLibCheck`
+   off, imports every `exports` entry in Node, and checks the declaration maps.
+3. Runs the packed `create-comet-speedtest-app` in every mode, installs each
+   generated project, and runs its `check` (and `build` for the deployable one).
+
+Every scratch project overrides the `@comet-speedtest/*` packages with the local
+tarballs, so nothing from the scope comes from the registry.
+
+## After a release
+
+Smoke-test from npm with the **exact** version. pnpm 11's `minimumReleaseAge`
+setting can make an unpinned install resolve to the previous release for a while
+after publishing:
+
+```sh
+pnpm create @comet-speedtest/app@0.4.0 comet-smoke --deploy --yes --no-git
+cd comet-smoke && pnpm dev:mock
+```
+
+## Publishing by hand
+
+Only if CI is unavailable. pnpm 11 ignores tokens in a project `.npmrc` and
+`NPM_CONFIG_USERCONFIG`; it reads auth from its own config
+(`~/.config/pnpm/auth.ini`), which `pnpm config set` writes:
+
+```sh
+pnpm config set "//registry.npmjs.org/:_authToken" <token>
+pnpm whoami
 pnpm check
-pnpm --filter @comet-speedtest/config pack --dry-run
-pnpm --filter @comet-speedtest/core pack --dry-run
-pnpm --filter @comet-speedtest/production pack --dry-run
-pnpm --filter @comet-speedtest/create-app pack --dry-run
-pnpm --filter @comet-speedtest/config publish --dry-run
-pnpm --filter @comet-speedtest/core publish --dry-run
-pnpm --filter @comet-speedtest/production publish --dry-run
-pnpm --filter @comet-speedtest/create-app publish --dry-run
+pnpm -r --filter "./packages/*" publish --access public
+node scripts/release.mjs wait-for-npm
 ```
 
-`pnpm check` ends with `pnpm test:packages`, the packed-package smoke test in
-`scripts/test-packages.mjs`. It checks what users install rather than the
-workspace source:
-
-1. Deletes the config and core `dist` folders, then runs `pnpm pack` for all
-   four packages into a temp directory. Every package has a `prepack` script
-   that builds what it ships, and config and core also fail the pack if any
-   `main`, `types` or `exports` target is missing
-   (`scripts/check-package-entries.mjs`).
-2. Installs the config and core tarballs into a consumer project and
-   type-checks `docs/npm-smoke/consumer.ts` with `NodeNext` resolution and
-   `skipLibCheck` off, then imports every `exports` entry in Node. It also
-   checks that every source listed in the installed declaration maps is in the
-   package.
-3. Runs the packed `create-comet-speedtest-app` binary in `--deploy --nginx`,
-   `--source` and `--core` modes.
-4. Installs each generated project and runs its `check` script. Source and core
-   `check` ends with a build. The deployable project also runs `build`; both
-   its scripts use the packed `comet-speedtest` CLI.
-
-Every project gets a `pnpm-workspace.yaml` that overrides each
-`@comet-speedtest/*` package with its tarball, so nothing from the scope comes
-from the registry. Third-party packages install with `--prefer-offline`, so a
-warm pnpm store needs no network. The script deletes its temp directory and
-exits non-zero with the failing command when a step fails. Run it on its own
-with:
-
-```sh
-pnpm test:packages
-```
-
-Also confirm that you are logged in to npm and that your npm account can publish
-to the `@comet-speedtest` scope:
-
-```sh
-pnpm whoami --registry https://registry.npmjs.org/
-```
-
-Commit or stash local changes before the real publish. pnpm blocks publish from
-a dirty Git tree by default, including dry-runs that do not pass
-`--no-git-checks`.
-
-The scoped packages use `publishConfig.access = "public"`, so the first real
-publish should create public packages instead of private scoped packages.
-
-The publishable package manifests already include `repository`, `homepage`, and
-`bugs` metadata for `firemonster612/comet-speedtest`.
-
-## Actual Publish
-
-Do not run these commands until the release is approved:
-
-```sh
-pnpm --filter @comet-speedtest/config publish
-pnpm --filter @comet-speedtest/core publish
-pnpm --filter @comet-speedtest/production publish
-pnpm --filter @comet-speedtest/create-app publish
-```
-
-After publishing, install both packages in a clean project and verify the same
-imports used in `docs/npm-smoke/consumer.ts`. Also verify:
-
-```sh
-pnpm create @comet-speedtest/app comet-deploy-smoke -- --deploy --install --no-git
-cd comet-deploy-smoke
-pnpm check
-pnpm build
-cd ..
-pnpm create @comet-speedtest/app comet-source-smoke -- --source --no-install --no-git
-```
+Then tag and create the GitHub release as above.

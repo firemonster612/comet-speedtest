@@ -1,0 +1,43 @@
+name: Release
+
+# Push a v<version> tag on main to publish every package to npm and create the
+# GitHub release. See docs/npm-publish.md.
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.8.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/release.mjs verify-tag "$GITHUB_REF_NAME"
+      # pnpm 11 reads registry auth from its own config, not from NPM_CONFIG_USERCONFIG.
+      - run: pnpm config set "//registry.npmjs.org/:_authToken" "$NPM_TOKEN"
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: pnpm -r --filter "./packages/*" publish --access public --no-git-checks
+      - run: node scripts/release.mjs wait-for-npm
+      - run: |
+          node scripts/release.mjs notes "${GITHUB_REF_NAME#v}" > release-notes.md
+          gh release create "$GITHUB_REF_NAME" --title "${GITHUB_REF_NAME#v}" --notes-file release-notes.md --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
