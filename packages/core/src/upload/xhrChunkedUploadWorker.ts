@@ -1,10 +1,6 @@
 import { createByteReporter, type ByteReporter } from "../workers/byteBatcher";
 import { runMeasurementWorker } from "../workers/workerRuntime";
-import {
-  FAST_UPLOAD_WORKER_BPS,
-  makeUploadBuffer,
-  nextAdaptiveUploadBytes,
-} from "./uploadHelpers";
+import { makeUploadBuffer, nextAdaptiveUploadBytes } from "./uploadHelpers";
 
 const MIN_XHR_CHUNK_BYTES = 64 * 1024;
 const TARGET_XHR_CHUNK_MS = 500;
@@ -50,7 +46,6 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
   const minChunkBytes = Math.min(maxChunkBytes, MIN_XHR_CHUNK_BYTES);
   const buffer = makeUploadBuffer(maxChunkBytes);
   let currentChunkBytes = minChunkBytes;
-  let cachedBlobSize = -1;
   let cachedBlob: Blob | null = null;
   const reporter = createByteReporter({
     workerId: job.workerId,
@@ -67,33 +62,27 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
   });
   try {
     while (!runtime.stopped) {
-      if (!cachedBlob || cachedBlobSize !== currentChunkBytes) {
-        const slice =
+      if (!cachedBlob || cachedBlob.size !== currentChunkBytes) {
+        const slice: Uint8Array<ArrayBuffer> =
           currentChunkBytes === maxChunkBytes
             ? buffer
             : buffer.subarray(0, currentChunkBytes);
         cachedBlob = new Blob([slice], { type: "application/octet-stream" });
-        cachedBlobSize = currentChunkBytes;
       }
       const startedAt = performance.now();
       await sendChunk(job.target, cachedBlob, reporter, (xhr) => {
         activeXhr = xhr;
       });
       if (!runtime.stopped) {
-        const elapsedMs = Math.max(1, performance.now() - startedAt);
-        const workerBps = (currentChunkBytes * 8 * 1000) / elapsedMs;
-        currentChunkBytes =
-          workerBps >= FAST_UPLOAD_WORKER_BPS
-            ? maxChunkBytes
-            : nextAdaptiveUploadBytes({
-                currentBytes: currentChunkBytes,
-                elapsedMs,
-                targetMs: TARGET_XHR_CHUNK_MS,
-                minBytes: minChunkBytes,
-                maxBytes: maxChunkBytes,
-                maxGrowthFactor: 4,
-                alignBytes: 16_384,
-              });
+        currentChunkBytes = nextAdaptiveUploadBytes({
+          currentBytes: currentChunkBytes,
+          elapsedMs: Math.max(1, performance.now() - startedAt),
+          targetMs: TARGET_XHR_CHUNK_MS,
+          minBytes: minChunkBytes,
+          maxBytes: maxChunkBytes,
+          maxGrowthFactor: 4,
+          alignBytes: 16_384,
+        });
       }
     }
   } finally {

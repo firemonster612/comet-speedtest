@@ -28,7 +28,7 @@ export function nextAdaptiveUploadBytes(options: {
     maxGrowthFactor,
     alignBytes,
   } = options;
-  if (minBytes >= maxBytes || elapsedMs <= 0) {
+  if (minBytes >= maxBytes) {
     return maxBytes;
   }
   const desired = Math.round((currentBytes * targetMs) / elapsedMs);

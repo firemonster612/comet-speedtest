@@ -52,10 +52,6 @@ export class EngineEventBus {
     return () => this.anyHandlers.delete(handler);
   }
 
-  hasAny(): boolean {
-    return this.anyHandlers.size > 0;
-  }
-
   emit(event: SpeedTestEvent, stateSnapshot?: SpeedTestState): void {
     const typedRegistrations = this.handlers.get(event.type);
     const typedEntries =
@@ -78,16 +74,12 @@ export class EngineEventBus {
     }
 
     if (anyEntries && stateSnapshot) {
-      const multiple = anyEntries.length > 1;
       for (const [subscriber, token] of anyEntries) {
         if (this.anyHandlers.get(subscriber) !== token) {
           continue;
         }
         try {
-          subscriber(
-            multiple ? cloneSpeedTestState(stateSnapshot) : stateSnapshot,
-            event,
-          );
+          subscriber(cloneSpeedTestState(stateSnapshot), event);
         } catch (error) {
           reportUncaught(error);
         }

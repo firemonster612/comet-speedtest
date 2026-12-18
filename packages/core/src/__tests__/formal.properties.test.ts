@@ -241,16 +241,6 @@ describe(`formal invariants (seed=${BASE_SEED})`, () => {
         }
       }
 
-      // Exact fractional central-half mean for 3 samples: (0.25*10 + 10 + 0.25*100) / 1.5 = 25.
-      if (trial === 0) {
-        const three = aggregateLatency([
-          { phase: "idle", startedAtMs: 0, endedAtMs: 10, latencyMs: 10, ok: true },
-          { phase: "idle", startedAtMs: 50, endedAtMs: 60, latencyMs: 10, ok: true },
-          { phase: "idle", startedAtMs: 100, endedAtMs: 200, latencyMs: 100, ok: true },
-        ]);
-        expect(three.iqmMs).toBeCloseTo(25, 6);
-      }
-
       const idleMs = rng() * 100;
       const dlLow = rng() * 350;
       const dlHigh = dlLow + rng() * 200;

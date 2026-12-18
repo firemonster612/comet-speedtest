@@ -52,7 +52,16 @@ export function estimateSteadyState(windows: readonly SpeedWindow[]): number {
     return 0;
   }
 
-  let work = all.slice(firstPositive);
+  const tail = all.slice(firstPositive);
+  let tailZeros = 0;
+  for (let i = 0; i < tail.length; i += 1) {
+    if ((tail[i]?.bps ?? 0) <= 0) {
+      tailZeros += 1;
+    }
+  }
+  // Only strip leading zeros when the remaining series is mostly active (startup TTFB delay);
+  // keep leading zeros on sparse, bursty transfers so idle gaps are not inflated away.
+  let work = firstPositive > 0 && tailZeros / tail.length < 0.25 ? tail : all;
   if (work.length <= 2) {
     return durationWeightedMean(work);
   }

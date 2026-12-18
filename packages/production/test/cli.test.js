@@ -95,10 +95,22 @@ describe("dev --mock", () => {
     });
 
     let maxCloseListeners = 0;
+    let activeDownloadDone = Promise.resolve();
     const server = createServer(async (request, response) => {
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
-      const handled = await handleMockRequest(request, response, url.pathname, mock);
-      maxCloseListeners = Math.max(maxCloseListeners, response.listenerCount("close"));
+      if (url.pathname === mock.paths.download && request.method === "GET") {
+        response.on("drain", () => {
+          maxCloseListeners = Math.max(
+            maxCloseListeners,
+            response.listenerCount("close"),
+          );
+        });
+      }
+      const handlePromise = handleMockRequest(request, response, url.pathname, mock);
+      if (url.pathname === mock.paths.download && request.method === "GET") {
+        activeDownloadDone = handlePromise;
+      }
+      const handled = await handlePromise;
       if (!handled) {
         response.writeHead(404);
         response.end("Not found");
@@ -151,11 +163,12 @@ describe("dev --mock", () => {
         received += chunk.value.byteLength;
       }
       controller.abort();
+      await activeDownloadDone;
       assert.ok(received >= 2 * 1024 * 1024);
       assert.equal(warnings.length, 0, `Unexpected warnings: ${warnings.join(", ")}`);
       assert.ok(
         maxCloseListeners <= 2,
-        `Expected <=2 close listeners, saw ${maxCloseListeners}`,
+        `Expected <=2 close listeners during active drain, saw ${maxCloseListeners}`,
       );
 
       const upload = await fetch(`${base}/custom/ul`, {

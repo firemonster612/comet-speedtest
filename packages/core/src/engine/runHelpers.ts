@@ -340,9 +340,21 @@ export function cloneSpeedTestState(state: SpeedTestState): SpeedTestState {
 
 function structuredCloneSafe<T>(value: T): T {
   if (typeof structuredClone === "function") {
-    return structuredClone(value);
+    try {
+      return structuredClone(value);
+    } catch {
+      // Fall through if an error cause carries a non-cloneable value (e.g. a function).
+    }
   }
-  return JSON.parse(JSON.stringify(value)) as T;
+  return JSON.parse(
+    JSON.stringify(value, (_key, item: unknown) =>
+      item instanceof Error
+        ? { name: item.name, message: item.message }
+        : typeof item === "function"
+          ? String(item)
+          : item,
+    ),
+  ) as T;
 }
 
 function readPartialPhaseResult(error: unknown): ThroughputPhaseResult | null {

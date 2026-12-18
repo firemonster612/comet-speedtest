@@ -366,10 +366,9 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
   }
 
   private emitEvent(event: SpeedTestEvent): void {
-    this.events.emit(
-      event,
-      this.events.hasAny() ? cloneSpeedTestState(this.state) : undefined,
-    );
+    // `this.state` is replaced, never mutated in place, so passing the reference
+    // captures the exact state for this event while eventBus clones per subscriber.
+    this.events.emit(event, this.state);
   }
 
   private enterPhase(phase: SpeedTestPhase, signal: AbortSignal): void {

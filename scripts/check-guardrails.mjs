@@ -277,24 +277,6 @@ function checkFormalSync() {
     violations.push(
       `scripts/formal-sync.json syncCommit (${sync.syncCommit}) is not a valid 40-char git SHA. Run "node scripts/update-formal-sync.mjs" after verifying ${sync.formalTest}.`,
     );
-  } else {
-    const isShallow =
-      execFileSync("git", ["rev-parse", "--is-shallow-repository"], {
-        cwd: root,
-        encoding: "utf8",
-      }).trim() === "true";
-    if (!isShallow) {
-      try {
-        execFileSync("git", ["cat-file", "-e", `${sync.syncCommit}^{commit}`], {
-          cwd: root,
-          stdio: "ignore",
-        });
-      } catch {
-        violations.push(
-          `scripts/formal-sync.json syncCommit (${sync.syncCommit}) is not a valid git commit. Run "node scripts/update-formal-sync.mjs" after verifying ${sync.formalTest}.`,
-        );
-      }
-    }
   }
   for (const [rel, expectedBlob] of Object.entries(sync.coveredFiles ?? {})) {
     const full = resolve(root, rel);

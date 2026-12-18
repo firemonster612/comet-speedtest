@@ -199,7 +199,7 @@ export function buildRuntimeConfigJsonSchema(): JsonSchemaNode {
           required: ["id", "targets"],
           properties: {
             id: { type: "string", minLength: 1 },
-            label: { type: "string" },
+            label: { type: "string", minLength: 1 },
             metadata: { type: "object" },
             targets: targetsSchema,
           },

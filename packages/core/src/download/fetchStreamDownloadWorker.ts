@@ -89,6 +89,12 @@ runMeasurementWorker("start-download", async (job, runtime) => {
           reporter.add(length);
           if (prefetchAt > 0 && nextFetch === null && received >= prefetchAt) {
             nextFetch = startFetch();
+            // Attach a no-op rejection handler immediately so a prefetch that fails
+            // before the next loop iteration awaits it does not fire unhandledrejection.
+            nextFetch.then(
+              () => {},
+              () => {},
+            );
           }
         }
       } finally {

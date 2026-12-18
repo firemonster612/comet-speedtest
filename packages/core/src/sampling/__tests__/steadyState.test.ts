@@ -182,6 +182,19 @@ describe("estimateSteadyState", () => {
     const spikyMbps = estimateSteadyState(spikyBurst) / 1_000_000;
     expect(spikyMbps).toBeGreaterThan(4);
     expect(spikyMbps).toBeLessThan(5.5);
+
+    // Identical sparse deliveries separated by 8s must yield the same throughput
+    // whether the idle gap precedes or follows the first delivery.
+    const earlyDeliveries = makeWindows([
+      1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    const lateDeliveries = makeWindows([
+      0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1,
+    ]);
+    expect(estimateSteadyState(lateDeliveries)).toBeCloseTo(
+      estimateSteadyState(earlyDeliveries),
+      3,
+    );
   });
 
   it("outperforms legacy P75 across diverse simulated network conditions", () => {

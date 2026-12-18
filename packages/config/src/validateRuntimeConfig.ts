@@ -79,6 +79,7 @@ export function validateConfig(
   collectUnknownFields(config, "", unknownSet);
 
   const maybeConfig = config as Partial<RuntimeConfig>;
+  optionalStringIssue(issues, "$schema", maybeConfig.$schema);
 
   for (const section of ["brand", "content", "result"] as const) {
     const sectionValue = maybeConfig[section];

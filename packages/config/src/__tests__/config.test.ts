@@ -816,6 +816,13 @@ describe("@comet-speedtest/config", () => {
     expect(propKeys(selectionObject!)).toEqual(["strategy", "targetId"]);
     expect(selectionObject?.then).toEqual({ required: ["targetId"] });
 
+    // targetProfiles[].label rejects empty strings, matching validateConfig.
+    const profileItem = schema.properties.targetProfiles!.items as {
+      properties: Record<string, Record<string, unknown>>;
+    };
+    expect(profileItem.properties.label?.minLength).toBe(1);
+    expect(validateConfig({ ...minimal, $schema: 42 }).ok).toBe(false);
+
     const testProps = schema.properties.test!.properties as Record<
       string,
       { properties: Record<string, Record<string, unknown>> }

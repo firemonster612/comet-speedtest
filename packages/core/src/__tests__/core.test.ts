@@ -971,8 +971,44 @@ describe("@comet-speedtest/core engine", () => {
     expect(noWorkerAborted).toMatchObject({ ok: false, error: { code: "aborted" } });
     expect(noWorkers.getState().status).toBe("aborted");
 
-    // A subscriber added during on() waits for the next event, and a synchronous
-    // restart inside on("result") still delivers Run 1's snapshot to Run 1's subscriber.
+    // Non-cloneable abort reasons (e.g. Error with a function cause) must not throw
+    // DataCloneError when a subscriber is attached.
+    const uncloneableOutcome = await engine.run({
+      signal: AbortSignal.abort(new Error("cancel", { cause: () => {} })),
+    });
+    expect(uncloneableOutcome).toMatchObject({ ok: false, error: { code: "aborted" } });
+
+    seen.length = 0;
+    const midRun = new AbortController();
+    const unsubMid = engine.subscribe((_state, event) => {
+      if (event.type === "phase-start" && event.phase === "download") {
+        midRun.abort("stop during download");
+      }
+    });
+    const cancelled = await engine.run({ signal: midRun.signal });
+    unsubMid();
+    expect(cancelled).toMatchObject({
+      ok: false,
+      error: { code: "aborted", phase: "download" },
+    });
+
+    unsubscribe();
+    seen.length = 0;
+    const okRun = await engine.run({
+      selection: { phases: ["idle-latency"], loadedLatency: false },
+    });
+    expect(okRun.ok).toBe(true);
+    expect(seen).toEqual([]);
+  });
+
+  it("defers late subscribers to the next event and isolates snapshots across synchronous restarts", async () => {
+    const engine = createTestSpeedTest(
+      {
+        targets: { download: "/d", upload: "/u" },
+        test: { latency: { enabled: true, idleRequests: 1 } },
+      },
+      { measurementAdapter: new SyntheticMeasurementAdapter() },
+    );
     const lateEvents: string[] = [];
     const handles: {
       unsubLate: (() => void) | null;
@@ -1015,28 +1051,6 @@ describe("@comet-speedtest/core engine", () => {
         { runId: run2.result.runId, status: "complete" },
       ]);
     }
-
-    seen.length = 0;
-    const midRun = new AbortController();
-    const unsubMid = engine.subscribe((_state, event) => {
-      if (event.type === "phase-start" && event.phase === "download") {
-        midRun.abort("stop during download");
-      }
-    });
-    const cancelled = await engine.run({ signal: midRun.signal });
-    unsubMid();
-    expect(cancelled).toMatchObject({
-      ok: false,
-      error: { code: "aborted", phase: "download" },
-    });
-
-    unsubscribe();
-    seen.length = 0;
-    const okRun = await engine.run({
-      selection: { phases: ["idle-latency"], loadedLatency: false },
-    });
-    expect(okRun.ok).toBe(true);
-    expect(seen).toEqual([]);
   });
 });
 

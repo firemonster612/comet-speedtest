@@ -16,7 +16,7 @@ export async function createMockContext(root) {
   try {
     raw = JSON.parse(await readFile(resolve(root, "public/comet.config.json"), "utf8"));
   } catch {
-    raw = {};
+    // Missing or unreadable config falls back to default mock paths.
   }
   const targets = raw?.targets ?? {};
   const paths = {
