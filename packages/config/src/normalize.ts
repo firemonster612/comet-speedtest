@@ -115,7 +115,7 @@ function pickKnown(value: unknown, keys: readonly string[]): Record<string, unkn
   const picked: Record<string, unknown> = {};
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i] as string;
-    if (key in record) {
+    if (record[key] !== undefined) {
       picked[key] = record[key];
     }
   }

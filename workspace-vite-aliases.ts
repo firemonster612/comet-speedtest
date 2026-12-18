@@ -35,6 +35,10 @@ export const workspaceSourceAliases: AliasOptions = [
     replacement: resolve(workspaceRoot, "packages/core/src/index.ts"),
   },
   {
+    find: /^@comet-speedtest\/config\/fields$/,
+    replacement: resolve(workspaceRoot, "packages/config/src/fields.ts"),
+  },
+  {
     find: "@comet-speedtest/config",
     replacement: resolve(workspaceRoot, "packages/config/src/index.ts"),
   },

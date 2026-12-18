@@ -42,11 +42,8 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     downloadLabel: "Download",
     uploadLabel: "Upload",
     latencyLabel: "Latency",
-    loadedLatencyLabel: "Latency under load",
-    readyStatus: "Ready when you are.",
     runningStatus: "Measuring your connection…",
     completeStatus: "Test complete.",
-    shareLabel: "Copy result",
   },
   targets: {
     download: "/speedtest/download/large.bin",

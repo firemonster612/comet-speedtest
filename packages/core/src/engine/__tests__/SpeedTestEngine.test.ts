@@ -180,7 +180,10 @@ describe("SpeedTestEngine lifecycle", () => {
     expect(reportError).toHaveBeenCalledWith(listenerBug);
     expect(engine.getState().status).toBe("running");
     expect(errors).toEqual([]);
-    await expect(engine.run()).rejects.toMatchObject({
+    const rejection = await engine.run().catch((error: unknown) => error);
+    expect(rejection).toBeInstanceOf(Error);
+    expect(rejection).toMatchObject({
+      code: "run-active",
       message: "A speed test run is already active.",
     });
     engine.stop();

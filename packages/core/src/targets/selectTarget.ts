@@ -1,5 +1,11 @@
+import {
+  type NormalizedSpeedTestConfig,
+  normalizeConfigWithTargets,
+} from "@comet-speedtest/config";
+
 import { composeAbortSignal } from "../shared/abortSignals";
 import type {
+  TargetProfileSummary,
   TargetProfile,
   TargetProfileInput,
   TargetSelectionCandidateDiagnostic,
@@ -176,4 +182,34 @@ export async function selectTarget(
       selectedReason: `lowest latency target "${selected.id}" selected`,
     },
   };
+}
+
+/**
+ * Applies the config's `targetProfiles` and `targetSelection`: picks a profile
+ * with {@link selectTarget} and rebuilds the config around its endpoints.
+ * `selectedTarget` keeps the profile's id, label and metadata for result
+ * records, not its URLs. Rejects with the signal's reason once it aborts.
+ */
+export async function selectConfiguredTarget(
+  config: NormalizedSpeedTestConfig,
+  options: { signal?: AbortSignal } = {},
+): Promise<{
+  config: NormalizedSpeedTestConfig;
+  selectedTarget: TargetProfileSummary | null;
+}> {
+  const { signal } = options;
+  if (config.targetProfiles.length === 0) {
+    return { config, selectedTarget: null };
+  }
+  const selection = await selectTarget({
+    targets: config.targetProfiles,
+    strategy: config.targetSelection?.strategy ?? "lowest-latency",
+    ...(config.targetSelection?.targetId
+      ? { targetId: config.targetSelection.targetId }
+      : {}),
+    ...(signal ? { signal } : {}),
+    timeoutMs: config.test.latency.timeoutMs,
+  }).finally(() => signal?.throwIfAborted());
+  const { targets, ...selectedTarget } = selection.selected;
+  return { config: normalizeConfigWithTargets(config, targets), selectedTarget };
 }

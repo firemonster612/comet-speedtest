@@ -78,39 +78,20 @@ in depth in the guides above.
 
 `createSpeedTest` measures the `targets` in the config it is given. It does not
 read `targetProfiles` or `targetSelection`, so choosing a profile is the
-caller's job: pick one with `selectTarget`, then rebuild the config around its
-endpoints with `normalizeConfigWithTargets`. The production app does the same.
+caller's job: `selectConfiguredTarget` picks one and rebuilds the config around
+its endpoints. The production app does the same.
 
 ```ts
-import {
-  loadAndNormalizeConfig,
-  normalizeConfigWithTargets,
-  type NormalizedSpeedTestConfig,
-} from "@comet-speedtest/config";
+import { loadAndNormalizeConfig } from "@comet-speedtest/config";
 import {
   createResultRecord,
   createSpeedTest,
-  selectTarget,
+  selectConfiguredTarget,
 } from "@comet-speedtest/core";
 
-async function applyTargetSelection(config: NormalizedSpeedTestConfig) {
-  if (config.targetProfiles.length === 0) {
-    return { config, selectedTarget: undefined };
-  }
-  const selection = await selectTarget({
-    targets: config.targetProfiles,
-    strategy: config.targetSelection?.strategy ?? "lowest-latency",
-    ...(config.targetSelection?.targetId
-      ? { targetId: config.targetSelection.targetId }
-      : {}),
-    timeoutMs: config.test.latency.timeoutMs,
-  });
-  // The record keeps the profile's id, label and metadata, not its URLs.
-  const { targets, ...selectedTarget } = selection.selected;
-  return { config: normalizeConfigWithTargets(config, targets), selectedTarget };
-}
-
-const { config, selectedTarget } = await applyTargetSelection(
+// selectedTarget keeps the profile's id, label and metadata (not its URLs), or
+// is null when the config has no profiles. Pass { signal } to cancel selection.
+const { config, selectedTarget } = await selectConfiguredTarget(
   await loadAndNormalizeConfig({ url: "/comet.config.json" }),
 );
 const engine = createSpeedTest(config);
@@ -149,11 +130,11 @@ if (!outcome.ok) {
 }
 ```
 
-`selectTarget` throws `TargetSelectionError` when it cannot pick a profile: every
+`selectConfiguredTarget` throws `TargetSelectionError` when it cannot pick a profile: every
 latency probe failed, or a forced `targetId` matches no profile. Its
 `diagnostics` lists each candidate's result.
 
-`run()` only throws if you start a second run while one is active, so guard
+`run()` only throws (a `RunActiveError`) if you start a second run while one is active, so guard
 against double-clicks instead of using `try/catch` for normal measurement
 failures. Throughput and latency buckets on the result are nullable because a
 phase can be skipped or fail, so check before reading. Both points are detailed

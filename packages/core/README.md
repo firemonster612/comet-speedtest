@@ -20,7 +20,7 @@ Add `@comet-speedtest/config` too only if you want `loadAndNormalizeConfig`, `va
 
 - **Bundlers (Vite, Webpack, esbuild, Parcel):** works out of the box with zero worker configuration. Production builds emit standard static module workers (compatible with strict `worker-src 'self'` CSP), and pre-bundled dev servers transparently fall back to bundled inline workers.
 - **Next.js / SSR:** call `createSpeedTest`, `engine.run()`, or `useSpeedTest` in client-only code (`"use client"` / event handlers / browser effects).
-- **HTTP/2 and HTTP/1.1:** serve endpoints over **HTTPS with HTTP/2** (recommended) for full-duplex streaming uploads. HTTP/1.1 is supported automatically via `xhr-chunked` fallback (`test.upload.transport: "auto"`, `allowFallback: true`). Set `test.upload.transport: "xhr-chunked"` to force HTTP/1.1 directly, or `transport: "fetch-stream"` with `allowFallback: false` to disallow fallback.
+- **HTTP/2 and HTTP/1.1:** serve endpoints over **HTTPS with HTTP/2** (recommended): browsers only stream a `fetch` upload body over HTTP/2 or later. HTTP/1.1 is supported automatically via `xhr-chunked` fallback (`test.upload.transport: "auto"`, `allowFallback: true`). Set `test.upload.transport: "xhr-chunked"` to always upload with XHR, or `transport: "fetch-stream"` with `allowFallback: false` to disallow fallback.
 
 ## Mental model
 
@@ -130,8 +130,8 @@ if (!outcome.ok) {
 renderResult(outcome.result);
 ```
 
-`run()` only throws for caller misuse, such as starting a second run while one is
-already active.
+`run()` only throws for caller misuse: starting a second run while one is
+already active rejects with a `RunActiveError` (`code: "run-active"`).
 
 Throughput buckets are nullable because phases can be skipped or fail. Latency
 buckets are nullable too, and individual latency numbers can be `null` when no
@@ -242,26 +242,40 @@ React 18+ apps can import `useSpeedTest` from `@comet-speedtest/core/react` (`re
 ```tsx
 import { useSpeedTest } from "@comet-speedtest/core/react";
 
-const { state, result, error, samples, latencySamples, start, stop } = useSpeedTest({
+const config = {
   targets: {
     download: "/speedtest/download/large.bin",
     upload: "/speedtest/upload",
     latency: "/speedtest/latency",
   },
-});
+};
+
+export function SpeedTest() {
+  const { state, result, start, stop } = useSpeedTest(config);
+  return state.status === "running" ? (
+    <button onClick={stop}>Stop</button>
+  ) : (
+    <button onClick={() => void start()}>
+      {result?.download
+        ? `${(result.download.bitsPerSecond / 1_000_000).toFixed(1)} Mbps, run again`
+        : "Start"}
+    </button>
+  );
+}
 ```
 
 `useSpeedTest` manages engine identity, StrictMode / unmount cancellation, and live throughput (`samples`) and latency (`latencySamples`) history, and `await start()` resolves to the `RunOutcome` (or `null` if superseded or unmounted).
 
 ## Entry points
 
-- `@comet-speedtest/core` exports `createSpeedTest`, `selectTarget`,
-  `TargetSelectionError`, the result types, `createResultRecord`,
-  `compareAgainstPlan`, `scoreConnectionQuality`, and `gradeBufferbloat`.
+- `@comet-speedtest/core` exports `createSpeedTest`, `selectConfiguredTarget`,
+  `selectTarget`, `TargetSelectionError`, `RunActiveError`, `RuntimeConfigError`,
+  the result and config types, `createResultRecord`, `compareAgainstPlan`,
+  `scoreConnectionQuality`, and `gradeBufferbloat`.
 - `@comet-speedtest/core/react` exports `useSpeedTest` and `UseSpeedTestResult`.
 - `@comet-speedtest/core/diagnostics` exports lower-level helpers such as
   capability detection, latency aggregation, percentile math, and throughput
-  windowing (and re-exports `selectTarget` for backwards compatibility).
+  windowing.
 - `@comet-speedtest/core/testing` exports deterministic helpers such as
   `createTestSpeedTest` and `SyntheticMeasurementAdapter`.
 

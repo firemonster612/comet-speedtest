@@ -4,6 +4,16 @@ import type {
   SpeedTestState,
 } from "../results/resultTypes";
 
+/** Thrown by `run()` while the engine already has a run in flight. */
+export class RunActiveError extends Error {
+  readonly code = "run-active";
+
+  constructor() {
+    super("A speed test run is already active.");
+    this.name = "RunActiveError";
+  }
+}
+
 export function initialState(): SpeedTestState {
   return {
     status: "idle",

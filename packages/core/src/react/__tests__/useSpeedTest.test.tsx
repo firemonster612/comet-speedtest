@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
-import {
-  normalizeConfig,
-  type NormalizedSpeedTestConfig,
-} from "@comet-speedtest/config";
+import { normalizeConfig } from "@comet-speedtest/config";
 import { act, Activity, StrictMode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
+import type { SpeedTestOptions } from "../../index";
 import { useSpeedTest } from "../../react";
 import type {
   RunOutcome,
@@ -91,27 +89,27 @@ interface TrackedEngine {
 const engines: TrackedEngine[] = [];
 let adapter = new ControllableAdapter();
 
-vi.mock("../../index", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../index")>();
-  return {
-    ...actual,
-    createSpeedTest: vi.fn((config: SpeedTestConfig) => {
-      const engine = createTestSpeedTest(config, { measurementAdapter: adapter });
-      const stopSpy = vi.spyOn(engine, "stop");
-      const runSpy = vi.spyOn(engine, "run");
-      engines.push({ engine, stopSpy, runSpy });
-      return engine;
-    }),
-  };
-});
+function createEngine(config: SpeedTestConfig, options: SpeedTestOptions) {
+  const engine = createTestSpeedTest(config, {
+    ...options,
+    measurementAdapter: adapter,
+  });
+  const stopSpy = vi.spyOn(engine, "stop");
+  const runSpy = vi.spyOn(engine, "run");
+  engines.push({ engine, stopSpy, runSpy });
+  return engine;
+}
 
 describe("useSpeedTest", () => {
   let host: HTMLDivElement;
   let root: Root;
   let controller: ReturnType<typeof useSpeedTest>;
 
-  function Harness({ config }: { config: NormalizedSpeedTestConfig }) {
-    controller = useSpeedTest(config);
+  function Harness({ config, baseUrl }: { config: SpeedTestConfig; baseUrl?: string }) {
+    controller = useSpeedTest(config, {
+      ...(baseUrl ? { baseUrl } : {}),
+      createEngine,
+    });
     return null;
   }
 
@@ -164,6 +162,21 @@ describe("useSpeedTest", () => {
     expect(outcome).toBeNull();
     expect(controller.error).toBeNull();
     expect(controller.result).toBeNull();
+  });
+
+  it("forwards baseUrl to the engine and recreates it when baseUrl changes", async () => {
+    const config = { targets: { download: "/d", upload: "/u" } };
+    mount();
+    await act(async () => {
+      root.render(<Harness config={config} baseUrl="https://a.example.test/" />);
+    });
+    expect(controller.config.targets.download).toBe("https://a.example.test/d");
+
+    await act(async () => {
+      root.render(<Harness config={config} baseUrl="https://b.example.test/" />);
+    });
+    expect(engines).toHaveLength(2);
+    expect(controller.config.targets.download).toBe("https://b.example.test/d");
   });
 
   it("returns ok outcomes on completion and failure, and null on concurrent starts", async () => {
@@ -273,8 +286,8 @@ describe("useSpeedTest", () => {
     expect(controller.result?.runId).toBe(finishedRunId);
   });
 
-  function AutoStartHarness({ config }: { config: NormalizedSpeedTestConfig }) {
-    controller = useSpeedTest(config);
+  function AutoStartHarness({ config }: { config: SpeedTestConfig }) {
+    controller = useSpeedTest(config, { createEngine });
     const { start } = controller;
     useEffect(() => {
       void start();
@@ -375,7 +388,7 @@ describe("useSpeedTest", () => {
 function makeConfig(
   id: string,
   phases: Array<"download" | "upload"> = ["download"],
-): NormalizedSpeedTestConfig {
+): SpeedTestConfig {
   return normalizeConfig({
     targets: { download: `/download/${id}`, upload: `/upload/${id}` },
     test: {

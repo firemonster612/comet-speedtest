@@ -1,1 +1,5 @@
-export { useSpeedTest, type UseSpeedTestResult } from "./react/useSpeedTest";
+export {
+  useSpeedTest,
+  type UseSpeedTestOptions,
+  type UseSpeedTestResult,
+} from "./react/useSpeedTest";

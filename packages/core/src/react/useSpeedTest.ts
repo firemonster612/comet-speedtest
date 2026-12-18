@@ -1,7 +1,8 @@
 import type { NormalizedSpeedTestConfig } from "@comet-speedtest/config";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { createSpeedTest } from "../index";
+import { isNormalizedConfig } from "../engine/engineConfig";
+import { createSpeedTest, type SpeedTestOptions } from "../index";
 import type {
   LatencySample,
   PartialResult,
@@ -17,6 +18,17 @@ import type {
 } from "../results/resultTypes";
 
 type SpeedTestEngineHandle = ReturnType<typeof createSpeedTest>;
+type CreateEngine = (
+  config: SpeedTestConfig,
+  options: SpeedTestOptions,
+) => SpeedTestEngineHandle;
+/** The engine and everything it was built from. */
+type EngineSlot = {
+  engine: SpeedTestEngineHandle;
+  configSignature: string;
+  baseUrl: string | undefined;
+  createEngine: CreateEngine;
+};
 type ActiveRun = { engine: SpeedTestEngineHandle; stopRequested: boolean };
 /** An `engine.run()` call, which can outlive the hook run that made it. */
 type EngineRun = { engine: SpeedTestEngineHandle; settled: Promise<void> };
@@ -37,19 +49,44 @@ export interface UseSpeedTestResult {
   stop: () => void;
 }
 
-export function useSpeedTest(config: SpeedTestConfig): UseSpeedTestResult {
+export interface UseSpeedTestOptions {
+  /** Forwarded to `createSpeedTest`, for resolving relative target URLs. */
+  baseUrl?: string;
+  /**
+   * Builds the engine in place of `createSpeedTest`, for component tests:
+   * `(config, options) => createTestSpeedTest(config, { ...options, measurementAdapter })`.
+   * Pass a stable function; a new one recreates the engine.
+   */
+  createEngine?: CreateEngine;
+}
+
+export function useSpeedTest(
+  config: SpeedTestConfig,
+  options: UseSpeedTestOptions = {},
+): UseSpeedTestResult {
+  const { baseUrl, createEngine = createSpeedTest } = options;
   const configSignature = useMemo(() => signatureConfig(config), [config]);
 
-  // One stable engine per config. Recreated (during render, keyed by signature)
-  // only when the config actually changes, so getState/getConfig and the
+  // One stable engine per config and options. Recreated (during render) only
+  // when one of them actually changes, so getState/getConfig and the
   // normalized config it exposes keep a stable identity between runs.
-  const engineRef = useRef<SpeedTestEngineHandle | null>(null);
-  const signatureRef = useRef<string | null>(null);
-  if (engineRef.current === null || signatureRef.current !== configSignature) {
-    engineRef.current = createSpeedTest(config);
-    signatureRef.current = configSignature;
+  const slotRef = useRef<EngineSlot | null>(null);
+  let slot = slotRef.current;
+  if (
+    slot === null ||
+    slot.configSignature !== configSignature ||
+    slot.baseUrl !== baseUrl ||
+    slot.createEngine !== createEngine
+  ) {
+    slot = {
+      engine: createEngine(config, baseUrl === undefined ? {} : { baseUrl }),
+      configSignature,
+      baseUrl,
+      createEngine,
+    };
+    slotRef.current = slot;
   }
-  const engine = engineRef.current;
+  const { engine } = slot;
 
   const [state, setState] = useState<SpeedTestState>(() => engine.getState());
   const [result, setResult] = useState<SpeedTestResult | null>(null);
@@ -195,15 +232,7 @@ export function useSpeedTest(config: SpeedTestConfig): UseSpeedTestResult {
 function ignore(): void {}
 
 function signatureConfig(config: SpeedTestConfig): string {
-  if (
-    typeof config === "object" &&
-    config !== null &&
-    "diagnostics" in config &&
-    typeof config.diagnostics === "object" &&
-    config.diagnostics !== null &&
-    "configHash" in config.diagnostics
-  ) {
-    return String(config.diagnostics.configHash);
-  }
-  return JSON.stringify(config);
+  return isNormalizedConfig(config)
+    ? config.diagnostics.configHash
+    : JSON.stringify(config);
 }
