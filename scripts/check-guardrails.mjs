@@ -8,6 +8,7 @@ import {
   FORMAL_TEST_PATH,
   hashFileSha256,
 } from "./formal-sync-config.mjs";
+import { changelogVersion, publishedPackages } from "./release.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baselines = JSON.parse(
@@ -36,6 +37,7 @@ checkRawTimers(files);
 checkRawEffects(files);
 checkLayerImports(files);
 checkFormalSync();
+checkReleaseVersion();
 
 if (violations.length > 0) {
   console.error(`Guardrail check failed (${violations.length} violation(s)):`);
@@ -324,5 +326,24 @@ function checkFormalSync() {
         `${rel}: covered by formal verification (${sync.formalTest}) and changed since last sync. Review/update the formal invariants and run "node scripts/update-formal-sync.mjs".`,
       );
     }
+  }
+}
+
+// Every published package ships at one version, and CHANGELOG.md's newest
+// release heading names it. scripts/release.mjs set-version keeps them in step.
+function checkReleaseVersion() {
+  const packages = publishedPackages();
+  const versions = new Set(packages.map(({ manifest }) => manifest.version));
+  if (versions.size !== 1) {
+    violations.push(
+      `Published packages must share one version: ${packages.map(({ path, manifest }) => `${path}=${manifest.version}`).join(", ")}. Run "node scripts/release.mjs set-version <x.y.z>".`,
+    );
+    return;
+  }
+  const [version] = versions;
+  if (changelogVersion() !== version) {
+    violations.push(
+      `CHANGELOG.md's newest release is ${changelogVersion() ?? "missing"} but the published packages are at ${version}. Add a "## ${version} - YYYY-MM-DD" section.`,
+    );
   }
 }
