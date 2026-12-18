@@ -110,7 +110,7 @@ describe("ProductionApp result submission", () => {
     await renderReadyApp();
     await reportResult("run-a");
     await act(async () => {
-      widget.props?.onStart?.({ runId: "run-b", options: {} });
+      widget.props?.onStart?.({ runId: "run-b" });
     });
 
     await act(async () => {

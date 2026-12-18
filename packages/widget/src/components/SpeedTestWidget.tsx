@@ -9,7 +9,6 @@ import type {
   SpeedTestConfig,
   SpeedTestError,
   SpeedTestResult,
-  SpeedTestRunOptions,
 } from "@comet-speedtest/core";
 import { useSpeedTest } from "@comet-speedtest/core/react";
 import { Check, RotateCcw, Server, Square } from "lucide-react";
@@ -33,21 +32,13 @@ export interface SpeedTestWidgetProps {
   colorScheme?: ColorScheme | undefined;
   brand?: RuntimeBrand | undefined;
   content?: RuntimeContent | undefined;
-  /**
-   * Called once a run has started, with the engine's run id (the same
-   * `runId` the result carries) and the options it was started with.
-   */
-  onStart?:
-    | ((run: { runId: string; options: SpeedTestRunOptions }) => void)
-    | undefined;
+  /** Called once a run has started, with the engine's run id (the same `runId` the result carries). */
+  onStart?: ((run: { runId: string }) => void) | undefined;
   onResult?: ((result: SpeedTestResult) => void | Promise<void>) | undefined;
   onError?: ((error: SpeedTestError) => void) | undefined;
   /** Rendered below the results, inside the widget, sharing its theme and width. */
   children?: ReactNode;
 }
-
-/** The widget starts every run with the config's own phase selection. */
-const RUN_OPTIONS: SpeedTestRunOptions = {};
 
 export function SpeedTestWidget(props: SpeedTestWidgetProps) {
   const { onError, onResult, onStart } = props;
@@ -117,8 +108,8 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
     }
     setDismissedErrorKey(null);
     setShowChart(false);
-    const outcome = await controller.start(RUN_OPTIONS, (runId) =>
-      callbacksRef.current.onStart?.({ runId, options: RUN_OPTIONS }),
+    const outcome = await controller.start({}, (runId) =>
+      callbacksRef.current.onStart?.({ runId }),
     );
     if (!outcome) {
       return;

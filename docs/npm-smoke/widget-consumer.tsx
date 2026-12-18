@@ -18,10 +18,7 @@ const config = normalizeConfig(
 export function Host({ onSaved }: { onSaved: (runId: string) => void }) {
   const [scheme, setScheme] = useState<ColorScheme>("system");
   const toggle: ThemeToggleProps = { value: scheme, onChange: setScheme };
-  const onStart: SpeedTestWidgetProps["onStart"] = ({ runId, options }) => {
-    void options.selection;
-    onSaved(runId);
-  };
+  const onStart: SpeedTestWidgetProps["onStart"] = ({ runId }) => onSaved(runId);
   return (
     <>
       <ThemeToggle {...toggle} />

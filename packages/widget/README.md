@@ -32,17 +32,17 @@ Update the widget by bumping the package version.
 
 ## Props
 
-| Prop          | Type                                                 | Notes                                                                                                                                       |
-| ------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `config`      | `SpeedTestConfig`                                    | Required. Targets and test settings.                                                                                                        |
-| `theme`       | `RuntimeTheme`                                       | Palette, font and radius (the config's `theme` section). Defaults to Comet's.                                                               |
-| `colorScheme` | `"light" \| "dark" \| "system"`                      | Controlled color scheme. Defaults to `theme.colorScheme`, then `"system"`. `"system"` follows the OS live.                                  |
-| `brand`       | `RuntimeBrand`                                       | Name, `logoUrl`, `logoDarkUrl` (shown in dark mode), `homeUrl` (links the brand), `serverLabel`.                                            |
-| `content`     | `RuntimeContent`                                     | Title, subtitle, labels and status copy.                                                                                                    |
-| `onStart`     | `({ runId, options }) => void`                       | Called once a run has started. `runId` is the engine's id for the run, the same one `result.runId` carries. `options` is the run's options. |
-| `onResult`    | `(result: SpeedTestResult) => void \| Promise<void>` | Called with each completed run's result.                                                                                                    |
-| `onError`     | `(error: SpeedTestError) => void`                    | Called when a run fails.                                                                                                                    |
-| `children`    | `ReactNode`                                          | The slot. See below.                                                                                                                        |
+| Prop          | Type                                                 | Notes                                                                                                       |
+| ------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `config`      | `SpeedTestConfig`                                    | Required. Targets and test settings.                                                                        |
+| `theme`       | `RuntimeTheme`                                       | Palette, font and radius (the config's `theme` section). Defaults to Comet's.                               |
+| `colorScheme` | `"light" \| "dark" \| "system"`                      | Controlled color scheme. Defaults to `theme.colorScheme`, then `"system"`. `"system"` follows the OS live.  |
+| `brand`       | `RuntimeBrand`                                       | Name, `logoUrl`, `logoDarkUrl` (shown in dark mode), `homeUrl` (links the brand), `serverLabel`.            |
+| `content`     | `RuntimeContent`                                     | Title, subtitle, labels and status copy.                                                                    |
+| `onStart`     | `({ runId }) => void`                                | Called once a run has started. `runId` is the engine's id for the run, the same one `result.runId` carries. |
+| `onResult`    | `(result: SpeedTestResult) => void \| Promise<void>` | Called with each completed run's result.                                                                    |
+| `onError`     | `(error: SpeedTestError) => void`                    | Called when a run fails.                                                                                    |
+| `children`    | `ReactNode`                                          | The slot. See below.                                                                                        |
 
 The package exports `SpeedTestWidget`, `ThemeToggle`, `SpeedTestWidgetProps` and
 `ThemeToggleProps`. Everything else is internal.
