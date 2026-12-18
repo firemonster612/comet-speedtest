@@ -11,7 +11,7 @@ import { defaultRuntimeConfig } from "./defaults";
  */
 export type TestSection = "download" | "upload" | "sampling" | "latency";
 
-export type RuntimeFieldKind =
+type RuntimeFieldKind =
   | "string"
   | "nullableString"
   | "nullableUrl"
@@ -28,12 +28,7 @@ export interface RuntimeFieldSpec {
   kind: RuntimeFieldKind;
 }
 
-export type TestFieldKind =
-  | "integer"
-  | "number"
-  | "nullableInteger"
-  | "boolean"
-  | "enum";
+type TestFieldKind = "integer" | "number" | "nullableInteger" | "boolean" | "enum";
 
 export interface TestFieldSpec {
   section: TestSection;
@@ -85,18 +80,6 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
   },
   {
     section: "content",
-    key: "loadedLatencyLabel",
-    label: "Loaded latency label",
-    kind: "string",
-  },
-  {
-    section: "content",
-    key: "readyStatus",
-    label: "Ready status",
-    kind: "string",
-  },
-  {
-    section: "content",
     key: "runningStatus",
     label: "Running status",
     kind: "string",
@@ -107,7 +90,6 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
     label: "Complete status",
     kind: "string",
   },
-  { section: "content", key: "shareLabel", label: "Share label", kind: "string" },
   {
     section: "result",
     key: "submitUrl",

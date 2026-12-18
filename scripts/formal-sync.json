@@ -8,7 +8,7 @@
     "packages/core/src/sampling/measurementRun.ts": "20970a7b3362b25622617b633e50030255f5ef5a1256dcd76373ba0219a9a5ff",
     "packages/core/src/latency/latencyProbe.ts": "37eb5c8c167bb6d74a3a833f1a381e73178e75d89dd2409b56b5be543b99905a",
     "packages/core/src/results/bufferbloat.ts": "94c093927b98f9c9ebb50cb7b5990eba6088732ea29a4ad9c21a3e104482a28e",
-    "packages/core/src/engine/SpeedTestEngine.ts": "c4cefb042271aac3eb546428fd1b16259ed27e6f8f25455e0f002fff0e2e9b78",
+    "packages/core/src/engine/SpeedTestEngine.ts": "53f84547cf859fa5e16c584d4a7b98800745ac435a05a10194c5f59a5ee3c642",
     "packages/core/src/engine/phases.ts": "57c6531cdbb7fdbc33e33d9bdf0d09b69aab9094a37bdeaf58eb9d75db4a14cf"
   }
 }

@@ -174,6 +174,14 @@ describe("normalizeConfig", () => {
     expect(normalized.targetSelection).toEqual({ strategy: "forced", targetId: "dal" });
   });
 
+  it("keeps defaults for fields set to undefined", () => {
+    const normalized = normalizeConfig({
+      ...minimal,
+      test: { download: { workers: undefined } },
+    } as typeof minimal);
+    expect(normalized.test.download.workers).toBe(4);
+  });
+
   it("strips unknown fields from normalized output and throws config-invalid on bad values", () => {
     const normalized = normalizeConfig({
       ...minimal,

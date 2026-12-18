@@ -1,5 +1,5 @@
 import type { RuntimeConfig } from "@comet-speedtest/config";
-import { testSectionFields } from "@comet-speedtest/config";
+import { testSectionFields } from "@comet-speedtest/config/fields";
 
 import { type ConfigUpdater, Panel, SchemaField } from "./shared";
 

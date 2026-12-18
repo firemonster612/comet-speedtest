@@ -12,7 +12,6 @@ import type {
   SpeedTestConfig,
   SpeedTestDiagnostics,
   SpeedTestEngine as SpeedTestEngineInterface,
-  SpeedTestError,
   SpeedTestEvent,
   SpeedTestEventHandler,
   SpeedTestPhase,
@@ -23,11 +22,13 @@ import type {
   Unsubscribe,
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
+import { resolveEngineConfig } from "./engineConfig";
 import { EngineEventBus } from "./eventBus";
 import {
   errorState,
   initialState,
   makeRunId,
+  RunActiveError,
   runningState,
   settledState,
   toSpeedTestError,
@@ -45,7 +46,6 @@ import {
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
-  resolveEngineConfig,
   resolveRunSelection,
   resolveRunTransports,
   transportMissingError,
@@ -79,11 +79,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
 
   async run(options: SpeedTestRunOptions = {}): Promise<RunOutcome> {
     if (this.state.status === "running") {
-      throw {
-        code: "aborted",
-        message: "A speed test run is already active.",
-        recoverable: true,
-      } satisfies SpeedTestError;
+      throw new RunActiveError();
     }
 
     let selection: NormalizedTestSelectionConfig;

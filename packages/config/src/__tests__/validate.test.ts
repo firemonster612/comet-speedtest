@@ -191,6 +191,15 @@ describe("validateConfig", () => {
     expect(missingId.issues.map((issue) => issue.path)).toContain(
       "targetSelection.targetId",
     );
+
+    const noProfiles = validateConfig({
+      ...minimal,
+      targetSelection: { strategy: "forced", targetId: "lon" },
+    });
+    expect(noProfiles.ok).toBe(false);
+    expect(noProfiles.issues.map((issue) => issue.path)).toContain(
+      "targetSelection.targetId",
+    );
   });
 
   it.each([

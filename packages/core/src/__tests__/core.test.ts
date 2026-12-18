@@ -78,6 +78,16 @@ describe("@comet-speedtest/core engine integration", () => {
     expect(assertRootOptionsRejectAdapters).toBeTypeOf("function");
   });
 
+  it("normalizes a parsed config whose diagnostics field is null", () => {
+    const parsed = JSON.parse(
+      '{"targets":{"download":"/d","upload":"/u"},"diagnostics":null}',
+    ) as RuntimeConfig;
+
+    const engine = createSpeedTest(parsed, { baseUrl: "https://speed.example.test/" });
+
+    expect(engine.getConfig().targets.download).toBe("https://speed.example.test/d");
+  });
+
   it("emits phase events and returns a complete synthetic result", async () => {
     const engine = makeEngine(
       {
@@ -94,7 +104,13 @@ describe("@comet-speedtest/core engine integration", () => {
       { capabilities: { fetchRequestStreaming: false } },
     );
     const events: string[] = [];
+    const completedDownloadBits: number[] = [];
     engine.on("phase-start", (event) => events.push(event.phase));
+    engine.on("phase-complete", (event) => {
+      if (event.phase === "download") {
+        completedDownloadBits.push(event.result.bitsPerSecond);
+      }
+    });
     engine.on("result", () => events.push("result"));
 
     const result = expectComplete(await engine.run());
@@ -106,6 +122,7 @@ describe("@comet-speedtest/core engine integration", () => {
       "finalize",
       "result",
     ]);
+    expect(completedDownloadBits).toEqual([result.download?.bitsPerSecond]);
     expect(result.download?.samples).toHaveLength(6);
     expect(result.upload?.windows).toHaveLength(3);
     expect(result.diagnostics.actualTransports.upload).toBe("xhr-chunked");

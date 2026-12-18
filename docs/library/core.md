@@ -56,15 +56,17 @@ The package has four import paths, separated so production code does not
 accidentally depend on test-only or low-level internals.
 
 - `@comet-speedtest/core` - the root. This is what production callers use:
-  `createSpeedTest`, `selectTarget`, `TargetSelectionError`, the result types,
+  `createSpeedTest`, `selectConfiguredTarget`, `selectTarget`,
+  `TargetSelectionError`, `RunActiveError`, `RuntimeConfigError`, the result
+  types, the config types (`RuntimeConfig`, `NormalizedSpeedTestConfig`,
+  `RuntimeTargets`, `RuntimeTargetProfile`, `RuntimeTargetSelectionConfig`),
   `createResultRecord`, `compareAgainstPlan`, `scoreConnectionQuality`, and
   `gradeBufferbloat`.
 - `@comet-speedtest/core/react` - optional React 18+ hook (`useSpeedTest`,
   `UseSpeedTestResult`) for lifecycle, cancellation, and live throughput and latency samples.
 - `@comet-speedtest/core/diagnostics` - lower-level building blocks:
   capability detection, transport resolution, latency aggregation, percentile
-  math, and throughput windowing (and `selectTarget` for backwards
-  compatibility). Reach for this only when you need a piece of the pipeline on
+  math, and throughput windowing. Reach for this only when you need a piece of the pipeline on
   its own.
 - `@comet-speedtest/core/testing` - deterministic adapters for your own tests:
   `createTestSpeedTest` and `SyntheticMeasurementAdapter`. The root entry point
@@ -157,27 +159,130 @@ The events and their payloads:
   below). `reason` matches the entry added to `diagnostics.fallbackReasons`.
   `getState()` already reflects the reset when the event fires, and no event from
   the failed attempt arrives after it.
-- `window` - `{ window }`. A completed throughput window (an aggregate of several
+- `window` - `{ window }`. A throughput window (an aggregate of several
   samples). `window.averageBitsPerSecond` is the window's total bytes over its
   total duration, so a sample that ran long because a timer fired late counts
-  for more than a short one.
+  for more than a short one. Windows are built once the phase's samples are in,
+  so every `window` for a phase arrives together just before its
+  `phase-complete`, not while the phase runs.
 - `latency-sample` - `{ sample }`. One latency probe, idle or under load.
   `sample.ok` is `false` for a probe that timed out or failed.
 - `phase-complete` - `{ phase, result }`. One phase finished. `result` is a
-  `ThroughputResult` for download/upload phases, or a `LatencyResult` for latency
-  phases.
+  `ThroughputResult` for download/upload phases, or a `LatencyResult` for
+  `idle-latency`. Check `event.phase` and TypeScript narrows `result` to match.
 - `result` - `{ result }`. The run completed successfully. `result` is the full
   `SpeedTestResult`. This fires only on success.
 - `error` - `{ error }`. The run failed or was stopped. `error` is a
   `SpeedTestError`.
 
-For a progress UI, `sample`/`window` drive a live throughput readout,
+For a progress UI, `sample` drives a live throughput readout or chart,
 `latency-sample` drives a latency readout, and `phase-start`/`phase-complete`
-drive a step indicator. You do not need events to get the final numbers; the
+drive a step indicator. Use `window` for the measured windows behind a phase's
+final number, not for live updates. You do not need events to get the final numbers; the
 outcome carries everything. Events are for showing work in progress.
 
 `engine.getState()` returns a snapshot (`status`, current `phase`, latest sample,
 latest result, latest error) if you prefer to poll instead of subscribe.
+
+## React hook
+
+React 18+ apps can use `useSpeedTest` from `@comet-speedtest/core/react`
+instead of wiring the engine and events by hand. `react` is an optional peer
+dependency, so other consumers never load it.
+
+```tsx
+import { useSpeedTest } from "@comet-speedtest/core/react";
+
+const config = {
+  targets: {
+    download: "/speedtest/download/large.bin",
+    upload: "/speedtest/upload",
+  },
+};
+
+export function SpeedTest() {
+  const { state, result, error, samples, start, stop } = useSpeedTest(config);
+  const latest = samples.at(-1);
+
+  if (state.status === "running") {
+    return (
+      <div>
+        <p>
+          {state.phase}: {latest ? (latest.bitsPerSecond / 1_000_000).toFixed(1) : "-"}{" "}
+          Mbps
+        </p>
+        <button onClick={stop}>Stop</button>
+      </div>
+    );
+  }
+  return (
+    <div>
+      {result?.download ? (
+        <p>Download {(result.download.bitsPerSecond / 1_000_000).toFixed(1)} Mbps</p>
+      ) : null}
+      {error ? <p>{error.message}</p> : null}
+      <button onClick={() => void start()}>Start</button>
+    </div>
+  );
+}
+```
+
+`useSpeedTest(config, options?)` keeps one engine per config. The config is
+compared by content (or by `diagnostics.configHash` for a normalized config), so
+an inline object literal does not recreate the engine on every render.
+`options` takes:
+
+- `baseUrl` - forwarded to `createSpeedTest` to resolve relative target URLs.
+- `createEngine` - builds the engine in place of `createSpeedTest`. This is the
+  seam for component tests (see below). Pass a stable function, since a new one
+  recreates the engine.
+
+Changing `config`, `baseUrl`, or `createEngine` builds a new engine, stops any
+run the old one owned, and clears the run fields below.
+
+The hook returns a `UseSpeedTestResult`:
+
+- `state` - the engine's `SpeedTestState`, updated on every event except
+  `window`.
+- `result` - the `SpeedTestResult` of the last successful run, or `null`.
+- `error` - the `SpeedTestError` of the last failed or stopped run, or `null`.
+- `partial` - the `PartialResult` that came with that error, or `null`.
+- `samples` - every throughput `sample` of the current or last run, for a live
+  chart.
+- `latencySamples` - every idle and loaded `latency-sample` of the current or
+  last run.
+- `config` - the normalized config the engine runs.
+- `start(options?)` - starts a run with the same `SpeedTestRunOptions` as
+  `engine.run()`. It resolves to the `RunOutcome`, or `null` when the run was
+  superseded (a config change, or `start()` called while a run is active) or the
+  component unmounted. `start()` clears `result`, `error`, `partial`, and both
+  sample lists.
+- `stop()` - stops the active run. The run then resolves to an `aborted` outcome.
+
+On `phase-reset` the hook drops that phase's `samples` and `latencySamples`, so
+a runtime upload fallback never leaves the failed attempt's points in a chart.
+
+Unmounting stops the active run, and so does StrictMode's simulated unmount in
+development. A `start()` from a mount effect under StrictMode waits for that
+stopped run to settle, then starts a fresh one.
+
+To test a component without the network, pass `createEngine` with a test engine:
+
+```tsx
+import type { SpeedTestConfig, SpeedTestOptions } from "@comet-speedtest/core";
+import { useSpeedTest } from "@comet-speedtest/core/react";
+import {
+  createTestSpeedTest,
+  SyntheticMeasurementAdapter,
+} from "@comet-speedtest/core/testing";
+
+const measurementAdapter = new SyntheticMeasurementAdapter();
+const createEngine = (config: SpeedTestConfig, options: SpeedTestOptions) =>
+  createTestSpeedTest(config, { ...options, measurementAdapter });
+
+// In the component under test, or a wrapper that injects it:
+useSpeedTest(config, { createEngine });
+```
 
 ## Handling the outcome
 
@@ -214,7 +319,8 @@ const result = outcome.result;
 ```
 
 `run()` only **throws** for caller misuse - specifically, starting a second run
-while one is still active. If you call `run()` from a UI, guard against
+while one is still active, which rejects with a `RunActiveError`
+(`code: "run-active"`). If you call `run()` from a UI, guard against
 double-clicks rather than relying on a `try/catch`.
 
 To stop an active run:
@@ -571,9 +677,11 @@ const comparison = compareAgainstPlan(result, {
 // comparison.limitingMetrics lists which directions fell short
 ```
 
-The result is `comet-plan-comparison/v1`. `status` is `"unknown"` when you did not
-supply an expected value for a direction, or when a required direction has no
-measured number (for example, the phase did not run). `acceptableRatio` defaults
+The result is `comet-plan-comparison/v1`. Only the directions you supply count:
+`{ downloadMbps: 100 }` compares download alone and ignores upload, and its
+`uploadRatio` is `null`. `status` is `"unknown"` when you supply neither
+direction, or when a supplied direction has no measured number (for example, the
+phase did not run). `acceptableRatio` defaults
 to `0.8`; lower it if you want to be more forgiving. `expected` and `measured`
 echo the numbers used so you can show "got 78 of 100 Mbps".
 
@@ -710,8 +818,7 @@ data.
 
 ## Target selection and lower-level diagnostics
 
-`selectTarget` is exported from `@comet-speedtest/core` (and re-exported from
-`@comet-speedtest/core/diagnostics` for backwards compatibility). It probes
+`selectTarget` is exported from `@comet-speedtest/core`. It probes
 several candidate endpoints and picks one (for example, the lowest-latency
 server) before a run:
 
@@ -743,7 +850,7 @@ const selection = await selectTarget({
 // selection.diagnostics.candidates explains the per-candidate latency.
 ```
 
-This subpath also exports `detectCapabilities`, `resolveTransports`,
+`@comet-speedtest/core/diagnostics` exports `detectCapabilities`, `resolveTransports`,
 `aggregateLatency`, `percentile`, and `buildWindows` for callers building their
 own measurement flow. Most apps never need them.
 
@@ -753,7 +860,8 @@ own measurement flow. Most apps never need them.
   and `upload` are `null` for skipped or failed phases. Always guard.
 - **Wrapping `run()` in `try/catch` to handle measurement failures.** Those are
   returned as `{ ok: false }`. The only thing `run()` throws for is starting a
-  second concurrent run.
+  second concurrent run, which rejects with a `RunActiveError`
+  (`code: "run-active"`).
 - **Treating `bitsPerSecond` as bytes or as Mbps.** It is bits per second; divide
   by `1_000_000` for Mbps.
 - **Submitting records with raw samples by default.** Use `rawSamples: "strip"`

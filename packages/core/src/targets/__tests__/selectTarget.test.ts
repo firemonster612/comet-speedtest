@@ -1,6 +1,11 @@
+import { normalizeConfig } from "@comet-speedtest/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { selectTarget, TargetSelectionError } from "../selectTarget";
+import {
+  selectConfiguredTarget,
+  selectTarget,
+  TargetSelectionError,
+} from "../selectTarget";
 
 describe("selectTarget", () => {
   afterEach(() => {
@@ -125,6 +130,62 @@ describe("selectTarget", () => {
 
     caller.abort(new Error("caller aborted"));
     await expected;
+  });
+});
+
+describe("selectConfiguredTarget", () => {
+  const profiles = [
+    {
+      id: "nyc",
+      label: "New York",
+      metadata: { region: "us-east" },
+      targets: { download: "/nyc/d", upload: "/nyc/u" },
+    },
+    { id: "dal", targets: { download: "/dal/d", upload: "/dal/u" } },
+  ];
+  const baseUrl = "https://speed.example.test/";
+
+  it("returns the config unchanged when it has no target profiles", async () => {
+    const config = normalizeConfig({ targets: { download: "/d", upload: "/u" } });
+
+    await expect(selectConfiguredTarget(config)).resolves.toEqual({
+      config,
+      selectedTarget: null,
+    });
+  });
+
+  it("rebuilds the config around the configured profile", async () => {
+    const config = normalizeConfig(
+      {
+        targets: { download: "/d", upload: "/u" },
+        targetProfiles: profiles,
+        targetSelection: { strategy: "forced", targetId: "nyc" },
+      },
+      { baseUrl },
+    );
+
+    const selected = await selectConfiguredTarget(config);
+
+    expect(selected.config.targets.download).toBe("https://speed.example.test/nyc/d");
+    expect(selected.selectedTarget).toEqual({
+      id: "nyc",
+      label: "New York",
+      metadata: { region: "us-east" },
+    });
+  });
+
+  it("rejects with the abort reason when the caller aborts", async () => {
+    const config = normalizeConfig(
+      { targets: { download: "/d", upload: "/u" }, targetProfiles: profiles },
+      { baseUrl },
+    );
+    const controller = new AbortController();
+    const reason = new Error("caller aborted");
+    controller.abort(reason);
+
+    await expect(
+      selectConfiguredTarget(config, { signal: controller.signal }),
+    ).rejects.toBe(reason);
   });
 });
 

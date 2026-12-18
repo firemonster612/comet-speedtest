@@ -296,16 +296,17 @@ pick the fastest to respond) or `"forced"` (always use a specific profile, named
 by `targetId`). The top-level `targets` stays as the fallback used when no profile
 is selected.
 
-Selection itself lives in `@comet-speedtest/core` (`selectTarget`, also
-re-exported from `@comet-speedtest/core/diagnostics`).
-Once a profile is chosen, `normalizeConfigWithTargets` rebuilds the normalized
-config to run against the chosen profile's endpoints:
+Selection itself lives in `@comet-speedtest/core`. `selectConfiguredTarget`
+picks a profile and rebuilds the normalized config around its endpoints:
 
 ```ts
-import { normalizeConfigWithTargets } from "@comet-speedtest/config";
+import { selectConfiguredTarget } from "@comet-speedtest/core";
 
-const configForRun = normalizeConfigWithTargets(config, selection.targets);
+const { config: configForRun, selectedTarget } = await selectConfiguredTarget(config);
 ```
+
+It combines `selectTarget` and `normalizeConfigWithTargets`, which you can call
+directly for a custom flow.
 
 The engine never applies `targetProfiles` or `targetSelection` itself: a config
 passed straight to `createSpeedTest` measures the top-level fallback `targets`.
@@ -408,8 +409,13 @@ The library does not need them to run a test, but they are part of the same file
 
 ```json
 {
+  "$schema": "https://unpkg.com/@comet-speedtest/config/dist/comet.config.schema.json",
   "brand": {
     "name": "Acme Speed",
+    "logoUrl": "/brand/logo.svg",
+    "logoDarkUrl": "/brand/logo-dark.svg",
+    "homeUrl": "https://acme.example/",
+    "faviconUrl": "/brand/favicon.svg",
     "serverLabel": "Acme Ashburn"
   },
   "theme": {

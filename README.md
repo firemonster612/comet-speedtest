@@ -21,7 +21,7 @@ cd my-speedtest
 pnpm dev:mock   # run locally against built-in loopback endpoints
 ```
 
-Edit `public/comet.config.json` to change branding, theme, copy, endpoints, target profiles, and result submission without rebuilding the app. Reference the bundled JSON Schema (`@comet-speedtest/config/schema.json`) for editor autocomplete. See [apps/production/public/comet.config.json](apps/production/public/comet.config.json) for a full example.
+Edit `public/comet.config.json` to change branding, theme, copy, endpoints, target profiles, and result submission without rebuilding the app. Reference the bundled JSON Schema (`@comet-speedtest/config/schema.json`) for editor autocomplete. See [A realistic /comet.config.json](docs/library/config.md#a-realistic-cometconfigjson) for a full example.
 
 Once `public/comet.config.json` points at your real endpoints:
 
@@ -97,15 +97,15 @@ export function SpeedTestButton() {
 
 ## Endpoints, HTTP/2, and HTTP/1.1
 
-Serve your app and test endpoints over **HTTPS with HTTP/2** (recommended) so full-duplex streaming uploads share one TLS connection. **HTTP/1.1 is supported automatically as a fallback** via `xhr-chunked` uploads.
+Serve your app and test endpoints over **HTTPS with HTTP/2** (recommended). Browsers only stream a `fetch` request body over HTTP/2 or later, and that is what lets the `fetch-stream` transport send each upload as one continuous request. **HTTP/1.1 still works automatically** through the `xhr-chunked` fallback.
 
-Configure upload transport behavior under `test.upload` in `comet.config.json` or `createSpeedTest(...)`:
+The upload transport is the browser request API Comet uses; the browser negotiates the HTTP version for either one. Configure it under `test.upload` in `comet.config.json` or `createSpeedTest(...)`:
 
-| Mode                                 | Config                                            | Behavior                                                                                                                  |
-| ------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Auto + HTTP/1.1 fallback (default)   | `transport: "auto", allowFallback: true`          | Uses `fetch-stream` on HTTP/2+ browsers; automatically falls back to `xhr-chunked` on HTTP/1.1 servers or Safari/Firefox. |
-| Force HTTP/1.1 (`xhr-chunked`)       | `transport: "xhr-chunked"`                        | Uses chunked XHR uploads directly without attempting `fetch-stream`.                                                      |
-| Require HTTP/2 (`fetch-stream` only) | `transport: "fetch-stream", allowFallback: false` | Fails with `transport-unsupported` or `upload-failed` instead of falling back.                                            |
+| Mode                            | Config                                            | Behavior                                                                                                            |
+| ------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Auto with fallback (default)    | `transport: "auto", allowFallback: true`          | Uses `fetch-stream` (a streamed `fetch` body) where the browser and connection support it, otherwise `xhr-chunked`. |
+| XHR only (`xhr-chunked`)        | `transport: "xhr-chunked"`                        | Uploads in sized chunks with `XMLHttpRequest` and never tries `fetch-stream`.                                       |
+| Streaming only (`fetch-stream`) | `transport: "fetch-stream", allowFallback: false` | Fails with `transport-unsupported` or `upload-failed` instead of falling back. Needs HTTP/2 or later.               |
 
 See [examples/nginx](examples/nginx) for a ready-to-adapt HTTPS + HTTP/2 NGINX configuration (which also accepts HTTP/1.1 clients automatically) and [docs/library/config.md](docs/library/config.md#targets) for the full endpoint and CORS contract.
 

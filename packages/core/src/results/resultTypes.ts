@@ -193,8 +193,6 @@ export interface SpeedTestError {
   diagnostics?: Record<string, unknown>;
 }
 
-export type PhaseResult = ThroughputResult | LatencyResult;
-
 export type SpeedTestEvent =
   | { type: "start"; runId: string; config: NormalizedSpeedTestConfig }
   | { type: "phase-start"; phase: SpeedTestPhase }
@@ -206,7 +204,8 @@ export type SpeedTestEvent =
   | { type: "phase-reset"; phase: ThroughputPhase; reason: string }
   | { type: "window"; window: SpeedWindow }
   | { type: "latency-sample"; sample: LatencySample }
-  | { type: "phase-complete"; phase: SpeedTestPhase; result: PhaseResult }
+  | { type: "phase-complete"; phase: "idle-latency"; result: LatencyResult }
+  | { type: "phase-complete"; phase: ThroughputPhase; result: ThroughputResult }
   | { type: "result"; result: SpeedTestResult }
   | { type: "error"; error: SpeedTestError };
 
@@ -235,8 +234,8 @@ export type SpeedTestSubscriber = (
 /**
  * The outcome of a single {@link SpeedTestEngine.run}. A measurement failure is
  * a value, not a thrown error: inspect `ok`, then read `result` or
- * `error` + `partial`. `run()` only ever *throws* for misuse (e.g. starting a
- * run while one is already active).
+ * `error` + `partial`. `run()` only ever *throws* for misuse: starting a run
+ * while one is already active rejects with a `RunActiveError`.
  */
 export type RunOutcome =
   | { ok: true; result: SpeedTestResult }

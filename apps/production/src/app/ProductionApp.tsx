@@ -1,13 +1,10 @@
+import type { NormalizedSpeedTestConfig, RuntimeTheme } from "@comet-speedtest/config";
 import {
-  normalizeConfigWithTargets,
-  type NormalizedSpeedTestConfig,
-  type RuntimeTheme,
-} from "@comet-speedtest/config";
-import { createResultRecord, type SpeedTestResult } from "@comet-speedtest/core";
-import {
-  selectTarget,
+  createResultRecord,
+  selectConfiguredTarget,
+  type SpeedTestResult,
   type TargetProfileSummary,
-} from "@comet-speedtest/core/diagnostics";
+} from "@comet-speedtest/core";
 import {
   ErrorNotice,
   CometThemeProvider,
@@ -63,7 +60,7 @@ export function ProductionApp() {
     const controller = new AbortController();
     loadProductionConfig(controller.signal)
       .then((config) => {
-        return selectConfiguredTarget(config, controller.signal);
+        return selectConfiguredTarget(config, { signal: controller.signal });
       })
       .then(({ config, selectedTarget }) => {
         if (controller.signal.aborted) {
@@ -233,41 +230,6 @@ async function submitResult(
       }`,
     };
   }
-}
-
-async function selectConfiguredTarget(
-  config: NormalizedSpeedTestConfig,
-  signal: AbortSignal,
-): Promise<{
-  config: NormalizedSpeedTestConfig;
-  selectedTarget: TargetProfileSummary | null;
-}> {
-  if (config.targetProfiles.length === 0) {
-    return { config, selectedTarget: null };
-  }
-
-  const selection = await selectTarget({
-    targets: config.targetProfiles,
-    strategy: config.targetSelection?.strategy ?? "lowest-latency",
-    ...(config.targetSelection?.targetId
-      ? { targetId: config.targetSelection.targetId }
-      : {}),
-    signal,
-    timeoutMs: config.test.latency.timeoutMs,
-  });
-  if (signal.aborted) {
-    throw new DOMException("Target selection aborted.", "AbortError");
-  }
-  const selectedConfig = normalizeConfigWithTargets(config, selection.targets);
-
-  return {
-    config: selectedConfig,
-    selectedTarget: {
-      id: selection.selected.id,
-      ...(selection.selected.label ? { label: selection.selected.label } : {}),
-      ...(selection.selected.metadata ? { metadata: selection.selected.metadata } : {}),
-    },
-  };
 }
 
 function setFavicon(url: string): void {

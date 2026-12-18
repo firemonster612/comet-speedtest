@@ -59,11 +59,8 @@ export interface RuntimeContent {
   downloadLabel?: string;
   uploadLabel?: string;
   latencyLabel?: string;
-  loadedLatencyLabel?: string;
-  readyStatus?: string;
   runningStatus?: string;
   completeStatus?: string;
-  shareLabel?: string;
 }
 
 export interface RuntimeTargets {

@@ -1,5 +1,5 @@
-import type { RuntimeConfig, TestFieldSpec } from "@comet-speedtest/config";
-import { testFieldDefault } from "@comet-speedtest/config";
+import type { RuntimeConfig } from "@comet-speedtest/config";
+import { type TestFieldSpec, testFieldDefault } from "@comet-speedtest/config/fields";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import {
   Select,

@@ -253,7 +253,6 @@ function validateTargetSelection(
   }
   if (
     typeof targetSelection.targetId === "string" &&
-    profileIds.size > 0 &&
     !profileIds.has(targetSelection.targetId)
   ) {
     issues.push({

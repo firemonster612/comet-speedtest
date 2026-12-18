@@ -1,5 +1,4 @@
 import {
-  normalizeConfig,
   normalizeTestSelection,
   type NormalizedSpeedTestConfig,
   type NormalizedTestSelectionConfig,
@@ -12,7 +11,6 @@ import type {
   LatencyResult,
   PartialResult,
   RunOutcome,
-  SpeedTestConfig,
   SpeedTestDiagnostics,
   SpeedTestError,
   SpeedTestPhase,
@@ -286,20 +284,6 @@ export function transportMissingError(phase: ThroughputPhase): SpeedTestError {
     phase,
     recoverable: false,
   };
-}
-
-export function resolveEngineConfig(
-  config: SpeedTestConfig,
-  baseUrl?: string,
-): NormalizedSpeedTestConfig {
-  if ("diagnostics" in config && "configHash" in config.diagnostics) {
-    return config;
-  }
-  return normalizeConfig(config, {
-    baseUrl:
-      baseUrl ??
-      (typeof location === "undefined" ? "http://localhost/" : location.href),
-  });
 }
 
 export function linkRunAbortSignal(
