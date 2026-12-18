@@ -178,7 +178,11 @@ function trimPrefixTransient(work: readonly RateWindow[]): RateWindow[] {
 
     const rPost = Math.max(0, Math.min(0.85, lag1AutocorrelationValues(post)));
     const essScale = (1 + rPost) / (1 - rPost);
-    const preVariance = pre.length > 1 ? a.variance : b.variance;
+    // An extreme upward buffer-fill burst (e.g. OS/proxy send-buffer stuffing
+    // on a slow upload) has huge internal variance inside `pre`, which would
+    // mask itself under standard Welch SE; test it against the plateau variance.
+    const preVariance =
+      pre.length > 1 && a.mean <= b.mean * 2.5 ? a.variance : b.variance;
     const se = Math.sqrt(
       (preVariance / pre.length + b.variance / post.length) * essScale,
     );
@@ -187,7 +191,7 @@ function trimPrefixTransient(work: readonly RateWindow[]): RateWindow[] {
     const tStat = se > 0 ? diff / se : relDiff > WELCH_MIN_REL_DIFF ? 10 : 0;
 
     const postCv = Math.sqrt(b.variance) / b.mean;
-    const requiredT = WELCH_BASE_T + Math.max(0, postCv - 0.12) * 4;
+    const requiredT = WELCH_BASE_T + Math.max(0, Math.min(postCv, 0.5) - 0.12) * 4;
     if (relDiff > WELCH_MIN_REL_DIFF && tStat > requiredT && tStat > bestScore) {
       bestScore = tStat;
       bestSplit = split;
@@ -218,15 +222,24 @@ function trimPrefixTransient(work: readonly RateWindow[]): RateWindow[] {
 }
 
 function logGatedLinearMean(steady: readonly RateWindow[]): number {
+  let zeroCount = 0;
   const logRates: number[] = [];
   for (let i = 0; i < steady.length; i += 1) {
     const bps = steady[i]!.bps;
     if (bps > 0) {
       logRates.push(Math.log(bps));
+    } else {
+      zeroCount += 1;
     }
   }
   if (logRates.length === 0) {
     return 0;
+  }
+  // Only drop zero-rate windows when they are rare (a brief micro-outage).
+  // When > 25% of steady windows are zero (slow/buffer-stalled uploads or
+  // coarse chunk gaps), zeros represent real idle time between deliveries.
+  if (zeroCount > steady.length * 0.25) {
+    return durationWeightedMean(steady);
   }
 
   const logMed = percentile(logRates, 50);

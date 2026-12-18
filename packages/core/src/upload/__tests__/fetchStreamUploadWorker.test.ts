@@ -68,4 +68,41 @@ describe("fetch-stream upload worker", () => {
       expect(errorEvent.error.message).toContain("draining the streaming body");
     }
   });
+
+  it("opens a follow-up request after the server drains and acknowledges a finite body", async () => {
+    let requestCount = 0;
+    vi.stubGlobal("fetch", async (_input: unknown, init: RequestInit) => {
+      requestCount += 1;
+      const reader = (init.body as ReadableStream<Uint8Array>).getReader();
+      if (requestCount === 1) {
+        while (!(await reader.read()).done) {
+          // Drain the entire first finite streaming body before replying 204.
+        }
+        return new Response(null, { status: 204 });
+      }
+      await reader.read();
+      return new Promise<Response>(() => {});
+    });
+
+    const worker = await loadWorkerModule(() => import("../fetchStreamUploadWorker"));
+    worker.send({
+      type: "start-upload",
+      job: {
+        workerId: "upload-0",
+        target: "https://x.test/u",
+        runId: "r",
+        chunkSizeBytes: 64 * 1024,
+      },
+    });
+    await settle();
+    worker.send({ type: "stop" });
+
+    expect(requestCount).toBe(2);
+    expect(worker.events.some((event) => event.type === "error")).toBe(false);
+    const totalBytes = worker.events.reduce(
+      (sum, event) => sum + (event.type === "bytes" ? event.bytes : 0),
+      0,
+    );
+    expect(totalBytes).toBeGreaterThanOrEqual(128 * 1024);
+  });
 });

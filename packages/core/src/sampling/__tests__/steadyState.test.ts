@@ -166,6 +166,24 @@ describe("estimateSteadyState", () => {
     expect(mbps).toBeLessThan(101.5);
   });
 
+  it("preserves zero windows when a slow upload stalls between buffer drains", () => {
+    // Real Chromium + Nginx 5 Mbps upload traces: initial buffer-fill bursts
+    // (67 Mbps or bursty 36/0/109 Mbps) followed by zero-rate drain gaps.
+    const cleanBurst = makeWindows([
+      0, 0, 0, 67.1, 67.2, 0, 0, 0, 0, 0, 0, 12.6, 0, 12.6, 25.2, 0,
+    ]);
+    const cleanMbps = estimateSteadyState(cleanBurst) / 1_000_000;
+    expect(cleanMbps).toBeGreaterThan(4);
+    expect(cleanMbps).toBeLessThan(5.5);
+
+    const spikyBurst = makeWindows([
+      0, 0, 0, 36.4, 0, 109.3, 0, 0, 0, 0, 0, 12.6, 0, 0, 21.0, 10.5,
+    ]);
+    const spikyMbps = estimateSteadyState(spikyBurst) / 1_000_000;
+    expect(spikyMbps).toBeGreaterThan(4);
+    expect(spikyMbps).toBeLessThan(5.5);
+  });
+
   it("outperforms legacy P75 across diverse simulated network conditions", () => {
     const scenarios: SimScenario[] = [
       { name: "fiber-steady", trueMbps: 500, rttMs: 8, corrNoise: 0.03 },

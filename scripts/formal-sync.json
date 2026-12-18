@@ -1,10 +1,10 @@
 {
-  "syncCommit": "3cb19039625b3eb6d0085343569d06aa1b807fda",
+  "syncCommit": "35343bceaeb963e1f460d7fafb11bd440ad98326",
   "formalTest": "packages/core/src/__tests__/formal.properties.test.ts",
   "coveredFiles": {
     "packages/core/src/sampling/percentile.ts": "3cba23778c01b2ab171348aea72054fc2bf5c453",
     "packages/core/src/sampling/sampleCollector.ts": "e960bb36d8558e9d9558aa1458986db5d74fe73c",
-    "packages/core/src/sampling/steadyState.ts": "fc4f66605752671c9ffd9138eaf0f62acbd15bd2",
+    "packages/core/src/sampling/steadyState.ts": "5d3d1cd15e1a806c0ba8e0ca8cc0dc5a68142a14",
     "packages/core/src/sampling/windows.ts": "28b329b8812b46aa9eef516954d16c8349a8638c",
     "packages/core/src/sampling/measurementRun.ts": "f3e02df924cd7875e7802394bbf6d8951a637c4e",
     "packages/core/src/latency/latencyProbe.ts": "8a46c007d0447cd465a9dc65611e42bf2c6f7fab",
