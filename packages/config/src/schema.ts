@@ -231,6 +231,13 @@ export const testFieldSchema: readonly TestFieldSpec[] = [
   // Sampling
   {
     section: "sampling",
+    key: "method",
+    label: "Estimator method",
+    kind: "enum",
+    allowed: ["steady-state", "percentile"],
+  },
+  {
+    section: "sampling",
     key: "intervalMs",
     label: "Sample interval ms",
     kind: "integer",

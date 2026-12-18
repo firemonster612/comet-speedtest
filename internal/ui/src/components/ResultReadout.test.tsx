@@ -8,7 +8,7 @@ describe("ResultReadout", () => {
     const markup = renderToString(
       <ResultReadout
         downloadBufferbloat={{ addedLatencyMs: 21.4, grade: "A" }}
-        idleJitterMs={2.3}
+        jitter={{ valueMs: 9.8, underLoad: true, otherMs: 2.3 }}
         labels={{
           download: "Download",
           upload: "Upload",
@@ -16,7 +16,6 @@ describe("ResultReadout", () => {
           downloadLatency: "Download latency",
           uploadLatency: "Upload latency",
         }}
-        loadedJitterMs={9.8}
         uploadBufferbloat={{ addedLatencyMs: 44.8, grade: "B" }}
         values={{
           downloadBps: 120_000_000,

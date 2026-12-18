@@ -87,8 +87,11 @@ import {
   normalizeConfigWithTargets,
   type NormalizedSpeedTestConfig,
 } from "@comet-speedtest/config";
-import { createResultRecord, createSpeedTest } from "@comet-speedtest/core";
-import { selectTarget } from "@comet-speedtest/core/diagnostics";
+import {
+  createResultRecord,
+  createSpeedTest,
+  selectTarget,
+} from "@comet-speedtest/core";
 
 async function applyTargetSelection(config: NormalizedSpeedTestConfig) {
   if (config.targetProfiles.length === 0) {

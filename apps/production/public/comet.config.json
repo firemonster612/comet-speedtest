@@ -15,13 +15,6 @@
       "allowFallback": true,
       "fallbackChunkSizeBytes": 16777216
     },
-    "sampling": {
-      "intervalMs": 500,
-      "samplesPerWindow": 6,
-      "measuredWindowCount": 5,
-      "warmupWindowCount": 1,
-      "percentile": 75
-    },
     "latency": {
       "idleRequests": 8,
       "loadedIntervalMs": 750,

@@ -132,9 +132,13 @@ function weightedScore(
   const weakestScore = weakest?.score ?? null;
   const limitingFactors =
     weakestScore !== null && weakestScore < 75
-      ? present
-          .filter((item) => item.score <= weakestScore + 10)
-          .map((item) => item.factor)
+      ? [
+          ...new Set(
+            present
+              .filter((item) => item.score <= weakestScore + 10)
+              .map((item) => item.factor),
+          ),
+        ]
       : [];
   const grade = gradeFor(score);
 

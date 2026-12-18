@@ -2,20 +2,22 @@ import type { LatencyMethod } from "@comet-speedtest/config";
 
 import type { ThroughputPhase } from "../results/resultTypes";
 
-export interface DownloadWorkerJob {
+interface DownloadWorkerJob {
   workerId: string;
   target: string;
   runId: string;
+  reportIntervalMs?: number;
 }
 
-export interface UploadWorkerJob {
+interface UploadWorkerJob {
   workerId: string;
   target: string;
   runId: string;
   chunkSizeBytes: number;
+  reportIntervalMs?: number;
 }
 
-export interface LoadedLatencyWorkerJob {
+interface LoadedLatencyWorkerJob {
   workerId: string;
   target: string;
   phase: Exclude<ThroughputPhase, never>;

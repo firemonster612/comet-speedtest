@@ -11,11 +11,24 @@ This is the npm quick reference. The full guide lives in
 ## Install
 
 ```sh
-pnpm add @comet-speedtest/core @comet-speedtest/config
+pnpm add @comet-speedtest/core
 ```
 
-`@comet-speedtest/config` is listed because most callers also want the runtime
-config types and helpers.
+Add `@comet-speedtest/config` too only if you want `loadAndNormalizeConfig`, `validateConfig`, or the JSON Schema for `comet.config.json`.
+
+### Bundler and SSR setup
+
+- **Vite:** exclude `@comet-speedtest/core` from `optimizeDeps` so Web Worker URLs resolve during `vite dev`:
+
+  ```ts
+  // vite.config.ts
+  export default defineConfig({
+    optimizeDeps: { exclude: ["@comet-speedtest/core"] },
+  });
+  ```
+
+- **Next.js / SSR:** call `createSpeedTest` and `engine.run()` in client-only code (`"use client"` / inside a click handler or browser effect).
+- **Server protocol:** serve your test endpoints over **HTTPS with HTTP/2** so streaming uploads work over one TLS connection. HTTP/1.1 with `xhr-chunked` is supported as a fallback only.
 
 ## Mental model
 
@@ -24,11 +37,13 @@ A run has three moving parts:
 1. An **engine**, created with `createSpeedTest(config, options?)`. The engine is
    stateful: it holds the normalized config and tracks whether a run is active.
    Create one engine and reuse it, or create one per run. Both patterns work.
-2. **Events**, subscribed with `engine.on(...)`. Events stream live progress
-   while a run is in flight. Use them to drive a progress UI.
-3. An **outcome**, returned by `await engine.run()`. The outcome is the final
-   answer for one run. A measurement failure is a value on the outcome, not a
-   thrown exception.
+2. **Events**, subscribed with `engine.subscribe(...)` (all events plus cloned
+   state snapshot) or `engine.on(type, ...)` (one event type). Events stream live
+   progress while a run is in flight.
+3. An **outcome**, returned by `await engine.run({ signal?, selection? })`. The
+   outcome is the final answer for one run. Pass an `AbortSignal` to cancel a run
+   from a React effect or timeout without calling `engine.stop()`. A measurement
+   failure is a value on the outcome, not a thrown exception.
 
 Once a run finishes, the `SpeedTestResult` is plain data. Helpers operate on that
 result without re-running the test: `createResultRecord` wraps it for storage,
@@ -72,33 +87,32 @@ const engine = createSpeedTest(config, {
 });
 ```
 
-## Events
+## Events and cancellation
 
-Subscribe with `engine.on(event, handler)` to drive live UI while the run is in
-flight:
+Subscribe to all events with `engine.subscribe((state, event) => ...)`, or listen
+to individual event types with `engine.on(event, handler)`:
 
 ```ts
-const stopSamples = engine.on("sample", (event) => {
-  console.log(event.sample.phase, event.sample.bitsPerSecond);
+const unsubscribe = engine.subscribe((state, event) => {
+  if (event.type === "sample") {
+    console.log(state.phase, event.sample.bitsPerSecond);
+  }
 });
 
-const stopLatency = engine.on("latency-sample", (event) => {
-  console.log(event.sample.phase, event.sample.latencyMs);
-});
-
-engine.on("phase-start", (event) => {
-  console.log(event.phase);
-});
-
-const outcome = await engine.run();
-stopSamples();
-stopLatency();
+const controller = new AbortController();
+const outcome = await engine.run({ signal: controller.signal });
+unsubscribe();
 ```
 
 Events cover run start, phase changes, throughput samples, throughput windows,
 latency samples, phase completion, final result, and run errors. You do not need
 events to get the final numbers; the outcome carries those. Events are for
 showing work in progress.
+
+Throughput defaults to the `steady-state` estimator over 1-second windows (2
+warmup, 16 measured), which rejects PowerBoost spikes and transient micro-drops.
+Latency results include `medianMs`, `iqmMs` (interquartile mean), `p95Ms`, and
+`jitterMs`.
 
 ## Outcome and nullability
 
@@ -231,12 +245,12 @@ console.log(quality.gaming.limitingFactors);
 
 ## Entry points
 
-- `@comet-speedtest/core` exports `createSpeedTest`, the result types,
-  `createResultRecord`, `compareAgainstPlan`, `scoreConnectionQuality`, and
-  `gradeBufferbloat`.
+- `@comet-speedtest/core` exports `createSpeedTest`, `selectTarget`,
+  `TargetSelectionError`, the result types, `createResultRecord`,
+  `compareAgainstPlan`, `scoreConnectionQuality`, and `gradeBufferbloat`.
 - `@comet-speedtest/core/diagnostics` exports lower-level helpers such as
-  `selectTarget`, capability detection, latency aggregation, percentile math, and
-  throughput windowing.
+  capability detection, latency aggregation, percentile math, and throughput
+  windowing (and re-exports `selectTarget` for backwards compatibility).
 - `@comet-speedtest/core/testing` exports deterministic helpers such as
   `createTestSpeedTest` and `SyntheticMeasurementAdapter`.
 

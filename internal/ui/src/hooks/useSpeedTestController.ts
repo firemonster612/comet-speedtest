@@ -21,22 +21,6 @@ type EngineRun = { engine: SpeedTestEngineHandle; settled: Promise<void> };
 const DISPOSED_REASON =
   "The speed test controller was disposed while the run was active.";
 
-/**
- * Every engine event, since each one follows a change to the engine's state.
- * Keyed by event type so the compiler flags an event added to the engine later.
- */
-const ENGINE_EVENTS = Object.keys({
-  start: true,
-  "phase-start": true,
-  sample: true,
-  "phase-reset": true,
-  window: true,
-  "latency-sample": true,
-  "phase-complete": true,
-  result: true,
-  error: true,
-} satisfies Record<SpeedTestEvent["type"], true>) as SpeedTestEvent["type"][];
-
 export function useSpeedTestController(config: SpeedTestConfig): {
   state: SpeedTestState;
   result: SpeedTestResult | null;
@@ -77,8 +61,7 @@ export function useSpeedTestController(config: SpeedTestConfig): {
   // unmount, and stops the run this engine owns (ADR 0005) without waiting for
   // it to settle; the next `start()` on the same engine waits instead.
   useEffect(() => {
-    const sync = (): void => setState(engine.getState());
-    sync();
+    setState(engine.getState());
     // A re-run on the same engine keeps the finished run on screen.
     if (viewEngineRef.current !== engine) {
       viewEngineRef.current = engine;
@@ -87,9 +70,13 @@ export function useSpeedTestController(config: SpeedTestConfig): {
       setPartial(null);
       setSamples([]);
     }
-    const unsubscribers = ENGINE_EVENTS.map((type) => engine.on(type, sync));
+    const unsubscribe = engine.subscribe((nextState, event) => {
+      if (event.type !== "window") {
+        setState(nextState);
+      }
+    });
     return () => {
-      unsubscribers.forEach((unsubscribe) => unsubscribe());
+      unsubscribe();
       const activeRun = activeRunRef.current;
       activeRunRef.current = null;
       activeRun?.engine.stop(DISPOSED_REASON);

@@ -54,9 +54,6 @@ export function ProductionApp() {
   const [scheme, setScheme] = useColorScheme(
     readyConfig?.theme.colorScheme ?? "system",
   );
-  // The app owns root theming (the shell — gradient, toggle, loading and error
-  // states — is themed even before the widget mounts), so it resolves the theme
-  // here and hands it to CometThemeProvider rather than to the widget.
   const themed = useMemo<RuntimeTheme>(
     () => ({ ...(readyConfig?.theme ?? {}), colorScheme: scheme }),
     [readyConfig, scheme],
@@ -95,40 +92,34 @@ export function ProductionApp() {
 
   return (
     <CometThemeProvider theme={themed}>
-      <main className="production-shell relative flex min-h-screen flex-col items-center bg-background px-4 py-6 sm:px-6 sm:py-10">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[60vh] bg-[radial-gradient(60%_100%_at_50%_0%,var(--primary)_0%,transparent_70%)] opacity-[0.07]"
-        />
-        <div className="absolute top-4 right-4 z-10">
+      <main className="production-shell">
+        <div className="production-theme">
           <ThemeToggle onChange={setScheme} value={scheme} />
         </div>
 
-        <div className="flex w-full flex-1 flex-col items-center justify-center gap-6 py-10">
-          {state.status === "loading" ? (
-            <div
-              className="production-loading flex w-[min(560px,100%)] items-center justify-center gap-3 text-muted-foreground"
-              role="status"
-            >
-              <span className="production-spinner size-[22px] animate-spin rounded-full border-[3px] border-border border-t-primary" />
-              Loading speed test
-            </div>
-          ) : null}
-          {state.status === "error" && loadErrorKey !== dismissedLoadErrorKey ? (
-            <section className="production-error flex w-[min(560px,100%)] flex-col gap-3 [overflow-wrap:anywhere]">
-              <ErrorNotice
-                error={state.error}
-                onDismiss={() => setDismissedLoadErrorKey(loadErrorKey)}
-              />
-            </section>
-          ) : null}
-          {state.status === "ready" ? (
-            <ProductionSpeedTest
-              config={state.config}
-              selectedTarget={state.selectedTarget}
+        {state.status === "loading" ? (
+          <div
+            className="mx-auto flex items-center justify-center gap-3 text-muted-foreground"
+            role="status"
+          >
+            <span className="size-[22px] animate-spin rounded-full border-[3px] border-border border-t-primary" />
+            Loading speed test
+          </div>
+        ) : null}
+        {state.status === "error" && loadErrorKey !== dismissedLoadErrorKey ? (
+          <section className="mx-auto w-full max-w-xl px-5 [overflow-wrap:anywhere]">
+            <ErrorNotice
+              error={state.error}
+              onDismiss={() => setDismissedLoadErrorKey(loadErrorKey)}
             />
-          ) : null}
-        </div>
+          </section>
+        ) : null}
+        {state.status === "ready" ? (
+          <ProductionSpeedTest
+            config={state.config}
+            selectedTarget={state.selectedTarget}
+          />
+        ) : null}
       </main>
     </CometThemeProvider>
   );
@@ -176,35 +167,33 @@ function ProductionSpeedTest({
       : null;
 
   return (
-    <div className="flex w-full max-w-3xl flex-col items-center gap-4">
-      {failure && failure.runId !== dismissedWarningRunId ? (
-        <Alert className="w-full" variant="destructive">
-          <AlertDescription>{failure.message}</AlertDescription>
-          <AlertAction>
-            <Button
-              aria-label="Dismiss warning"
-              onClick={() => setDismissedWarningRunId(failure.runId)}
-              size="icon-xs"
-              type="button"
-              variant="ghost"
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : null}
-      {/* No `theme` prop: the provider above already themed `<html>`, and
-        the widget renders through those tokens. Passing it here too
-        would apply the same theme a second time. */}
+    <>
       <SpeedTestWidget
         brand={config.brand}
         config={config}
         content={config.content}
         onResult={handleResult}
         onStart={() => setSubmission(null)}
-        submission={submission}
       />
-    </div>
+      {failure && failure.runId !== dismissedWarningRunId ? (
+        <div className="mx-auto mb-8 w-full max-w-xl px-5">
+          <Alert className="[overflow-wrap:anywhere]" variant="destructive">
+            <AlertDescription>{failure.message}</AlertDescription>
+            <AlertAction>
+              <Button
+                aria-label="Dismiss warning"
+                onClick={() => setDismissedWarningRunId(failure.runId)}
+                size="icon-xs"
+                type="button"
+                variant="ghost"
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </AlertAction>
+          </Alert>
+        </div>
+      ) : null}
+    </>
   );
 }
 

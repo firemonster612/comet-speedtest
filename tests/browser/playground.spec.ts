@@ -2,9 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { uploadFixtureOrigin } from "./uploadFixture";
 
-test("playground loads a profile, edits config, and shows diagnostics", async ({
-  page,
-}) => {
+test("playground loads a profile, edits config, and runs a test", async ({ page }) => {
   await routeFixtureSpeedTest(page);
   await page.goto("http://127.0.0.1:4174/?config=/comet.config.json");
 
@@ -35,10 +33,9 @@ test("playground loads a profile, edits config, and shows diagnostics", async ({
   expect(exported.test?.upload?.workers).toBe(6);
 
   await page.getByRole("tab", { name: "Endpoints" }).click();
-  await page
-    .getByRole("button", { name: /go/i })
-    .evaluate((button: HTMLButtonElement) => button.click());
+  await page.getByRole("button", { name: /go/i }).click();
   await expect(page.getByText("Test complete.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".ls-results")).toBeVisible();
 });
 
 async function routeFixtureSpeedTest(page: Page): Promise<void> {

@@ -1,4 +1,4 @@
-import type { NormalizedSpeedTestConfig, RuntimeConfig } from "./runtimeConfig";
+import type { RuntimeConfig } from "./runtimeConfig";
 
 export const defaultRuntimeConfig: RuntimeConfig = {
   brand: {
@@ -10,29 +10,30 @@ export const defaultRuntimeConfig: RuntimeConfig = {
   theme: {
     colorScheme: "system",
     light: {
-      primaryColor: "#6dbbdf",
-      accentColor: "#c95f3d",
-      backgroundColor: "#fbfcfd",
+      primaryColor: "#5834df",
+      accentColor: "#be2063",
+      backgroundColor: "#f7f6ff",
       surfaceColor: "#ffffff",
-      textColor: "#17202a",
-      mutedTextColor: "#5d6978",
-      borderColor: "#d7dee7",
+      textColor: "#231b40",
+      mutedTextColor: "#5e5776",
+      borderColor: "#d9d5ea",
     },
     dark: {
-      primaryColor: "#6dbbdf",
-      accentColor: "#ff9a78",
-      backgroundColor: "#0f1419",
-      surfaceColor: "#171f27",
-      textColor: "#edf4f8",
-      mutedTextColor: "#a8b5c2",
-      borderColor: "#344454",
+      primaryColor: "#ad9aff",
+      accentColor: "#ff83b7",
+      backgroundColor: "#1b1633",
+      surfaceColor: "#251f40",
+      textColor: "#f7f5ff",
+      mutedTextColor: "#beb7d7",
+      borderColor: "#484161",
     },
-    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
-    radius: "8px",
+    fontFamily:
+      '"Space Grotesk", "Avenir Next", "Helvetica Neue", ui-sans-serif, system-ui, sans-serif',
+    radius: "6px",
   },
   content: {
     title: "Internet Speed Test",
-    subtitle: "Measure download, upload, idle latency, and latency under load.",
+    subtitle: "Check your download speed, upload speed and latency.",
     startLabel: "Go",
     stopLabel: "Stop",
     restartLabel: "Run again",
@@ -70,10 +71,11 @@ export const defaultRuntimeConfig: RuntimeConfig = {
       firstByteTimeoutMs: 3000,
     },
     sampling: {
+      method: "steady-state",
       intervalMs: 500,
-      samplesPerWindow: 6,
-      measuredWindowCount: 5,
-      warmupWindowCount: 1,
+      samplesPerWindow: 2,
+      measuredWindowCount: 16,
+      warmupWindowCount: 2,
       percentile: 75,
       includePartialWindowAtLeastRatio: 0.5,
     },
@@ -98,5 +100,3 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     includeRawSamples: false,
   },
 };
-
-export type DefaultedRuntimeConfig = Omit<NormalizedSpeedTestConfig, "diagnostics">;

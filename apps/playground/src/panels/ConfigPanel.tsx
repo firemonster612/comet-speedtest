@@ -4,7 +4,6 @@ import {
   AlertAction,
   AlertDescription,
 } from "@comet-speedtest/internal-ui/components/ui/alert";
-import { Badge } from "@comet-speedtest/internal-ui/components/ui/badge";
 import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
 import { Textarea } from "@comet-speedtest/internal-ui/components/ui/textarea";
@@ -16,9 +15,6 @@ import { Field, Panel } from "./shared";
 export function ConfigPanel({
   config,
   configUrl,
-  issueCount,
-  loading,
-  loadError,
   onImport,
   onReloadConfig,
   onConfigUrlChange,
@@ -26,9 +22,6 @@ export function ConfigPanel({
 }: {
   config: RuntimeConfig;
   configUrl: string;
-  issueCount: number;
-  loading: boolean;
-  loadError: Error | null;
   onImport: (config: RuntimeConfig) => void;
   onReloadConfig: () => void;
   onConfigUrlChange: (url: string) => void;
@@ -45,10 +38,9 @@ export function ConfigPanel({
   return (
     <Panel>
       <div className="col-span-2 grid gap-3 border-b pb-5 max-md:col-span-1">
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
           <Field label="Config URL">
             <Input
-              className="min-w-0 sm:w-96"
               value={configUrl}
               onChange={(event) => onConfigUrlChange(event.target.value)}
             />
@@ -57,17 +49,12 @@ export function ConfigPanel({
             <RefreshCcw aria-hidden="true" data-icon="inline-start" />
             Reload
           </Button>
-          <ConfigStatusBadge
-            issueCount={issueCount}
-            loadError={loadError}
-            loading={loading}
-          />
         </div>
       </div>
 
       <div className="col-span-2 flex flex-col gap-3 max-md:col-span-1">
         <div className="flex flex-wrap gap-2">
-          <Button onClick={onResetFetched} size="sm" variant="outline">
+          <Button onClick={onResetFetched} variant="outline">
             Reset to fetched config
           </Button>
           <Button
@@ -81,7 +68,6 @@ export function ConfigPanel({
                 );
               }
             }}
-            size="sm"
           >
             Import JSON
           </Button>
@@ -114,40 +100,5 @@ export function ConfigPanel({
         </Field>
       </div>
     </Panel>
-  );
-}
-
-function ConfigStatusBadge({
-  issueCount,
-  loading,
-  loadError,
-}: {
-  issueCount: number;
-  loading: boolean;
-  loadError: Error | null;
-}) {
-  const state =
-    loading || loadError || issueCount > 0
-      ? {
-          label: loading
-            ? "Loading config"
-            : loadError
-              ? "Config load failed"
-              : `${issueCount} issue${issueCount === 1 ? "" : "s"}`,
-          variant: loadError || issueCount > 0 ? "destructive" : "outline",
-        }
-      : {
-          label: "Config valid",
-          variant: "outline",
-        };
-
-  return (
-    <Badge
-      aria-live="polite"
-      className="h-8 self-end px-3 text-sm font-medium"
-      variant={state.variant as "outline" | "destructive"}
-    >
-      {state.label}
-    </Badge>
   );
 }

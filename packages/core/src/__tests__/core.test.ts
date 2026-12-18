@@ -64,6 +64,7 @@ describe("@comet-speedtest/core math", () => {
       targets: { download: "/d", upload: "/u" },
       test: {
         sampling: {
+          method: "percentile",
           intervalMs: 500,
           samplesPerWindow: 6,
           measuredWindowCount: 5,
@@ -92,7 +93,7 @@ describe("@comet-speedtest/core math", () => {
 });
 
 describe("@comet-speedtest/core measurement pipeline", () => {
-  const samplingFor = (overrides: Record<string, number>) =>
+  const samplingFor = (overrides: Record<string, number | string>) =>
     normalizeConfig({
       targets: { download: "/d", upload: "/u" },
       test: { sampling: overrides },
@@ -100,6 +101,7 @@ describe("@comet-speedtest/core measurement pipeline", () => {
 
   it("samples, windows, and finalizes deterministically with an injected clock", () => {
     const sampling = samplingFor({
+      method: "percentile",
       intervalMs: 500,
       samplesPerWindow: 2,
       measuredWindowCount: 2,
@@ -915,6 +917,140 @@ describe("@comet-speedtest/core engine", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(worker.terminated).toBe(true);
     expect(pool.size()).toBe(0);
+  });
+
+  it("streams cloned state snapshots through subscribe() and honors run({ signal })", async () => {
+    const engine = createTestSpeedTest(
+      {
+        targets: { download: "/d", upload: "/u" },
+        test: {
+          latency: { enabled: true, idleRequests: 2 },
+          sampling: {
+            intervalMs: 100,
+            samplesPerWindow: 1,
+            measuredWindowCount: 1,
+            warmupWindowCount: 0,
+          },
+        },
+      },
+      { measurementAdapter: new SyntheticMeasurementAdapter() },
+    );
+
+    const seen: Array<{ type: string; status: string; phase: string | null }> = [];
+    const unsubscribe = engine.subscribe((state, event) => {
+      seen.push({ type: event.type, status: state.status, phase: state.phase });
+      // Mutating the snapshot must not leak into engine internals.
+      state.status = "error";
+    });
+
+    const aborted = new AbortController();
+    aborted.abort("cancelled before start");
+    const preAborted = await engine.run({ signal: aborted.signal });
+    expect(preAborted).toMatchObject({ ok: false, error: { code: "aborted" } });
+    expect(seen.map((item) => item.type)).toEqual(["start", "error"]);
+    expect(seen.at(-1)?.status).toBe("aborted");
+    expect(engine.getState().status).toBe("aborted");
+
+    // Pre-aborted runs must report aborted even when capabilities cannot run workers.
+    const noWorkers = createTestSpeedTest(
+      { targets: { download: "/d", upload: "/u" } },
+      {
+        capabilities: {
+          fetchResponseStreaming: true,
+          fetchRequestStreaming: true,
+          xhrUpload: true,
+          workers: false,
+          abortController: true,
+        },
+        measurementAdapter: new SyntheticMeasurementAdapter(),
+      },
+    );
+    const noWorkerAborted = await noWorkers.run({
+      signal: AbortSignal.abort("cancel"),
+    });
+    expect(noWorkerAborted).toMatchObject({ ok: false, error: { code: "aborted" } });
+    expect(noWorkers.getState().status).toBe("aborted");
+
+    // Non-cloneable abort reasons (e.g. Error with a function cause) must not throw
+    // DataCloneError when a subscriber is attached.
+    const uncloneableOutcome = await engine.run({
+      signal: AbortSignal.abort(new Error("cancel", { cause: () => {} })),
+    });
+    expect(uncloneableOutcome).toMatchObject({ ok: false, error: { code: "aborted" } });
+
+    seen.length = 0;
+    const midRun = new AbortController();
+    const unsubMid = engine.subscribe((_state, event) => {
+      if (event.type === "phase-start" && event.phase === "download") {
+        midRun.abort("stop during download");
+      }
+    });
+    const cancelled = await engine.run({ signal: midRun.signal });
+    unsubMid();
+    expect(cancelled).toMatchObject({
+      ok: false,
+      error: { code: "aborted", phase: "download" },
+    });
+
+    unsubscribe();
+    seen.length = 0;
+    const okRun = await engine.run({
+      selection: { phases: ["idle-latency"], loadedLatency: false },
+    });
+    expect(okRun.ok).toBe(true);
+    expect(seen).toEqual([]);
+  });
+
+  it("defers late subscribers to the next event and isolates snapshots across synchronous restarts", async () => {
+    const engine = createTestSpeedTest(
+      {
+        targets: { download: "/d", upload: "/u" },
+        test: { latency: { enabled: true, idleRequests: 1 } },
+      },
+      { measurementAdapter: new SyntheticMeasurementAdapter() },
+    );
+    const lateEvents: string[] = [];
+    const handles: {
+      unsubLate: (() => void) | null;
+      restartedRun: ReturnType<typeof engine.run> | null;
+    } = { unsubLate: null, restartedRun: null };
+    const unsubStart = engine.on("start", () => {
+      if (!handles.unsubLate) {
+        handles.unsubLate = engine.subscribe((_s, event) =>
+          lateEvents.push(event.type),
+        );
+      }
+    });
+    const resultSnapshots: Array<{ runId: string | null; status: string }> = [];
+    const unsubResultSub = engine.subscribe((state, event) => {
+      if (event.type === "result") {
+        resultSnapshots.push({ runId: state.runId, status: state.status });
+      }
+    });
+    const unsubRestart = engine.on("result", () => {
+      if (!handles.restartedRun) {
+        handles.restartedRun = engine.run({
+          selection: { phases: ["idle-latency"], loadedLatency: false },
+        });
+      }
+    });
+    const run1 = await engine.run({
+      selection: { phases: ["idle-latency"], loadedLatency: false },
+    });
+    const run2 = await handles.restartedRun;
+    unsubStart();
+    unsubRestart();
+    unsubResultSub();
+    handles.unsubLate?.();
+    expect(run1.ok).toBe(true);
+    expect(run2?.ok).toBe(true);
+    expect(lateEvents[0]).not.toBe("start");
+    if (run1.ok && run2?.ok) {
+      expect(resultSnapshots).toEqual([
+        { runId: run1.result.runId, status: "complete" },
+        { runId: run2.result.runId, status: "complete" },
+      ]);
+    }
   });
 });
 

@@ -69,6 +69,7 @@ export class MeasurementRun {
       bitsPerSecond: finalBitsPerSecond(windows, this.sampling),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),
+      method: this.sampling.method,
       percentile: this.sampling.percentile,
       sampleIntervalMs: this.sampling.intervalMs,
       samplesPerWindow: this.sampling.samplesPerWindow,

@@ -61,6 +61,11 @@ allowed.
 pnpm add @comet-speedtest/config
 ```
 
+The package also exports a Draft-07 JSON Schema at
+`@comet-speedtest/config/schema.json` (generated during build at
+`dist/comet.config.schema.json`) for `$schema` autocomplete and inline validation
+in `comet.config.json`.
+
 ## A minimal config
 
 The only required fields are the download and upload targets:
@@ -217,14 +222,33 @@ The endpoints your config points at must behave a specific way:
 
 - **download** serves a large static file. The run streams it and measures how
   fast it arrives.
-- **upload** accepts a request body and discards it. The run sends bytes and
-  measures how fast they leave. It does not need to store anything.
+- **upload** accepts a request body, reads it completely until EOF/abort, and
+  discards it before replying `204`. Returning early without draining the body
+  aborts HTTP/2 streaming uploads.
 - **latency** responds quickly to a `HEAD` or `GET`. The run measures round-trip
   time. If you omit it, the download URL is used.
 
 Prefer same-origin endpoints. They avoid CORS entirely. If your endpoints are
 cross-origin, configure CORS on them carefully - the browser will block the run
 otherwise.
+
+### HTTP protocol (HTTP/2 recommended)
+
+- **HTTPS with HTTP/2 (recommended):** The sweet spot for Comet. It enables
+  Chromium's native streaming upload (`fetch-stream`) with zero fallback retry,
+  avoids HTTP/1.1's 6-connection-per-origin browser limit, and runs TLS at
+  multi-gigabit speeds via hardware AES.
+- **HTTP/1.1 (fallback only, not recommended):** Still works automatically via
+  Comet's `xhr-chunked` upload fallback, but Chromium must fail `fetch-stream`
+  first on run 1, browser connections cap at 6 per origin, and plain HTTP is
+  vulnerable to proxy buffering. Use HTTP/1.1 only for local dev or legacy
+  proxies while migrating to HTTP/2.
+- **HTTP/3 / QUIC (not recommended on max-throughput origins):** User-space UDP
+  crypto adds per-packet CPU overhead that can cap gigabit+ speed tests well
+  below HTTP/2. Avoid advertising `Alt-Svc: h3` on dedicated speed test hosts.
+
+See [examples/nginx](../../examples/nginx/README.md) for a ready-to-use HTTP/2
+Nginx setup with a body-draining upload discard backend.
 
 ## Target profiles
 
@@ -269,7 +293,8 @@ pick the fastest to respond) or `"forced"` (always use a specific profile, named
 by `targetId`). The top-level `targets` stays as the fallback used when no profile
 is selected.
 
-Selection itself lives in `@comet-speedtest/core/diagnostics` (`selectTarget`).
+Selection itself lives in `@comet-speedtest/core` (`selectTarget`, also
+re-exported from `@comet-speedtest/core/diagnostics`).
 Once a profile is chosen, `normalizeConfigWithTargets` rebuilds the normalized
 config to run against the chosen profile's endpoints:
 
@@ -323,8 +348,10 @@ intervalMs`. A phase that ends before then fails instead of reporting 0 bps.
   fallback-related fields (`allowFallback`, `fallbackTransport`, chunk sizes),
   plus `maxDurationMs` and `firstByteTimeoutMs` (same `maxDurationMs` rule as
   download).
-- `test.sampling` - `intervalMs`, `samplesPerWindow`, `measuredWindowCount`,
-  `warmupWindowCount`, `percentile`, `includePartialWindowAtLeastRatio`.
+- `test.sampling` - `method` (`"steady-state"` by default, or `"percentile"`),
+  `intervalMs` (500 ms), `samplesPerWindow` (2), `measuredWindowCount` (16),
+  `warmupWindowCount` (2), `percentile` (75, used with `"percentile"`),
+  `includePartialWindowAtLeastRatio`.
 - `test.latency` - `idleRequests`, `loadedIntervalMs`, `timeoutMs`, `method`
   (`"HEAD"` or `"GET"`; with `"GET"` each probe's response body is cancelled once
   its headers arrive, so probes don't compete with the throughput phases),

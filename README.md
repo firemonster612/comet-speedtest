@@ -15,8 +15,10 @@ Create a deployable Comet project:
 ```sh
 pnpm create @comet-speedtest/app my-speedtest
 cd my-speedtest
-pnpm dev
+pnpm dev:mock   # run locally against built-in loopback endpoints
 ```
+
+Use `pnpm dev` once `public/comet.config.json` points at your real speed-test endpoints.
 
 Choose **Deployable configured app** when you want a branded speed test page
 without app source code. The generated project owns `public/comet.config.json`
@@ -49,35 +51,47 @@ Edit `/comet.config.json` to set the brand, theme, content, speed-test targets, 
 
 ### Use the library
 
-Install the root packages for config normalization and speed-test execution:
+Install `@comet-speedtest/core` (you only need `@comet-speedtest/config` separately if you load or validate `comet.config.json` yourself):
 
 ```sh
-pnpm add @comet-speedtest/core @comet-speedtest/config   # For pnpm
-npm install @comet-speedtest/core @comet-speedtest/config   # For npm
-bun add @comet-speedtest/core @comet-speedtest/config   # For bun
+pnpm add @comet-speedtest/core   # pnpm
+npm install @comet-speedtest/core   # npm
+bun add @comet-speedtest/core   # bun
 ```
 
-Very basic library example: Create a normalized config, run a test, and read the result from a successful outcome.
+Create a speed test, subscribe to state updates, and run it:
 
 ```ts
-import { normalizeConfig } from "@comet-speedtest/config";
 import { createSpeedTest } from "@comet-speedtest/core";
 
-const config = normalizeConfig({
+const speedTest = createSpeedTest({
   targets: {
-    download: "https://speed.example.com/download.bin",
-    upload: "https://speed.example.com/upload",
-    latency: "https://speed.example.com/latency",
+    download: "https://speed.example.com/speedtest/download/large.bin",
+    upload: "https://speed.example.com/speedtest/upload",
+    latency: "https://speed.example.com/speedtest/latency",
   },
 });
 
-const speedTest = createSpeedTest(config);
+const stopListening = speedTest.subscribe((state, event) => {
+  console.log(event.type, state.phase, state.latestSample?.bitsPerSecond);
+});
+
 const outcome = await speedTest.run();
+stopListening();
 
 if (outcome.ok) {
   console.log(outcome.result);
 }
 ```
+
+> **Vite users:** exclude `@comet-speedtest/core` from dependency pre-bundling so its Web Workers resolve cleanly in `vite dev`:
+>
+> ```ts
+> // vite.config.ts
+> export default defineConfig({
+>   optimizeDeps: { exclude: ["@comet-speedtest/core"] },
+> });
+> ```
 
 ## Project Files
 
@@ -98,13 +112,13 @@ if (outcome.ok) {
 - `packages/create-app` (published project generator): creates deployable,
   source, or core-library projects without a maintained template source tree.
 - `internal/ui` (private internal design system, not published): source-owned
-  React UI primitives, controller hook, widget, result display, charts, errors,
-  and diagnostics.
+  React UI primitives, controller hook, widget, result display, charts, and
+  errors.
 - `apps/production` (private deployable source/template): static
   customer-facing app that loads `/comet.config.json`.
-- `apps/playground` (private): config editor and diagnostics console. Supports
+- `apps/playground` (private): live config editor and preview workbench. Supports
   `?config=/path/to/profile.json`.
-- `examples/nginx`: endpoint and static hosting examples.
+- `examples/nginx`: HTTPS + HTTP/2 endpoint and static hosting examples (HTTP/2 is recommended; HTTP/1.1 works as a fallback but is not recommended).
 
 ## Commands
 

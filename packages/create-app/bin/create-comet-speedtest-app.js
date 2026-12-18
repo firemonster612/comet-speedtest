@@ -481,9 +481,9 @@ Created ${projectName}.
 Speed test endpoints (targets in public/comet.config.json):
 ${targetLines}
 
-A test needs real servers behind these URLs. The dev and preview servers only
-serve the app, and check and build never contact the endpoints, so they pass
-even when the endpoints are missing.
+A test needs real servers behind these URLs. Use HTTPS with HTTP/2 for production.
+HTTP/1.1 is a fallback. The dev and preview servers only serve the app.
+The commands check and build never contact the endpoints.
   Endpoint contract: ${endpointContractUrl}
   NGINX example:     ${includeNginx ? "deploy/nginx" : nginxExampleUrl}
 README.md has the full setup steps.

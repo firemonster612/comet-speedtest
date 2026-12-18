@@ -1,7 +1,7 @@
 import type { NormalizedLatencyConfig } from "@comet-speedtest/config";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { probeReachability } from "../latencyProbe";
+import { aggregateLatency, probeReachability } from "../latencyProbe";
 
 const config = {
   enabled: true,
@@ -84,5 +84,16 @@ describe("probeReachability", () => {
     await expect(
       probeReachability("/probe", config, controller.signal),
     ).rejects.toThrow("Run aborted");
+  });
+});
+
+describe("aggregateLatency IQM", () => {
+  it("computes the fractional central-half mean for 3 samples", () => {
+    const agg = aggregateLatency([
+      { phase: "idle", startedAtMs: 0, endedAtMs: 10, latencyMs: 10, ok: true },
+      { phase: "idle", startedAtMs: 50, endedAtMs: 60, latencyMs: 10, ok: true },
+      { phase: "idle", startedAtMs: 100, endedAtMs: 200, latencyMs: 100, ok: true },
+    ]);
+    expect(agg.iqmMs).toBeCloseTo(25, 6);
   });
 });

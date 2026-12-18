@@ -8,14 +8,16 @@ export function rollingPercentileBitsPerSecond(
   phase: SpeedSample["phase"],
   windowSize: number,
 ): number | null {
-  const window = samples
-    .filter((sample) => sample.phase === phase)
-    .slice(-Math.max(1, Math.floor(windowSize)));
-  if (window.length === 0) {
+  const limit = Math.max(1, Math.floor(windowSize));
+  const recent: number[] = [];
+  for (let i = samples.length - 1; i >= 0 && recent.length < limit; i -= 1) {
+    const sample = samples[i] as SpeedSample;
+    if (sample.phase === phase) {
+      recent.push(sample.bitsPerSecond);
+    }
+  }
+  if (recent.length === 0) {
     return null;
   }
-  return percentile(
-    window.map((sample) => sample.bitsPerSecond),
-    LIVE_THROUGHPUT_PERCENTILE,
-  );
+  return percentile(recent, LIVE_THROUGHPUT_PERCENTILE);
 }

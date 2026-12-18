@@ -1,15 +1,14 @@
-import type { WorkerEvent } from "../workers/workerProtocol";
+import { createByteReporter, type ByteReporter } from "../workers/byteBatcher";
 import { runMeasurementWorker } from "../workers/workerRuntime";
+import { makeUploadBuffer, nextAdaptiveUploadBytes } from "./uploadHelpers";
 
-function makeBlob(size: number): Blob {
-  return new Blob([new Uint8Array(size)], { type: "application/octet-stream" });
-}
+const MIN_XHR_CHUNK_BYTES = 64 * 1024;
+const TARGET_XHR_CHUNK_MS = 500;
 
 function sendChunk(
   target: string,
   blob: Blob,
-  workerId: string,
-  post: (event: WorkerEvent) => void,
+  reporter: ByteReporter,
   register: (xhr: XMLHttpRequest) => void,
 ): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -18,16 +17,10 @@ function sendChunk(
     let lastLoaded = 0;
     xhr.open("POST", target, true);
     xhr.upload.onprogress = (event) => {
-      const delta = Math.max(0, event.loaded - lastLoaded);
-      lastLoaded = event.loaded;
+      const delta = event.loaded - lastLoaded;
       if (delta > 0) {
-        post({
-          type: "bytes",
-          workerId,
-          phase: "upload",
-          bytes: delta,
-          at: performance.now(),
-        });
+        lastLoaded = event.loaded;
+        reporter.add(delta);
       }
     };
     xhr.onload = () => {
@@ -36,15 +29,9 @@ function sendChunk(
         return;
       }
       if (lastLoaded < blob.size) {
-        const delta = blob.size - lastLoaded;
-        post({
-          type: "bytes",
-          workerId,
-          phase: "upload",
-          bytes: delta,
-          at: performance.now(),
-        });
+        reporter.add(blob.size - lastLoaded);
       }
+      reporter.flush();
       resolve(blob.size);
     };
     xhr.onerror = () => reject(new Error("XHR upload failed"));
@@ -55,12 +42,50 @@ function sendChunk(
 
 runMeasurementWorker("start-upload", async (job, runtime) => {
   runtime.post({ type: "ready", workerId: job.workerId });
-  const blob = makeBlob(job.chunkSizeBytes);
+  const maxChunkBytes = job.chunkSizeBytes;
+  const minChunkBytes = Math.min(maxChunkBytes, MIN_XHR_CHUNK_BYTES);
+  const buffer = makeUploadBuffer(maxChunkBytes);
+  let currentChunkBytes = minChunkBytes;
+  let cachedBlob: Blob | null = null;
+  const reporter = createByteReporter({
+    workerId: job.workerId,
+    phase: "upload",
+    post: runtime.post,
+    ...(job.reportIntervalMs === undefined
+      ? {}
+      : { reportIntervalMs: job.reportIntervalMs }),
+  });
   let activeXhr: XMLHttpRequest | null = null;
-  runtime.onStop(() => activeXhr?.abort());
-  while (!runtime.stopped) {
-    await sendChunk(job.target, blob, job.workerId, runtime.post, (xhr) => {
-      activeXhr = xhr;
-    });
+  runtime.onStop(() => {
+    reporter.flush();
+    activeXhr?.abort();
+  });
+  try {
+    while (!runtime.stopped) {
+      if (!cachedBlob || cachedBlob.size !== currentChunkBytes) {
+        const slice: Uint8Array<ArrayBuffer> =
+          currentChunkBytes === maxChunkBytes
+            ? buffer
+            : buffer.subarray(0, currentChunkBytes);
+        cachedBlob = new Blob([slice], { type: "application/octet-stream" });
+      }
+      const startedAt = performance.now();
+      await sendChunk(job.target, cachedBlob, reporter, (xhr) => {
+        activeXhr = xhr;
+      });
+      if (!runtime.stopped) {
+        currentChunkBytes = nextAdaptiveUploadBytes({
+          currentBytes: currentChunkBytes,
+          elapsedMs: Math.max(1, performance.now() - startedAt),
+          targetMs: TARGET_XHR_CHUNK_MS,
+          minBytes: minChunkBytes,
+          maxBytes: maxChunkBytes,
+          maxGrowthFactor: 4,
+          alignBytes: 16_384,
+        });
+      }
+    }
+  } finally {
+    reporter.flush();
   }
 });

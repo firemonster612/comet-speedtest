@@ -65,99 +65,6 @@ export interface PhaseOptions {
   emit: PhaseEventSink;
 }
 
-/** Idle probes take 12, 13 and 14 ms in turn, so jitter is non-zero. */
-const SYNTHETIC_IDLE_LATENCY_MS = 12;
-
-/** Lets `stop()` and test timers run between steps, as they would during a real run. */
-function yieldToEventLoop(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
-/**
- * Fixed measurements on a virtual clock, so identical config gives identical
- * results however fast the host runs.
- */
-export class SyntheticMeasurementAdapter implements DeterministicPhaseAdapter {
-  async runIdleLatency(options: IdleLatencyOptions): Promise<LatencyResult> {
-    const latencyConfig = options.config.test.latency;
-    const latency = new LatencyCollector(options.emit);
-    const requests = latencyConfig.enabled ? latencyConfig.idleRequests : 0;
-    let now = 0;
-    for (let index = 0; index < requests; index += 1) {
-      await yieldToEventLoop();
-      if (options.signal.aborted) {
-        throw new Error("Run aborted");
-      }
-      const latencyMs = SYNTHETIC_IDLE_LATENCY_MS + (index % 3);
-      latency.record({
-        phase: "idle",
-        startedAtMs: now,
-        endedAtMs: now + latencyMs,
-        latencyMs,
-        ok: true,
-      });
-      now += latencyMs;
-    }
-    return latency.aggregate();
-  }
-
-  async runPhase(options: PhaseOptions): Promise<ThroughputPhaseResult> {
-    const sampling = options.config.test.sampling;
-    let now = 0;
-    const run = new MeasurementRun(
-      options.phase,
-      sampling,
-      options.config.result.includeRawSamples,
-      () => now,
-    );
-    const latency = new LatencyCollector(options.emit.latency);
-    const bytesPerWorker = options.phase === "download" ? 1_250_000 : 625_000;
-    const workerCount = options.config.test[options.phase].workers;
-
-    for (
-      let index = 0;
-      index < run.totalSamples && !options.signal.aborted;
-      index += 1
-    ) {
-      await yieldToEventLoop();
-      now += sampling.intervalMs;
-      for (let worker = 0; worker < workerCount; worker += 1) {
-        run.record({
-          workerId: `${options.phase}-${worker}`,
-          bytes: bytesPerWorker,
-          at: now,
-        });
-      }
-      const sample = run.sample(now);
-      options.emit.sample(sample);
-      if (options.loadedLatency && options.config.test.latency.enabled) {
-        latency.record({
-          phase: options.phase,
-          startedAtMs: sample.startedAtMs,
-          endedAtMs: sample.endedAtMs,
-          latencyMs: options.phase === "download" ? 18 + index : 26 + index,
-          ok: true,
-        });
-      }
-    }
-
-    const { throughput, windows } = run.finish();
-    for (const window of windows) {
-      options.emit.window(window);
-    }
-
-    return {
-      workersStarted: workerCount,
-      loadedLatency:
-        options.loadedLatency && options.config.test.latency.enabled
-          ? latency.aggregate()
-          : null,
-      throughput,
-      workerErrors: [],
-    };
-  }
-}
-
 export async function runWorkerPhase(options: {
   phase: ThroughputPhase;
   config: NormalizedSpeedTestConfig;
@@ -210,6 +117,10 @@ export async function runWorkerPhase(options: {
   }
 
   const throughputConfig = options.config.test[options.phase];
+  const reportIntervalMs = Math.min(
+    25,
+    Math.max(8, Math.floor(sampling.intervalMs / 4)),
+  );
   let sampleCount = 0;
   let workersStarted = 0;
   let readyThroughputWorkers = 0;
@@ -238,6 +149,7 @@ export async function runWorkerPhase(options: {
                 workerId,
                 target: options.config.targets.download,
                 runId: options.runId,
+                reportIntervalMs,
               },
             }
           : {
@@ -250,6 +162,7 @@ export async function runWorkerPhase(options: {
                   options.uploadTransport === "fetch-stream"
                     ? options.config.test.upload.streamChunkSizeBytes
                     : options.config.test.upload.fallbackChunkSizeBytes,
+                reportIntervalMs,
               },
             },
       );
@@ -271,24 +184,34 @@ export async function runWorkerPhase(options: {
     }
 
     const phaseStarted = nowMs();
-    run.resetClock(phaseStarted);
+    let sampleAnchor = phaseStarted;
+    run.resetClock(sampleAnchor);
     while (!options.signal.aborted && sampleCount < run.totalSamples) {
-      await abortableDelay(sampling.intervalMs, options.signal);
-      const sample = run.sample(nowMs());
-      sampleCount += 1;
-      options.emit.sample(sample);
-      if (
-        firstByteTimeoutMs > 0 &&
-        totalBytesObserved === 0 &&
-        nowMs() - phaseStarted >= firstByteTimeoutMs
-      ) {
-        throw new Error(
-          `No ${options.phase} data arrived within ${firstByteTimeoutMs} ms; the endpoint looks unreachable or isn't serving test data.`,
-        );
-      }
+      const targetAt = sampleAnchor + (sampleCount + 1) * sampling.intervalMs;
+      const waitMs = Math.max(0, targetAt - nowMs());
+      await abortableDelay(waitMs, options.signal);
+      const sampledAt = nowMs();
       const maxDurationReached =
         throughputConfig.maxDurationMs !== null &&
-        nowMs() - phaseStarted >= throughputConfig.maxDurationMs;
+        sampledAt - phaseStarted >= throughputConfig.maxDurationMs;
+      if (totalBytesObserved === 0 && firstByteTimeoutMs > 0) {
+        if (sampledAt - phaseStarted >= firstByteTimeoutMs) {
+          throw new Error(
+            `No ${options.phase} data arrived within ${firstByteTimeoutMs} ms; the endpoint looks unreachable or isn't serving test data.`,
+          );
+        }
+        if (allWorkersFailed() || maxDurationReached) {
+          break;
+        }
+        // Keep the clock anchored to transfer start so TLS/HTTP handshake wait
+        // does not consume warmup windows on high-RTT links.
+        sampleAnchor = sampledAt;
+        run.resetClock(sampleAnchor);
+        continue;
+      }
+      const sample = run.sample(sampledAt);
+      sampleCount += 1;
+      options.emit.sample(sample);
       if (allWorkersFailed() || maxDurationReached) {
         break;
       }

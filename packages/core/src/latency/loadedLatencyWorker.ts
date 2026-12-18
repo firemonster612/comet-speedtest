@@ -1,4 +1,4 @@
-import { composeAbortSignal } from "../shared/abortSignals";
+import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import type { WorkerCommand } from "../workers/workerProtocol";
 import { runMeasurementWorker, type WorkerRuntime } from "../workers/workerRuntime";
 import { discardResponseBody } from "./latencyProbe";
@@ -45,6 +45,13 @@ runMeasurementWorker("start-loaded-latency", async (job, runtime) => {
   runtime.post({ type: "ready", workerId: job.workerId });
   while (!runtime.stopped) {
     await probe(job, runtime);
-    await new Promise((resolve) => setTimeout(resolve, job.intervalMs));
+    if (runtime.stopped) {
+      break;
+    }
+    try {
+      await abortableDelay(job.intervalMs, runtime.signal);
+    } catch {
+      break;
+    }
   }
 });

@@ -53,11 +53,14 @@ npm create @comet-speedtest/app@latest my-speedtest -- --deploy --no-git
 ## Speed test endpoints
 
 Every generated project reads its download, upload, and latency URLs from
-`public/comet.config.json`, and each one needs a real server behind it. The
-generated `dev` and `preview` servers only serve the app, and `check` and
-`build` never contact the endpoints. Unless you pass `--nginx` or enter your
-own URLs, the config holds placeholder same-origin paths. The generated
-README lists the next steps and links the
+`public/comet.config.json`, and each one needs a real server behind it. Serve
+those endpoints over **HTTPS with HTTP/2** (recommended; HTTP/1.1 works as a
+fallback via `xhr-chunked` but is not recommended). Deployable projects also
+include `dev:mock` (`comet-speedtest dev --mock`) to exercise the UI locally
+against loopback endpoints before deploying. `check` and `build` never contact
+the endpoints. Unless you pass `--nginx` or enter your own URLs, the config holds
+placeholder same-origin paths. The generated README lists the next steps and
+links the
 [endpoint contract](https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/config.md#targets)
 and the
 [NGINX example](https://github.com/firemonster612/comet-speedtest/tree/main/examples/nginx).

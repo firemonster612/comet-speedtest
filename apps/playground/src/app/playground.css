@@ -1,114 +1,125 @@
-body {
-  margin: 0;
+.ls-playground {
+  display: grid;
+  grid-template-columns: clamp(32rem, 40vw, 37rem) minmax(0, 1fr);
+  min-height: 100svh;
 }
 
-/*
- * Section-switch entrance. A short, eased fade-and-rise on the active config
- * deck so changing sections reads as a deliberate state change, not a jump.
- * The global prefers-reduced-motion rule in the UI package collapses this to an
- * instant swap.
- */
-.ls-panel-enter {
-  animation: ls-panel-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.ls-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  padding: clamp(1.5rem, 3vw, 3rem) clamp(1.5rem, 2.5vw, 2.5rem);
+  background: var(--card);
+  color: var(--card-foreground);
+  --muted-foreground: var(--card-muted-foreground);
+  border-inline-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
 }
 
-@keyframes ls-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.ls-sections {
+  width: 100%;
+  height: auto;
+  padding: 0;
+  gap: 0.375rem;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
 }
 
-@media (min-width: 1024px) {
-  .ls-config-slot {
-    min-height: 0;
-    position: sticky;
-    top: 1.25rem;
-    z-index: 10;
+.ls-sections [role="tab"] {
+  flex: none;
+  padding: 0 0 0.5rem;
+  color: var(--muted-foreground);
+}
+
+.ls-sections [role="tab"]:hover,
+.ls-sections [aria-selected="true"] {
+  color: var(--card-foreground);
+}
+
+.ls-sections [role="tab"]::after {
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 3px;
+  background: var(--download-ink);
+  transform: scaleX(0.65);
+  transition:
+    opacity 140ms ease,
+    transform 200ms ease-out;
+}
+
+.ls-sections [aria-selected="true"]::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.ls-editor
+  :is(
+    [data-slot="input"]:not([type="color"]):not([data-compact]),
+    [data-slot="select-trigger"]
+  ) {
+  height: 2.5rem;
+}
+
+.ls-editor [data-slot="button"][data-size="default"] {
+  height: 2.5rem;
+  padding-inline: 1rem;
+  font-weight: 600;
+}
+
+.ls-preview-stage {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  justify-content: center;
+  min-height: 100svh;
+}
+
+.ls-preview-theme {
+  position: absolute;
+  z-index: 1;
+  top: max(1.25rem, 3%);
+  right: 3%;
+}
+
+.ls-preview-stage .ls-brand {
+  padding-right: 8rem;
+}
+
+@media (width < 64rem) {
+  .ls-playground {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .ls-config-bench {
-    max-height: calc(100vh - 2.5rem);
-    max-width: calc(100vw - 32rem);
-    min-height: 100%;
-    position: absolute;
-    width: 4.25rem;
-    transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1);
-    z-index: 20;
+  .ls-preview-stage {
+    position: relative;
+    min-height: 32rem;
   }
 
-  .ls-config-slot:hover .ls-config-bench,
-  .ls-config-slot:focus-within .ls-config-bench,
-  body:has([data-slot="select-content"][data-open]) .ls-config-bench {
-    width: 48rem;
-  }
-
-  .ls-config-nav {
-    border-right-color: transparent;
-    min-height: 100%;
-    transition: border-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .ls-config-slot:hover .ls-config-nav,
-  .ls-config-slot:focus-within .ls-config-nav,
-  body:has([data-slot="select-content"][data-open]) .ls-config-nav {
-    border-right-color: var(--border);
-  }
-
-  .ls-config-trigger svg {
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .ls-config-trigger:hover svg,
-  .ls-config-trigger:focus-visible svg,
-  .ls-config-trigger[data-active] svg {
-    transform: scale(1.06);
-  }
-
-  .ls-config-label {
-    clip: rect(0 0 0 0);
-    clip-path: inset(50%);
-    height: 1px;
-    opacity: 0;
-    overflow: hidden;
-    pointer-events: none;
-    position: absolute;
-    white-space: nowrap;
-    width: 1px;
-  }
-
-  .ls-config-content {
-    max-height: 0;
-    opacity: 0;
-    overflow: hidden auto;
-    pointer-events: none;
-    transform: translateX(-0.5rem);
-    transition:
-      opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-    visibility: hidden;
-  }
-
-  .ls-config-slot:hover .ls-config-content,
-  .ls-config-slot:focus-within .ls-config-content,
-  body:has([data-slot="select-content"][data-open]) .ls-config-content {
-    max-height: calc(100vh - 2.5rem);
-    opacity: 1;
-    pointer-events: auto;
-    transform: translateX(0);
-    visibility: visible;
+  .ls-editor {
+    border-inline: 0;
+    border-bottom: 1px solid var(--border);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ls-config-bench,
-  .ls-config-content,
-  .ls-config-trigger svg {
-    transition-duration: 0.01ms;
+@media (width < 32rem) {
+  .ls-editor {
+    padding: 1.25rem;
+  }
+
+  .ls-editor h1 {
+    font-size: clamp(1.5rem, 7.5vw, 1.875rem);
+  }
+
+  .ls-sections {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem 0;
+  }
+
+  .ls-sections [role="tab"] {
+    padding: 0.375rem 0;
   }
 }

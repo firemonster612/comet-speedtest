@@ -22,12 +22,6 @@ import {
 
 export type ConfigUpdater = (mutator: (config: RuntimeConfig) => RuntimeConfig) => void;
 
-/**
- * The field deck for a configuration section. Renders flat — the surrounding
- * console "bench" already supplies the surface and the section heading, so a
- * card here would nest cards (forbidden by the design system). Just the dense,
- * responsive two-column field grid.
- */
 export function Panel({ children }: { children: ReactNode }) {
   return (
     <div className="grid grid-cols-2 gap-x-5 gap-y-5 max-md:grid-cols-1">
@@ -39,26 +33,10 @@ export function Panel({ children }: { children: ReactNode }) {
 /** Labeled wrapping label — keeps the input/textarea associated for getByLabel. */
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1.5 text-sm font-medium">
-      <span className="text-muted-foreground">{label}</span>
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+      <span className="font-semibold">{label}</span>
       {children}
     </label>
-  );
-}
-
-/** Labeled control without label-wrapping, for Select/Switch triggers. */
-export function ControlField({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5 text-sm font-medium">
-      <span className="text-muted-foreground">{label}</span>
-      {children}
-    </div>
   );
 }
 
@@ -73,8 +51,8 @@ export function SwitchField({
 }) {
   return (
     <div className="flex items-center justify-between gap-2 text-sm font-medium">
-      <span className="text-muted-foreground">{label}</span>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} />
+      <span className="font-semibold">{label}</span>
+      <Switch aria-label={label} checked={checked} onCheckedChange={onCheckedChange} />
     </div>
   );
 }
@@ -93,8 +71,8 @@ export function SelectField({
   const labelId = useId();
 
   return (
-    <div className="flex flex-col gap-1.5 text-sm font-medium">
-      <span className="text-muted-foreground" id={labelId}>
+    <div className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+      <span className="font-semibold" id={labelId}>
         {label}
       </span>
       <Select
@@ -119,7 +97,7 @@ export function SelectField({
   );
 }
 
-export function numberValue(value: string): number | undefined {
+function numberValue(value: string): number | undefined {
   if (value.trim() === "") {
     return undefined;
   }

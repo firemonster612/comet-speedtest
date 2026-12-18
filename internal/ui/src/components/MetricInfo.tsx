@@ -1,5 +1,5 @@
 import { Info } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -15,49 +15,53 @@ export type MetricInfoKey =
 
 export const metricInfo: Record<MetricInfoKey, string> = {
   download:
-    "Download speed is how quickly your connection receives data. Higher is better for streaming, loading pages, installing updates, and downloading files.",
+    "How fast your device receives data. Higher speeds help videos load faster and large files download sooner.",
   upload:
-    "Upload speed is how quickly your connection sends data. Higher is better for video calls, cloud backups, sending files, and livestreaming.",
+    "How fast your device sends data. Higher speeds help with video calls and cloud backups.",
   idleLatency:
-    "Idle latency is the round-trip delay when the connection is not busy. Lower values make clicks, games, calls, and remote work feel more responsive.",
+    "How long a request takes to reach the server and come back when the line is idle. Lower is better.",
   jitter:
-    "Jitter is how much latency jumps around between samples. Lower values keep voice, video, gaming, and screen sharing smooth instead of choppy.",
+    "How much the delay varies between requests. High jitter can make calls sound choppy.",
   downloadLatency:
-    "Download latency is delay while the connection is busy receiving data. Lower values mean browsing, gaming, and calls stay responsive during downloads or streaming.",
+    "The round-trip delay during a download. If it rises, games and calls may lag while someone streams video.",
   uploadLatency:
-    "Upload latency is delay while the connection is busy sending data. Lower values mean calls, games, and browsing stay responsive during uploads or backups.",
+    "The round-trip delay during an upload. If it rises, a backup may slow down calls or games.",
   bufferbloat:
-    "Bufferbloat grades how much latency rises under load. Better grades mean your connection can stay responsive while other devices are downloading or uploading.",
+    "This grade measures how much delay a busy connection adds. A means it stayed responsive.",
 };
 
 export function MetricInfo({
   label,
   children,
-  side = "top",
 }: {
   label: string;
   children: ReactNode;
-  side?: "top" | "right" | "bottom" | "left" | "inline-start" | "inline-end";
 }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
   return (
-    <Tooltip>
+    <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger
+        aria-describedby={open ? id : undefined}
+        closeOnClick={false}
+        onClick={() => setOpen(!open)}
         render={
           <Button
             aria-label={`About ${label}`}
-            className="shrink-0"
+            className="size-6 shrink-0 text-muted-foreground hover:text-foreground"
             size="icon-xs"
             type="button"
             variant="ghost"
           >
-            <Info aria-hidden="true" />
+            <Info aria-hidden="true" className="size-3.5" />
           </Button>
         }
       />
       <TooltipContent
+        id={id}
+        role="tooltip"
         align="start"
         className="max-w-72 items-start text-left"
-        side={side}
       >
         {children}
       </TooltipContent>

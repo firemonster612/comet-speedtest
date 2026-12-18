@@ -56,7 +56,7 @@ export function ThemePanel({
 }) {
   return (
     <div className="flex flex-col gap-7">
-      <Section title="Brand & copy">
+      <Section title="Brand and labels">
         <Panel>
           <TextField
             area="brand"
@@ -111,7 +111,7 @@ export function ThemePanel({
               }
             />
             <p className="text-xs text-muted-foreground">
-              Saved to config; "System" follows the visitor's OS.
+              System follows the visitor's device settings.
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -122,17 +122,14 @@ export function ThemePanel({
               onValueChange={(scheme) => onPreviewSchemeChange(scheme as PreviewScheme)}
             />
             <p className="text-xs text-muted-foreground">
-              Playground only; force the live preview without changing the config.
+              Preview changes here without saving them to the config.
             </p>
           </div>
         </div>
       </Section>
 
-      <Section
-        hint="Edit every token for both palettes. Swatches preview each palette regardless of the scheme above."
-        title="Palettes"
-      >
-        <div className="grid grid-cols-2 gap-x-6 gap-y-6 max-md:grid-cols-1">
+      <Section title="Palettes">
+        <div className="grid grid-cols-1 gap-6">
           <PaletteEditor config={config} name="light" onUpdate={onUpdate} />
           <PaletteEditor config={config} name="dark" onUpdate={onUpdate} />
         </div>
@@ -151,7 +148,7 @@ export function ThemePanel({
             area="theme"
             configKey="radius"
             label="Radius"
-            value={config.theme?.radius ?? "8px"}
+            value={config.theme?.radius ?? defaultRuntimeConfig.theme?.radius ?? ""}
             onUpdate={onUpdate}
           />
         </Panel>
@@ -160,23 +157,11 @@ export function ThemePanel({
   );
 }
 
-/** A labeled stack of fields. Flat by design; the bench supplies the card. */
-function Section({
-  title,
-  hint,
-  children,
-}: {
-  title: string;
-  hint?: string;
-  children: ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-col gap-0.5">
-        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {title}
-        </h3>
-        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+        <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
       </div>
       {children}
     </section>
@@ -258,7 +243,7 @@ function ColorTokenRow({
 
   return (
     <div className="flex items-center gap-2 text-sm">
-      <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
+      <span className="w-[5.5rem] shrink-0 text-muted-foreground">{label}</span>
       <Input
         aria-label={`${name} ${label} color picker`}
         className="h-8 w-9 shrink-0 cursor-pointer p-1"
@@ -268,7 +253,8 @@ function ColorTokenRow({
       />
       <Input
         aria-label={`${name} ${label} hex`}
-        className="h-8 flex-1 font-mono text-xs uppercase"
+        className="h-8 flex-1 text-xs"
+        data-compact=""
         spellCheck={false}
         value={text}
         onBlur={commitText}

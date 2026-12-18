@@ -2,6 +2,7 @@ export type TransportPreference = "auto" | "fetch-stream" | "xhr-chunked";
 export type DownloadTransportPreference = "auto" | "fetch-stream";
 export type UploadTransportPreference = TransportPreference;
 export type LatencyMethod = "HEAD" | "GET";
+export type SamplingMethod = "steady-state" | "percentile";
 export type ColorScheme = "light" | "dark" | "system";
 export type SpeedTestRunPhase = "idle-latency" | "download" | "upload";
 export type ThroughputRunPhase = "download" | "upload";
@@ -102,6 +103,7 @@ export interface RuntimeUploadThroughputConfig {
 }
 
 export interface RuntimeSamplingConfig {
+  method?: SamplingMethod;
   intervalMs?: number;
   samplesPerWindow?: number;
   measuredWindowCount?: number;
@@ -185,6 +187,7 @@ export interface NormalizedUploadThroughputConfig {
 }
 
 export interface NormalizedSamplingConfig {
+  method: SamplingMethod;
   intervalMs: number;
   samplesPerWindow: number;
   measuredWindowCount: number;

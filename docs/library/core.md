@@ -16,12 +16,14 @@ A run has three moving parts:
 1. An **engine**, created with `createSpeedTest(config, options?)`. The engine is
    stateful: it holds the normalized config and tracks whether a run is active.
    Create one engine and reuse it across runs, or create one per run; both work.
-2. **Events**, subscribed with `engine.on(...)`. Events stream live progress
-   while a run is in flight: throughput samples, latency samples, phase
+2. **Events**, subscribed with `engine.subscribe(...)` (all events with a cloned
+   state snapshot) or `engine.on(...)` (one event type). Events stream live
+   progress while a run is in flight: throughput samples, latency samples, phase
    transitions. Use them to drive a progress UI.
-3. An **outcome**, returned by `await engine.run()`. The outcome is the final
-   answer for one run. A measurement failure is a value on the outcome, not a
-   thrown exception.
+3. An **outcome**, returned by `await engine.run({ signal?, selection? })`. The
+   outcome is the final answer for one run. Pass an `AbortSignal` to cancel a run
+   without calling `engine.stop()`. A measurement failure is a value on the
+   outcome, not a thrown exception.
 
 Once a run finishes, the `SpeedTestResult` it produces is a plain data object.
 Everything else in the package operates on that result without re-running
@@ -32,12 +34,20 @@ activities.
 ## Install
 
 ```sh
-pnpm add @comet-speedtest/core @comet-speedtest/config
+pnpm add @comet-speedtest/core
 ```
 
-`@comet-speedtest/config` is listed alongside core because most callers also want
-the runtime config types and helpers. See `docs/library/config.md` for that
-package.
+Add `@comet-speedtest/config` too when you want `loadAndNormalizeConfig`,
+`validateConfig`, or the JSON Schema for `comet.config.json`. See
+`docs/library/config.md` for that package.
+
+### Bundler and SSR setup
+
+- **Vite:** add `optimizeDeps: { exclude: ["@comet-speedtest/core"] }` to
+  `vite.config.ts` so Vite does not pre-bundle the Web Worker entry URLs during
+  `vite dev`.
+- **Next.js / SSR:** call `createSpeedTest` and `engine.run()` in client-only
+  code.
 
 ## Entry points
 
@@ -45,12 +55,14 @@ The package has three import paths, separated so production code does not
 accidentally depend on test-only or low-level internals.
 
 - `@comet-speedtest/core` - the root. This is what production callers use:
-  `createSpeedTest`, the result types, `createResultRecord`, `compareAgainstPlan`,
-  `scoreConnectionQuality`, and `gradeBufferbloat`.
+  `createSpeedTest`, `selectTarget`, `TargetSelectionError`, the result types,
+  `createResultRecord`, `compareAgainstPlan`, `scoreConnectionQuality`, and
+  `gradeBufferbloat`.
 - `@comet-speedtest/core/diagnostics` - lower-level building blocks:
-  `selectTarget`, capability detection, transport resolution, latency
-  aggregation, percentile math, and throughput windowing. Reach for this only
-  when you need a piece of the pipeline on its own.
+  capability detection, transport resolution, latency aggregation, percentile
+  math, and throughput windowing (and `selectTarget` for backwards
+  compatibility). Reach for this only when you need a piece of the pipeline on
+  its own.
 - `@comet-speedtest/core/testing` - deterministic adapters for your own tests:
   `createTestSpeedTest` and `SyntheticMeasurementAdapter`. The root entry point
   does not accept a measurement adapter, which keeps test-only behavior off the
@@ -300,11 +312,14 @@ moved during the phase, not a rate.
 
 A `ThroughputResult` carries:
 
-- `bitsPerSecond` - the headline rate, computed at the configured `percentile`.
-- `bytesTransferred` - total bytes moved during the measured part of the phase.
+- `bitsPerSecond` - the headline rate, computed by the configured `method`
+  (`"steady-state"` by default, or `"percentile"` at the configured `percentile`).
+- `bytesTransferred` - total bytes moved during the phase.
 - `durationMs` - measured duration.
-- `percentile` - which percentile `bitsPerSecond` represents (the config default
-  is 75).
+- `method?` - which estimator produced `bitsPerSecond` (`"steady-state"` or
+  `"percentile"`).
+- `percentile` - configured percentile (used when `method` is `"percentile"`,
+  default 75).
 - `sampleIntervalMs`, `samplesPerWindow`, `measuredWindowCount`,
   `warmupWindowCount` - the sampling parameters the run used.
 - `samples?` and `windows?` - the raw per-sample and per-window data. These are
@@ -317,6 +332,7 @@ A `ThroughputResult` carries:
 interface LatencyResult {
   meanMs: number | null;
   medianMs: number | null;
+  iqmMs?: number | null;
   minMs: number | null;
   maxMs: number | null;
   p95Ms: number | null;
@@ -371,14 +387,24 @@ a support ticket or a bug report:
   the one that ran (`"fetch-stream"` or `"xhr-chunked"`), per direction.
 - `fallbackReasons` - why a transport fell back, if it did.
 
-### Runtime upload fallback
+### Runtime upload fallback (HTTP/2 recommended, HTTP/1.1 fallback)
 
-Some browsers advertise fetch request streaming but reject it on the wire. Chrome,
-for example, refuses streaming uploads over HTTP/1.1, so on a plain HTTP
-deployment fetch-stream upload fails on every run. When `test.upload.allowFallback`
-is on and XHR upload is available, the engine reruns the upload phase on
-`xhr-chunked`. Before the retry it emits `phase-reset` for `upload`, because the
-samples the failed attempt emitted do not describe the measurement that counts.
+Serve speed test endpoints over **HTTPS with HTTP/2** whenever possible. HTTP/2
+is the sweet spot for Comet: it enables native `fetch-stream` uploads in
+Chromium without a fallback retry, removes HTTP/1.1's 6-connection-per-origin
+limit, and outperforms HTTP/3 (QUIC) on high-throughput links where user-space
+UDP crypto becomes CPU-bound.
+
+**HTTP/1.1 is supported as a fallback, but is not recommended for production.**
+Some browsers advertise fetch request streaming but reject it on the wire.
+Chrome, for example, refuses streaming uploads over HTTP/1.1, so on a plain
+HTTP/1.1 deployment fetch-stream upload fails on run 1. Similarly, if an HTTP/2
+upload endpoint replies `204` before draining the request body, the stream
+worker reports an error rather than silently recording `0 Mbps`. When
+`test.upload.allowFallback` is on and XHR upload is available, the engine reruns
+the upload phase on `xhr-chunked`. Before the retry it emits `phase-reset` for
+`upload`, because the samples the failed attempt emitted do not describe the
+measurement that counts.
 
 When the `xhr-chunked` retry succeeds, the engine instance remembers the
 fetch-stream failure. Later runs on the same engine go straight to `xhr-chunked`
@@ -674,14 +700,15 @@ Keep these helpers in test code: the root `createSpeedTest` intentionally does
 not accept an adapter, so production paths cannot quietly run against synthetic
 data.
 
-## Lower-level diagnostics
+## Target selection and lower-level diagnostics
 
-`@comet-speedtest/core/diagnostics` exposes the pieces the engine composes. The
-most commonly useful one is `selectTarget`, which probes several candidate
-endpoints and picks one (for example, the lowest-latency server) before a run:
+`selectTarget` is exported from `@comet-speedtest/core` (and re-exported from
+`@comet-speedtest/core/diagnostics` for backwards compatibility). It probes
+several candidate endpoints and picks one (for example, the lowest-latency
+server) before a run:
 
 ```ts
-import { selectTarget } from "@comet-speedtest/core/diagnostics";
+import { selectTarget } from "@comet-speedtest/core";
 
 const selection = await selectTarget({
   targets: [

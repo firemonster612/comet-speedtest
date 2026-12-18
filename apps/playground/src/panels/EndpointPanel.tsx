@@ -1,11 +1,7 @@
 import type { RuntimeConfig } from "@comet-speedtest/config";
-import {
-  Alert,
-  AlertDescription,
-} from "@comet-speedtest/internal-ui/components/ui/alert";
 import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
 import { Input } from "@comet-speedtest/internal-ui/components/ui/input";
-import { Search } from "lucide-react";
+import { Activity } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { type ConfigUpdater, Field, Panel } from "./shared";
@@ -32,9 +28,14 @@ export function EndpointPanel({
     currentOrigin !== null &&
     normalizedServerOrigin !== currentOrigin;
 
+  const { download, upload, latency } = config.targets;
   useEffect(() => {
-    setServerOrigin(inferServerOrigin(config.targets));
-  }, [config.targets.download, config.targets.upload, config.targets.latency]);
+    setServerOrigin(
+      inferServerOrigin(
+        latency === undefined ? { download, upload } : { download, upload, latency },
+      ),
+    );
+  }, [download, upload, latency]);
 
   function applyServerOrigin(): void {
     const origin = normalizeServerOrigin(serverOrigin);
@@ -55,11 +56,11 @@ export function EndpointPanel({
 
   return (
     <Panel>
-      <div className="col-span-2 grid gap-3 border-b pb-5 max-md:col-span-1">
-        <div className="flex flex-wrap items-end gap-3">
+      <div className="col-span-2 grid gap-3 pb-3 max-md:col-span-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2.5 max-[24rem]:grid-cols-1">
           <Field label="Server origin or IP">
             <Input
-              className="min-w-0 sm:w-96"
+              className="w-full"
               placeholder="192.168.1.50:8080"
               value={serverOrigin}
               onChange={(event) => {
@@ -76,63 +77,60 @@ export function EndpointPanel({
           <p className="text-sm text-destructive">{serverOriginError}</p>
         ) : null}
         {isCrossOrigin ? (
-          <Alert>
-            <AlertDescription>
-              Cross-origin tests may fail unless that server is configured to allow all
-              CORS requests from this playground origin. The recommended flow is to
-              serve the playground from the same server that hosts the speed-test
-              endpoints.
-            </AlertDescription>
-          </Alert>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Allow cross-origin requests from {currentOrigin} on this server.
+          </p>
         ) : null}
       </div>
 
-      <Field label="Download URL">
-        <Input
-          value={config.targets.download}
-          onChange={(event) =>
-            onUpdate((draft) => ({
-              ...draft,
-              targets: { ...draft.targets, download: event.target.value },
-            }))
-          }
-        />
-      </Field>
-      <Field label="Upload URL">
-        <Input
-          value={config.targets.upload}
-          onChange={(event) =>
-            onUpdate((draft) => ({
-              ...draft,
-              targets: { ...draft.targets, upload: event.target.value },
-            }))
-          }
-        />
-      </Field>
-      <Field label="Latency URL">
-        <Input
-          value={config.targets.latency ?? ""}
-          onChange={(event) =>
-            onUpdate((draft) => {
-              const targets = { ...draft.targets };
-              if (event.target.value) {
-                targets.latency = event.target.value;
-              } else {
-                delete targets.latency;
-              }
-              return { ...draft, targets };
-            })
-          }
-        />
-      </Field>
+      <div className="col-span-2 grid gap-5 max-md:col-span-1">
+        <Field label="Download URL">
+          <Input
+            value={config.targets.download}
+            onChange={(event) =>
+              onUpdate((draft) => ({
+                ...draft,
+                targets: { ...draft.targets, download: event.target.value },
+              }))
+            }
+          />
+        </Field>
+        <Field label="Upload URL">
+          <Input
+            value={config.targets.upload}
+            onChange={(event) =>
+              onUpdate((draft) => ({
+                ...draft,
+                targets: { ...draft.targets, upload: event.target.value },
+              }))
+            }
+          />
+        </Field>
+        <Field label="Latency URL">
+          <Input
+            value={config.targets.latency ?? ""}
+            onChange={(event) =>
+              onUpdate((draft) => {
+                const targets = { ...draft.targets };
+                if (event.target.value) {
+                  targets.latency = event.target.value;
+                } else {
+                  delete targets.latency;
+                }
+                return { ...draft, targets };
+              })
+            }
+          />
+        </Field>
+      </div>
       <div className="col-span-2 flex flex-col gap-3 max-md:col-span-1">
-        <Button className="w-fit" onClick={onProbe} variant="outline">
-          <Search aria-hidden="true" data-icon="inline-start" />
-          Probe CORS and status
+        <Button className="w-fit" onClick={onProbe}>
+          <Activity aria-hidden="true" />
+          Check endpoints
         </Button>
-        <pre className="overflow-auto rounded-md border bg-muted/50 p-3 text-sm text-foreground">
-          {probeResult || "No probe run yet."}
-        </pre>
+        <output className="whitespace-pre-wrap empty:hidden [overflow-wrap:anywhere]">
+          {probeResult}
+        </output>
       </div>
     </Panel>
   );
