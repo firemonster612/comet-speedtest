@@ -6,20 +6,15 @@ import {
   type RuntimeConfig,
   type RuntimeTheme,
 } from "@comet-speedtest/config";
-import {
-  ErrorNotice,
-  CometThemeProvider,
-  SpeedTestWidget,
-} from "@comet-speedtest/internal-ui";
+import { CometThemeProvider } from "@comet-speedtest/internal-ui";
 import {
   Alert,
-  AlertAction,
   AlertDescription,
 } from "@comet-speedtest/internal-ui/components/ui/alert";
 import { Button } from "@comet-speedtest/internal-ui/components/ui/button";
 
 import "@comet-speedtest/internal-ui/styles.css";
-import { Check, Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConfigPanel } from "../panels/ConfigPanel";
@@ -28,6 +23,12 @@ import { LatencyPanel } from "../panels/LatencyPanel";
 import { SamplingPanel } from "../panels/SamplingPanel";
 import { ThemePanel, type PreviewScheme } from "../panels/ThemePanel";
 import { ThroughputPanel } from "../panels/ThroughputPanel";
+import {
+  DismissibleErrorNotice,
+  DismissibleValidationAlert,
+  PlaygroundPreview,
+  PreviewThemeToggle,
+} from "./PlaygroundChrome";
 import { PlaygroundConfigBench, SECTIONS, type Tab } from "./PlaygroundConfigBench";
 import {
   completeRuntimeConfig,
@@ -39,113 +40,11 @@ import {
 
 import "./playground.css";
 
-const PREVIEW_ORDER: PreviewScheme[] = ["config", "light", "dark"];
-const PREVIEW_META: Record<PreviewScheme, { label: string; icon: typeof Monitor }> = {
-  config: { label: "Config", icon: Monitor },
-  light: { label: "Light", icon: Sun },
-  dark: { label: "Dark", icon: Moon },
-};
-
-function PreviewThemeToggle({
-  value,
-  onChange,
-}: {
-  value: PreviewScheme;
-  onChange: (scheme: PreviewScheme) => void;
-}) {
-  const next =
-    PREVIEW_ORDER[(PREVIEW_ORDER.indexOf(value) + 1) % PREVIEW_ORDER.length] ??
-    "config";
-  const current = PREVIEW_META[value];
-  const nextMeta = PREVIEW_META[next];
-  const Icon = current.icon;
-  return (
-    <Button
-      aria-label={`Preview theme: ${current.label}. Switch to ${nextMeta.label}.`}
-      className="h-10 gap-2 rounded-full px-3 text-muted-foreground"
-      onClick={() => onChange(next)}
-      title={`Preview theme: ${current.label}`}
-      variant="ghost"
-    >
-      <Icon aria-hidden="true" className="size-[18px]" />
-      <span>{current.label}</span>
-    </Button>
-  );
-}
-
-function DismissibleErrorNotice({ error }: { error: Error }) {
-  const [dismissed, setDismissed] = useState(false);
-  if (dismissed) {
-    return null;
-  }
-  return <ErrorNotice error={error} onDismiss={() => setDismissed(true)} />;
-}
-
-function DismissibleValidationAlert({
-  className,
-  message,
-}: {
-  className?: string;
-  message: string;
-}) {
-  const [dismissed, setDismissed] = useState(false);
-  if (dismissed) {
-    return null;
-  }
-  return (
-    <div className={className}>
-      <Alert variant="destructive">
-        <AlertDescription className="[overflow-wrap:anywhere]">
-          {message}
-        </AlertDescription>
-        <AlertAction>
-          <Button
-            aria-label="Dismiss validation error"
-            onClick={() => setDismissed(true)}
-            size="icon-xs"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" />
-          </Button>
-        </AlertAction>
-      </Alert>
-    </div>
-  );
-}
-
-/** The live preview pane: the speed-test widget, or a validation notice. */
-function PlaygroundPreview({
-  normalized,
-  invalidKey,
-}: {
-  normalized: ReturnType<typeof normalizeConfig> | null;
-  invalidKey: string | null;
-}) {
-  if (!normalized) {
-    return (
-      <DismissibleValidationAlert
-        className="mx-auto w-full max-w-xl px-5"
-        key={invalidKey ?? "invalid"}
-        message="Fix config validation before running."
-      />
-    );
-  }
-  return (
-    <SpeedTestWidget
-      brand={normalized.brand}
-      config={normalized}
-      content={normalized.content}
-    />
-  );
-}
-
 export function PlaygroundApp() {
-  const savedStateRef = useRef(loadSavedState());
-  const restoreDraftRef = useRef(false);
+  const [savedState] = useState(loadSavedState);
 
   const [activeTab, setActiveTab] = useState<Tab>(() => {
-    const saved = savedStateRef.current?.activeTab;
+    const saved = savedState?.activeTab;
     if (saved && SECTIONS.some((section) => section.id === saved)) {
       return saved;
     }
@@ -154,29 +53,29 @@ export function PlaygroundApp() {
   const [configUrl, setConfigUrl] = useState(() => {
     const url = new URL(location.href);
     return (
-      url.searchParams.get("config") ??
-      savedStateRef.current?.configUrl ??
-      "/comet.config.json"
+      url.searchParams.get("config") ?? savedState?.configUrl ?? "/comet.config.json"
     );
   });
   const [reloadNonce, setReloadNonce] = useState(0);
   const [fetched, setFetched] = useState<{ url: string; config: RuntimeConfig } | null>(
     null,
   );
-  const [draft, setDraft] = useState<RuntimeConfig>(() => {
-    const saved = savedStateRef.current;
-    const savedUrl = saved?.configUrl ?? "/comet.config.json";
-    if (saved?.draft && savedUrl === configUrl) {
+  const [initialDraft] = useState(() => {
+    const savedUrl = savedState?.configUrl ?? "/comet.config.json";
+    if (savedState?.draft && savedUrl === configUrl) {
       try {
-        const hydrated = completeRuntimeConfig(saved.draft);
-        restoreDraftRef.current = true;
-        return hydrated;
+        return {
+          config: completeRuntimeConfig(savedState.draft),
+          restoredUrl: configUrl,
+        };
       } catch {
         // Saved draft is stale or invalid; fall back to defaults.
       }
     }
-    return completeRuntimeConfig(defaultRuntimeConfig);
+    return { config: completeRuntimeConfig(defaultRuntimeConfig), restoredUrl: null };
   });
+  const restoreDraftUrlRef = useRef<string | null>(initialDraft.restoredUrl);
+  const [draft, setDraft] = useState<RuntimeConfig>(initialDraft.config);
   const [loadError, setLoadError] = useState<{
     url: string;
     reloadNonce: number;
@@ -197,20 +96,23 @@ export function PlaygroundApp() {
     setLoadError(null);
     loadRuntimeConfig({ url: configUrl, signal: controller.signal })
       .then((runtime) => {
+        if (controller.signal.aborted) {
+          return;
+        }
         const complete = completeRuntimeConfig(runtime);
         setFetched({ url: configUrl, config: complete });
-        if (restoreDraftRef.current) {
-          restoreDraftRef.current = false;
+        if (restoreDraftUrlRef.current === configUrl && reloadNonce === 0) {
+          restoreDraftUrlRef.current = null;
         } else {
+          restoreDraftUrlRef.current = null;
           setDraft(complete);
         }
-        setLoadError(null);
       })
       .catch((nextError: unknown) => {
         if (!controller.signal.aborted) {
           const resolved =
             nextError instanceof Error ? nextError : new Error(String(nextError));
-          restoreDraftRef.current = false;
+          restoreDraftUrlRef.current = null;
           setFetched((current) => (current?.url === configUrl ? null : current));
           setLoadError({ url: configUrl, reloadNonce, error: resolved });
         }
@@ -329,7 +231,7 @@ export function PlaygroundApp() {
             Speed test playground
           </h1>
           {loading || error || !validation.ok ? (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 empty:hidden">
               {loading ? (
                 <Alert>
                   <AlertDescription>Loading runtime config…</AlertDescription>

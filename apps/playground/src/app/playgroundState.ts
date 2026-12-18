@@ -114,7 +114,11 @@ export async function probeConfiguredEndpoints(config: RuntimeConfig): Promise<s
           method,
           cache: "no-store",
         });
-        return `${label}: ${response.status} ${response.statusText || "OK"}`;
+        await response.body?.cancel().catch(() => {});
+        const status = response.statusText
+          ? `${response.status} ${response.statusText}`
+          : String(response.status);
+        return `${label}: ${status}`;
       } catch (nextError) {
         return `${label}: ${nextError instanceof Error ? nextError.message : String(nextError)}`;
       }

@@ -248,6 +248,44 @@ describe("@comet-speedtest/core engine integration", () => {
         new AbortController().signal,
       );
       expect(probed).toEqual([]);
+
+      probed.length = 0;
+      const idleEnabled = normalizeConfig({
+        targets: baseTargets,
+        test: {
+          latency: { enabled: true, idleRequests: 2 },
+          selection: { phases: ["idle-latency"], loadedLatency: false },
+        },
+      });
+      await assertTargetsReachable(
+        idleEnabled,
+        idleEnabled.test.selection,
+        new AbortController().signal,
+      );
+      expect(probed).toEqual([
+        expect.stringContaining("https://speed.example.test/latency"),
+      ]);
+
+      probed.length = 0;
+      const loadedEnabled = normalizeConfig({
+        targets: baseTargets,
+        test: {
+          latency: { enabled: true },
+          selection: {
+            phases: ["download"],
+            loadedLatency: { download: true, upload: false },
+          },
+        },
+      });
+      await assertTargetsReachable(
+        loadedEnabled,
+        loadedEnabled.test.selection,
+        new AbortController().signal,
+      );
+      expect(probed).toEqual([
+        expect.stringContaining("https://speed.example.test/download"),
+        expect.stringContaining("https://speed.example.test/latency"),
+      ]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -500,7 +538,7 @@ describe("@comet-speedtest/core engine integration", () => {
     unsubResultSub();
     handles.unsubLate?.();
 
-    expect(lateEvents[0]).not.toBe("start");
+    expect(lateEvents[0]).toBe("phase-start");
     expect(resultSnapshots).toEqual([
       { runId: run1.runId, status: "complete" },
       { runId: run2.runId, status: "complete" },
