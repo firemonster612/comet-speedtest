@@ -75,7 +75,11 @@ export function PlaygroundApp() {
     return { config: completeRuntimeConfig(defaultRuntimeConfig), restoredUrl: null };
   });
   const restoreDraftUrlRef = useRef<string | null>(initialDraft.restoredUrl);
-  const [draft, setDraft] = useState<RuntimeConfig>(initialDraft.config);
+  const [draftState, setDraftState] = useState<{ url: string; config: RuntimeConfig }>({
+    url: configUrl,
+    config: initialDraft.config,
+  });
+  const draft = draftState.config;
   const [loadError, setLoadError] = useState<{
     url: string;
     reloadNonce: number;
@@ -101,11 +105,11 @@ export function PlaygroundApp() {
         }
         const complete = completeRuntimeConfig(runtime);
         setFetched({ url: configUrl, config: complete });
-        if (restoreDraftUrlRef.current === configUrl && reloadNonce === 0) {
-          restoreDraftUrlRef.current = null;
-        } else {
-          restoreDraftUrlRef.current = null;
-          setDraft(complete);
+        const preserveSaved =
+          restoreDraftUrlRef.current === configUrl && reloadNonce === 0;
+        restoreDraftUrlRef.current = null;
+        if (!preserveSaved) {
+          setDraftState({ url: configUrl, config: complete });
         }
       })
       .catch((nextError: unknown) => {
@@ -126,8 +130,12 @@ export function PlaygroundApp() {
   }, [configUrl, reloadNonce]);
 
   useEffect(() => {
-    persistSavedState({ configUrl, draft, activeTab });
-  }, [configUrl, draft, activeTab]);
+    persistSavedState({
+      configUrl,
+      activeTab,
+      ...(draftState.url === configUrl ? { draft: draftState.config } : {}),
+    });
+  }, [configUrl, draftState, activeTab]);
 
   const validation = useMemo(() => validateConfig(draft), [draft]);
   const issueCount = validation.ok ? 0 : validation.issues.length;
@@ -161,11 +169,14 @@ export function PlaygroundApp() {
   }, [draft.theme, previewScheme]);
 
   function update(mutator: (config: RuntimeConfig) => RuntimeConfig): void {
-    setDraft((current) => mutator(structuredClone(current)));
+    setDraftState((current) => ({
+      url: configUrl,
+      config: mutator(structuredClone(current.config)),
+    }));
   }
 
   function importConfig(next: RuntimeConfig): void {
-    setDraft(completeRuntimeConfig(next));
+    setDraftState({ url: configUrl, config: completeRuntimeConfig(next) });
   }
 
   async function probeEndpoints(): Promise<void> {
@@ -178,7 +189,7 @@ export function PlaygroundApp() {
 
   function resetToFetched(): void {
     if (fetchedForUrl) {
-      setDraft(fetchedForUrl);
+      setDraftState({ url: configUrl, config: fetchedForUrl });
     }
   }
 
@@ -274,7 +285,10 @@ export function PlaygroundApp() {
             </span>
             <Button
               onClick={() => {
-                setDraft(completeRuntimeConfig(defaultRuntimeConfig));
+                setDraftState({
+                  url: configUrl,
+                  config: completeRuntimeConfig(defaultRuntimeConfig),
+                });
                 probeSeqRef.current += 1;
                 setProbeResult(null);
                 setResetNonce((current) => current + 1);

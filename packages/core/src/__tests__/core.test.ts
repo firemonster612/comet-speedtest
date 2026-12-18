@@ -184,108 +184,84 @@ describe("@comet-speedtest/core engine integration", () => {
     });
   });
 
-  it("probes only targets needed by enabled selected phases", async () => {
+  it.each<[string, NonNullable<RuntimeConfig["test"]>, string[]]>([
+    [
+      "download-only without download loaded latency",
+      {
+        selection: {
+          phases: ["download"],
+          loadedLatency: { download: false, upload: true },
+        },
+      },
+      ["https://speed.example.test/download"],
+    ],
+    [
+      "selected phases with latency disabled",
+      {
+        latency: { enabled: false },
+        selection: {
+          phases: ["idle-latency", "download"],
+          loadedLatency: true,
+        },
+      },
+      ["https://speed.example.test/download"],
+    ],
+    [
+      "idle-latency-only with latency disabled",
+      {
+        latency: { enabled: false },
+        selection: { phases: ["idle-latency"], loadedLatency: false },
+      },
+      [],
+    ],
+    [
+      "idle-latency-only with idleRequests set to 0",
+      {
+        latency: { enabled: true, idleRequests: 0 },
+        selection: { phases: ["idle-latency"], loadedLatency: false },
+      },
+      [],
+    ],
+    [
+      "enabled idle-latency",
+      {
+        latency: { enabled: true, idleRequests: 2 },
+        selection: { phases: ["idle-latency"], loadedLatency: false },
+      },
+      ["https://speed.example.test/latency"],
+    ],
+    [
+      "download with enabled loaded latency",
+      {
+        latency: { enabled: true },
+        selection: {
+          phases: ["download"],
+          loadedLatency: { download: true, upload: false },
+        },
+      },
+      ["https://speed.example.test/download", "https://speed.example.test/latency"],
+    ],
+  ])("probes only required targets for %s", async (_label, testOverrides, expected) => {
     const probed: string[] = [];
     vi.stubGlobal("fetch", async (input: string | URL | Request) => {
       probed.push(String(input));
       return new Response(null, { status: 204 });
     });
     try {
-      const baseTargets = {
-        download: "https://speed.example.test/download",
-        upload: "https://speed.example.test/upload",
-        latency: "https://speed.example.test/latency",
-      };
-      const downloadOnly = normalizeConfig({
-        targets: baseTargets,
-        test: {
-          selection: {
-            phases: ["download"],
-            loadedLatency: { download: false, upload: true },
-          },
+      const config = normalizeConfig({
+        targets: {
+          download: "https://speed.example.test/download",
+          upload: "https://speed.example.test/upload",
+          latency: "https://speed.example.test/latency",
         },
+        test: testOverrides,
       });
       await assertTargetsReachable(
-        downloadOnly,
-        downloadOnly.test.selection,
+        config,
+        config.test.selection,
         new AbortController().signal,
       );
-      expect(probed).toEqual([
-        expect.stringContaining("https://speed.example.test/download"),
-      ]);
-
-      probed.length = 0;
-      const latencyDisabled = normalizeConfig({
-        targets: baseTargets,
-        test: {
-          latency: { enabled: false },
-          selection: {
-            phases: ["idle-latency", "download"],
-            loadedLatency: true,
-          },
-        },
-      });
-      await assertTargetsReachable(
-        latencyDisabled,
-        latencyDisabled.test.selection,
-        new AbortController().signal,
-      );
-      expect(probed).toEqual([
-        expect.stringContaining("https://speed.example.test/download"),
-      ]);
-
-      probed.length = 0;
-      const idleOnlyDisabled = normalizeConfig({
-        targets: baseTargets,
-        test: {
-          latency: { enabled: false },
-          selection: { phases: ["idle-latency"], loadedLatency: false },
-        },
-      });
-      await assertTargetsReachable(
-        idleOnlyDisabled,
-        idleOnlyDisabled.test.selection,
-        new AbortController().signal,
-      );
-      expect(probed).toEqual([]);
-
-      probed.length = 0;
-      const idleEnabled = normalizeConfig({
-        targets: baseTargets,
-        test: {
-          latency: { enabled: true, idleRequests: 2 },
-          selection: { phases: ["idle-latency"], loadedLatency: false },
-        },
-      });
-      await assertTargetsReachable(
-        idleEnabled,
-        idleEnabled.test.selection,
-        new AbortController().signal,
-      );
-      expect(probed).toEqual([
-        expect.stringContaining("https://speed.example.test/latency"),
-      ]);
-
-      probed.length = 0;
-      const loadedEnabled = normalizeConfig({
-        targets: baseTargets,
-        test: {
-          latency: { enabled: true },
-          selection: {
-            phases: ["download"],
-            loadedLatency: { download: true, upload: false },
-          },
-        },
-      });
-      await assertTargetsReachable(
-        loadedEnabled,
-        loadedEnabled.test.selection,
-        new AbortController().signal,
-      );
-      expect(probed).toEqual([
-        expect.stringContaining("https://speed.example.test/download"),
-        expect.stringContaining("https://speed.example.test/latency"),
-      ]);
+      expect(probed).toEqual(expected.map((url) => expect.stringContaining(url)));
     } finally {
       vi.unstubAllGlobals();
     }
