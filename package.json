@@ -27,7 +27,7 @@
     "test": "pnpm -r test",
     "test:browser": "env -u FORCE_COLOR -u NO_COLOR playwright test",
     "test:packages": "node scripts/test-packages.mjs",
-    "check": "pnpm fmt:check && pnpm lint && pnpm dead-code && pnpm guardrails && pnpm test:packages && pnpm --filter @comet-speedtest/internal-ui build && pnpm --filter @comet-speedtest/playground build && pnpm typecheck && env COMET_SKIP_BUILD=1 pnpm test && env COMET_SKIP_BUILD=1 pnpm test:browser"
+    "check": "pnpm fmt:check && pnpm lint && pnpm dead-code && pnpm guardrails && pnpm typecheck && pnpm test && pnpm build && pnpm test:browser && pnpm test:packages"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",

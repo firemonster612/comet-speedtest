@@ -43,7 +43,7 @@
   "scripts": {
     "build": "node scripts/prepare-dist-app.mjs",
     "prepack": "pnpm --filter @comet-speedtest/production-app build && pnpm build && node ../../scripts/check-package-entries.mjs",
-    "test": "sh -c '[ \"$COMET_SKIP_BUILD\" = 1 ] || pnpm --filter @comet-speedtest/config build' && node --test test/*.test.js",
+    "test": "pnpm --filter @comet-speedtest/config build && node --test test/*.test.js",
     "typecheck": "node --check bin/comet-speedtest.js && node --check bin/mock-endpoints.js && node --check bin/vite-mock.js && node --check scripts/prepare-dist-app.mjs"
   },
   "dependencies": {
