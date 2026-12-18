@@ -37,12 +37,6 @@ export function isSpeedTestRunPhase(value: unknown): value is SpeedTestRunPhase 
   return typeof value === "string" && RUN_PHASES.includes(value as SpeedTestRunPhase);
 }
 
-export function isThroughputRunPhase(value: unknown): value is ThroughputRunPhase {
-  return (
-    typeof value === "string" && THROUGHPUT_PHASES.includes(value as ThroughputRunPhase)
-  );
-}
-
 function normalizePhaseList(phases: readonly SpeedTestRunPhase[]): SpeedTestRunPhase[] {
   if (!Array.isArray(phases)) {
     throw new Error("test.selection.phases must be an array.");

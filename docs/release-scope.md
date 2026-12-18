@@ -48,6 +48,5 @@ stable npm Interface. Source app generation copies its implementation into
 source that builds the bundled static app shipped by
 `@comet-speedtest/production`.
 
-`apps/playground` remains private. The Playground is the engineering console for
-tuning Runtime config, endpoints, theme, sampling, latency, throughput, and
-diagnostics.
+`apps/playground` remains private. The Playground is the engineering workbench for
+tuning Runtime config, endpoints, theme, sampling, latency, and throughput live.

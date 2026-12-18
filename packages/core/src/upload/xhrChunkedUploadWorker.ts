@@ -1,4 +1,4 @@
-import type { WorkerEvent } from "../workers/workerProtocol";
+import { createByteReporter, type ByteReporter } from "../workers/byteBatcher";
 import { runMeasurementWorker } from "../workers/workerRuntime";
 
 function makeBlob(size: number): Blob {
@@ -8,8 +8,7 @@ function makeBlob(size: number): Blob {
 function sendChunk(
   target: string,
   blob: Blob,
-  workerId: string,
-  post: (event: WorkerEvent) => void,
+  reporter: ByteReporter,
   register: (xhr: XMLHttpRequest) => void,
 ): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -18,16 +17,10 @@ function sendChunk(
     let lastLoaded = 0;
     xhr.open("POST", target, true);
     xhr.upload.onprogress = (event) => {
-      const delta = Math.max(0, event.loaded - lastLoaded);
-      lastLoaded = event.loaded;
+      const delta = event.loaded - lastLoaded;
       if (delta > 0) {
-        post({
-          type: "bytes",
-          workerId,
-          phase: "upload",
-          bytes: delta,
-          at: performance.now(),
-        });
+        lastLoaded = event.loaded;
+        reporter.add(delta);
       }
     };
     xhr.onload = () => {
@@ -36,14 +29,7 @@ function sendChunk(
         return;
       }
       if (lastLoaded < blob.size) {
-        const delta = blob.size - lastLoaded;
-        post({
-          type: "bytes",
-          workerId,
-          phase: "upload",
-          bytes: delta,
-          at: performance.now(),
-        });
+        reporter.add(blob.size - lastLoaded);
       }
       resolve(blob.size);
     };
@@ -56,11 +42,26 @@ function sendChunk(
 runMeasurementWorker("start-upload", async (job, runtime) => {
   runtime.post({ type: "ready", workerId: job.workerId });
   const blob = makeBlob(job.chunkSizeBytes);
+  const reporter = createByteReporter({
+    workerId: job.workerId,
+    phase: "upload",
+    post: runtime.post,
+    ...(job.reportIntervalMs === undefined
+      ? {}
+      : { reportIntervalMs: job.reportIntervalMs }),
+  });
   let activeXhr: XMLHttpRequest | null = null;
-  runtime.onStop(() => activeXhr?.abort());
-  while (!runtime.stopped) {
-    await sendChunk(job.target, blob, job.workerId, runtime.post, (xhr) => {
-      activeXhr = xhr;
-    });
+  runtime.onStop(() => {
+    reporter.flush();
+    activeXhr?.abort();
+  });
+  try {
+    while (!runtime.stopped) {
+      await sendChunk(job.target, blob, reporter, (xhr) => {
+        activeXhr = xhr;
+      });
+    }
+  } finally {
+    reporter.flush();
   }
 });

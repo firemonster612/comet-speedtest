@@ -47,10 +47,10 @@ export function createTestSpeedTest(
 
 export {
   PartialThroughputPhaseError,
-  SyntheticMeasurementAdapter,
   type DeterministicPhaseAdapter,
   type IdleLatencyOptions,
   type PhaseEventSink,
   type PhaseOptions,
 } from "./engine/phases";
+export { SyntheticMeasurementAdapter } from "./engine/syntheticAdapter";
 export { SampleCollector } from "./sampling/sampleCollector";

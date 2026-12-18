@@ -1,12 +1,15 @@
 # What Comet is
 
-The Comet project is meant to be both a core library and an optional production-ready application.
+The Comet project is both a core library and an optional production-ready application.
 
-The core library is meant as a building block for YOUR speed test client. It facilitates the hard work of speed testing and gets you 95% of the way to somthing that fits your needs exactly. You only need to write the extra 5% yourself. This allows you to not worry about the algorithm you should use, browser compatibility, and/or any strange edge cases, all you need to worry about are things specific to your use case such as UI or extra logic.
+The core library is a building block for your speed test client. It handles measurement algorithms, browser compatibility, worker transport management, and edge cases so consumers only build UI or app-specific logic.
 
-The production app, on the other hand, is for those who don't want to build their own UI. It should be simple to deploy, easy to brand, and should always follow best practices for using the library since it also functions as an example. It is meant as a solution for those who do not have a very specific use case or just need somthing simple they dont need to worry about.
+The production app is for teams that want a deployable, branded speed test page without building their own UI. It stays simple to deploy and brand, and follows best practices for using the library since it also serves as the reference consumer.
 
 # Instructions
 
-- never consider any task complete until tou have run `pnpm check` and no errors or warnings remain.
-- always prefer larger archetectural changes that improve maintainability, scalability and code quality over messy changes.
+- Never consider any task complete until `pnpm check` passes with zero errors and zero warnings.
+- `pnpm check` runs formatting, strict linting (`oxlint --deny-warnings`), dead-code detection (`knip`), repo guardrails (`scripts/check-guardrails.mjs`, including file-size limits, layer imports, timer/effect/suppression bans, and formal-check sync), typechecking, unit tests, builds, browser tests, and package smoke tests.
+- Prefer larger architectural changes that improve maintainability, scalability, and code quality over messy workarounds.
+- When changing files listed in `scripts/formal-sync.json`, review and update `packages/core/src/__tests__/formal.properties.test.ts` and re-sync with `node scripts/update-formal-sync.mjs`.
+- Keep the runtime verification guide (located via `agent-ready/guide-path.sh`) up to date whenever user-facing flows change.

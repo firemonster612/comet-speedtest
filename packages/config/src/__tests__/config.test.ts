@@ -26,10 +26,11 @@ describe("@comet-speedtest/config", () => {
     });
 
     expect(normalized.test.download.workers).toBe(4);
+    expect(normalized.test.sampling.method).toBe("steady-state");
     expect(normalized.test.sampling.intervalMs).toBe(500);
-    expect(normalized.test.sampling.samplesPerWindow).toBe(6);
-    expect(normalized.test.sampling.measuredWindowCount).toBe(5);
-    expect(normalized.test.sampling.warmupWindowCount).toBe(1);
+    expect(normalized.test.sampling.samplesPerWindow).toBe(2);
+    expect(normalized.test.sampling.measuredWindowCount).toBe(16);
+    expect(normalized.test.sampling.warmupWindowCount).toBe(2);
     expect(normalized.test.selection).toEqual({
       phases: ["idle-latency", "download", "upload"],
       loadedLatency: { download: true, upload: true },

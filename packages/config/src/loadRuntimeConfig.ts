@@ -53,9 +53,9 @@ export async function loadRuntimeConfig(
 /**
  * Fetch a runtime config and normalize it in one step.
  *
- * This is the single home for the load-then-normalize sequence that both the
- * production app and the {@link useRuntimeConfig}-style consumers need, so the
- * chain is not re-implemented per call site. `source` defaults to the URL.
+ * This is the single home for the load-then-normalize sequence that apps and
+ * custom clients need, so the chain is not re-implemented per call site.
+ * `source` defaults to the URL.
  */
 export async function loadAndNormalizeConfig(
   options: {

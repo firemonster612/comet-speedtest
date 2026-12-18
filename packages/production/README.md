@@ -23,6 +23,8 @@ Projects provide runtime files in `public/`, especially
 `public/comet.config.json`.
 
 `dev` and `preview` serve static files only. The speed test endpoints named in
-`comet.config.json` need their own server, and `check` validates the config
-structure without contacting them. See the
+`comet.config.json` need their own server. Host them over **HTTPS with HTTP/2**
+(recommended; HTTP/1.1 works as a fallback via `xhr-chunked` but is not
+recommended). `check` validates the config structure without contacting them.
+See the
 [endpoint contract](https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/config.md#targets).

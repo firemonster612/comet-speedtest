@@ -28,9 +28,13 @@ A test measures against the URLs under \`targets\` in
 \`public/comet.config.json\`. Each one needs a real server behind it:
 
 - \`download\` serves a large static file.
-- \`upload\` accepts a \`POST\` body and discards it.
+- \`upload\` accepts a \`POST\` body, drains it completely, and discards it.
 - \`latency\` answers a \`HEAD\` or \`GET\` quickly. It is optional and defaults
   to the download URL.
+
+Serve the app and endpoints over **HTTPS with HTTP/2** (recommended) so
+streaming uploads run over a single TLS connection. HTTP/1.1 with
+\`xhr-chunked\` is supported as a fallback only.
 
 The [endpoint contract](${endpointContractUrl}) has the details, including CORS
 for endpoints on another origin.
@@ -130,7 +134,11 @@ async function createSourceTemplate() {
     resolve(workspaceRoot, "apps/production/index.html"),
     resolve(root, "index.html"),
   );
-  await mkdir(resolve(root, "public"), { recursive: true });
+  await cp(
+    resolve(workspaceRoot, "apps/production/public/fonts"),
+    resolve(root, "public/fonts"),
+    { recursive: true },
+  );
   await rewriteInternalUiImports(resolve(root, "src"));
   await writeSourceProjectFiles(root);
   await writeDefaultAssets(root);
@@ -198,24 +206,21 @@ start?.addEventListener("click", async () => {
 async function createNginxTemplate() {
   const root = resolve(outputRoot, "nginx");
   await mkdir(root, { recursive: true });
-  await cp(
-    resolve(workspaceRoot, "examples/nginx/nginx.conf"),
-    resolve(root, "comet-site.conf"),
-  );
-  await cp(
-    resolve(workspaceRoot, "examples/nginx/upload-discard.conf"),
-    resolve(root, "upload-discard.conf"),
-  );
-  await cp(
-    resolve(workspaceRoot, "examples/nginx/cors.conf"),
-    resolve(root, "cors.conf"),
-  );
+  const examples = resolve(workspaceRoot, "examples/nginx");
+  await cp(resolve(examples, "nginx.conf"), resolve(root, "comet-site.conf"));
+  for (const file of [
+    "upload-discard.conf",
+    "upload-discard-server.mjs",
+    "cors.conf",
+  ]) {
+    await cp(resolve(examples, file), resolve(root, file));
+  }
   await writeFile(
     resolve(root, "README.md"),
     `# Comet NGINX Example
 
-These files are reference snippets for hosting the static app and same-origin
-speed test endpoints.
+Host the app and endpoints on the same origin over **HTTPS with HTTP/2**.
+Use HTTP/1.1 with \`xhr-chunked\` only as a fallback.
 
 Create a large download file on the server before running real tests:
 
@@ -223,8 +228,10 @@ Create a large download file on the server before running real tests:
 truncate --size 10G /usr/share/nginx/html/speedtest/download/large.bin
 \`\`\`
 
-Install \`upload-discard.conf\` as an NGINX snippet and adapt
-\`comet-site.conf\` for your server name and static asset path.
+Install \`upload-discard.conf\` as an NGINX snippet, run
+\`node upload-discard-server.mjs\` on loopback port \`9080\` (so streaming HTTP/2
+uploads drain the full body before replying \`204\`), and adapt
+\`comet-site.conf\` for your TLS certificate, server name, and static asset path.
 `,
   );
 }
@@ -489,21 +496,9 @@ dist-app/
 
 async function writeDefaultAssets(root) {
   await mkdir(resolve(root, "public"), { recursive: true });
-  await writeFile(
-    resolve(root, "public/logo.svg"),
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40" role="img" aria-label="Comet">
-  <circle cx="20" cy="20" r="12" fill="none" stroke="#6dbbdf" stroke-width="6" stroke-linecap="round" stroke-dasharray="56.5 75.4" transform="rotate(135 20 20)" />
-  <text x="44" y="26" fill="#0f172a" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700">Comet</text>
-</svg>
-`,
-  );
-  await writeFile(
-    resolve(root, "public/favicon.svg"),
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <circle cx="16" cy="16" r="12" fill="none" stroke="#6dbbdf" stroke-width="5" stroke-linecap="round" stroke-dasharray="56.5 75.4" transform="rotate(135 16 16)" />
-</svg>
-`,
-  );
+  const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32" role="img" aria-label="Comet"><path fill="#5834df" d="M1 22 17 6a9 9 0 1 1 9 15L5 30l12-10-14 6 14-12Z"/></svg>\n`;
+  await writeFile(resolve(root, "public/logo.svg"), mark);
+  await writeFile(resolve(root, "public/favicon.svg"), mark);
 }
 
 async function rewriteInternalUiImports(root) {
@@ -521,12 +516,10 @@ async function rewriteInternalUiImports(root) {
 }
 
 async function removeTests(root) {
-  const files = await collectFiles(root);
-  await Promise.all(
-    files
-      .filter((file) => /\.test\.(ts|tsx)$/.test(file))
-      .map((file) => rm(file, { force: true })),
+  const files = (await collectFiles(root)).filter((file) =>
+    /\.test\.(ts|tsx)$/.test(file),
   );
+  await Promise.all(files.map((file) => rm(file, { force: true })));
 }
 
 async function collectFiles(root) {
@@ -560,17 +553,14 @@ async function workspaceCatalog() {
   for (const line of text.split("\n")) {
     if (line === "catalog:") {
       inCatalog = true;
-      continue;
-    }
-    if (!inCatalog) {
-      continue;
-    }
-    if (line && !line.startsWith("  ")) {
-      break;
-    }
-    const match = /^  (?:"([^"]+)"|([^:]+)): (.+)$/.exec(line);
-    if (match) {
-      entries.set(match[1] ?? match[2], match[3]);
+    } else if (inCatalog) {
+      if (line && !line.startsWith("  ")) {
+        break;
+      }
+      const match = /^  (?:"([^"]+)"|([^:]+)): (.+)$/.exec(line);
+      if (match) {
+        entries.set(match[1] ?? match[2], match[3]);
+      }
     }
   }
   return entries;

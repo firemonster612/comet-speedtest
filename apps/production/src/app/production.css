@@ -1,4 +1,17 @@
-body {
-  margin: 0;
-  background-color: var(--background, #fbfcfd);
+.production-shell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+}
+
+.production-theme {
+  position: absolute;
+  z-index: 1;
+  top: clamp(1.25rem, 3vw, 2.75rem);
+  right: clamp(1.25rem, 4vw, 4rem);
+}
+
+.production-shell .ls-brand {
+  padding-right: 8rem;
 }

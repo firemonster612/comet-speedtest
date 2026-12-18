@@ -2,6 +2,7 @@ import type {
   NormalizedSpeedTestConfig,
   RuntimeConfig,
   RuntimeTestSelectionConfig,
+  SamplingMethod,
   SpeedTestRunPhase,
 } from "@comet-speedtest/config";
 
@@ -46,6 +47,8 @@ export interface LatencySample {
 export interface LatencyResult {
   meanMs: number | null;
   medianMs: number | null;
+  /** Interquartile mean (central 50% mean with fractional boundary weights). */
+  iqmMs?: number | null;
   minMs: number | null;
   maxMs: number | null;
   p95Ms: number | null;
@@ -88,6 +91,7 @@ export interface ThroughputResult {
   bitsPerSecond: number;
   bytesTransferred: number;
   durationMs: number;
+  method?: SamplingMethod;
   percentile: number;
   sampleIntervalMs: number;
   samplesPerWindow: number;

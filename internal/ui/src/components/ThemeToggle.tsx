@@ -20,11 +20,12 @@ export function ThemeToggle({
     <Button
       aria-label={`Theme: ${value}. Switch to ${next} mode.`}
       onClick={() => onChange(next)}
-      size="icon"
+      className="h-10 gap-2 rounded-full px-3 text-muted-foreground"
       title={`Theme: ${value}`}
-      variant="outline"
+      variant="ghost"
     >
-      <Icon aria-hidden="true" />
+      <Icon aria-hidden="true" className="size-[18px]" />
+      <span className="capitalize">{value}</span>
     </Button>
   );
 }

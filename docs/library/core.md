@@ -300,11 +300,14 @@ moved during the phase, not a rate.
 
 A `ThroughputResult` carries:
 
-- `bitsPerSecond` - the headline rate, computed at the configured `percentile`.
-- `bytesTransferred` - total bytes moved during the measured part of the phase.
+- `bitsPerSecond` - the headline rate, computed by the configured `method`
+  (`"steady-state"` by default, or `"percentile"` at the configured `percentile`).
+- `bytesTransferred` - total bytes moved during the phase.
 - `durationMs` - measured duration.
-- `percentile` - which percentile `bitsPerSecond` represents (the config default
-  is 75).
+- `method?` - which estimator produced `bitsPerSecond` (`"steady-state"` or
+  `"percentile"`).
+- `percentile` - configured percentile (used when `method` is `"percentile"`,
+  default 75).
 - `sampleIntervalMs`, `samplesPerWindow`, `measuredWindowCount`,
   `warmupWindowCount` - the sampling parameters the run used.
 - `samples?` and `windows?` - the raw per-sample and per-window data. These are
@@ -317,6 +320,7 @@ A `ThroughputResult` carries:
 interface LatencyResult {
   meanMs: number | null;
   medianMs: number | null;
+  iqmMs?: number | null;
   minMs: number | null;
   maxMs: number | null;
   p95Ms: number | null;
@@ -371,14 +375,24 @@ a support ticket or a bug report:
   the one that ran (`"fetch-stream"` or `"xhr-chunked"`), per direction.
 - `fallbackReasons` - why a transport fell back, if it did.
 
-### Runtime upload fallback
+### Runtime upload fallback (HTTP/2 recommended, HTTP/1.1 fallback)
 
-Some browsers advertise fetch request streaming but reject it on the wire. Chrome,
-for example, refuses streaming uploads over HTTP/1.1, so on a plain HTTP
-deployment fetch-stream upload fails on every run. When `test.upload.allowFallback`
-is on and XHR upload is available, the engine reruns the upload phase on
-`xhr-chunked`. Before the retry it emits `phase-reset` for `upload`, because the
-samples the failed attempt emitted do not describe the measurement that counts.
+Serve speed test endpoints over **HTTPS with HTTP/2** whenever possible. HTTP/2
+is the sweet spot for Comet: it enables native `fetch-stream` uploads in
+Chromium without a fallback retry, removes HTTP/1.1's 6-connection-per-origin
+limit, and outperforms HTTP/3 (QUIC) on high-throughput links where user-space
+UDP crypto becomes CPU-bound.
+
+**HTTP/1.1 is supported as a fallback, but is not recommended for production.**
+Some browsers advertise fetch request streaming but reject it on the wire.
+Chrome, for example, refuses streaming uploads over HTTP/1.1, so on a plain
+HTTP/1.1 deployment fetch-stream upload fails on run 1. Similarly, if an HTTP/2
+upload endpoint replies `204` before draining the request body, the stream
+worker reports an error rather than silently recording `0 Mbps`. When
+`test.upload.allowFallback` is on and XHR upload is available, the engine reruns
+the upload phase on `xhr-chunked`. Before the retry it emits `phase-reset` for
+`upload`, because the samples the failed attempt emitted do not describe the
+measurement that counts.
 
 When the `xhr-chunked` retry succeeds, the engine instance remembers the
 fetch-stream failure. Later runs on the same engine go straight to `xhr-chunked`

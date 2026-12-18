@@ -64,6 +64,7 @@ describe("@comet-speedtest/core math", () => {
       targets: { download: "/d", upload: "/u" },
       test: {
         sampling: {
+          method: "percentile",
           intervalMs: 500,
           samplesPerWindow: 6,
           measuredWindowCount: 5,
@@ -92,7 +93,7 @@ describe("@comet-speedtest/core math", () => {
 });
 
 describe("@comet-speedtest/core measurement pipeline", () => {
-  const samplingFor = (overrides: Record<string, number>) =>
+  const samplingFor = (overrides: Record<string, number | string>) =>
     normalizeConfig({
       targets: { download: "/d", upload: "/u" },
       test: { sampling: overrides },
@@ -100,6 +101,7 @@ describe("@comet-speedtest/core measurement pipeline", () => {
 
   it("samples, windows, and finalizes deterministically with an injected clock", () => {
     const sampling = samplingFor({
+      method: "percentile",
       intervalMs: 500,
       samplesPerWindow: 2,
       measuredWindowCount: 2,

@@ -22,21 +22,37 @@ function deepFreeze<T>(value: T): T {
     return value;
   }
   Object.freeze(value);
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    deepFreeze(child);
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  for (let i = 0; i < keys.length; i += 1) {
+    deepFreeze(record[keys[i] as string]);
   }
   return value;
 }
 
 function stableStringify(value: unknown): string {
   if (Array.isArray(value)) {
-    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+    let out = "[";
+    for (let i = 0; i < value.length; i += 1) {
+      if (i > 0) {
+        out += ",";
+      }
+      out += stableStringify(value[i]);
+    }
+    return `${out}]`;
   }
   if (value && typeof value === "object") {
-    return `{${Object.entries(value as Record<string, unknown>)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, item]) => `${JSON.stringify(key)}:${stableStringify(item)}`)
-      .join(",")}}`;
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record).sort();
+    let out = "{";
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i] as string;
+      if (i > 0) {
+        out += ",";
+      }
+      out += `${JSON.stringify(key)}:${stableStringify(record[key])}`;
+    }
+    return `${out}}`;
   }
   return JSON.stringify(value);
 }
@@ -96,9 +112,14 @@ function pickKnown(value: unknown, keys: readonly string[]): Record<string, unkn
     return {};
   }
   const record = value as Record<string, unknown>;
-  return Object.fromEntries(
-    keys.flatMap((key) => (key in record ? [[key, record[key]]] : [])),
-  );
+  const picked: Record<string, unknown> = {};
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i] as string;
+    if (key in record) {
+      picked[key] = record[key];
+    }
+  }
+  return picked;
 }
 
 function pickThemePalette(value: unknown): Partial<RuntimeThemePalette> {

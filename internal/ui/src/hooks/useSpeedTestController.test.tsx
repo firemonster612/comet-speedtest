@@ -387,6 +387,7 @@ function config(hash: string): NormalizedSpeedTestConfig {
         firstByteTimeoutMs: 3000,
       },
       sampling: {
+        method: "steady-state",
         intervalMs: 500,
         samplesPerWindow: 1,
         measuredWindowCount: 1,

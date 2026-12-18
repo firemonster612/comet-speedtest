@@ -79,6 +79,17 @@ describe("ProductionApp result submission", () => {
     });
   }
 
+  it("displays a warning when the current run submission fails with an HTTP error", async () => {
+    await renderReadyApp();
+    await reportResult("run-a");
+
+    await act(async () => {
+      submissions[0]?.resolve(new Response(null, { status: 500 }));
+    });
+
+    expect(host.textContent).toContain("Result submission failed with HTTP 500.");
+  });
+
   it("ignores a submission response from a run that is no longer current", async () => {
     await renderReadyApp();
     await reportResult("run-a");
@@ -92,10 +103,6 @@ describe("ProductionApp result submission", () => {
       submissions[0]?.resolve(new Response(null, { status: 500 }));
     });
 
-    expect(widget.props?.submission).toEqual({
-      runId: "run-b",
-      diagnostic: { ok: true, status: 201 },
-    });
     expect(host.textContent).not.toContain("HTTP 500");
   });
 
@@ -110,7 +117,6 @@ describe("ProductionApp result submission", () => {
       submissions[0]?.resolve(new Response(null, { status: 500 }));
     });
 
-    expect(widget.props?.submission).toBeNull();
     expect(host.textContent).not.toContain("HTTP 500");
   });
 
@@ -126,10 +132,6 @@ describe("ProductionApp result submission", () => {
     });
 
     const message = "Result submission timed out after 15 seconds.";
-    expect(widget.props?.submission).toEqual({
-      runId: "run-a",
-      diagnostic: { ok: false, message },
-    });
     expect(host.textContent).toContain(message);
   });
 });

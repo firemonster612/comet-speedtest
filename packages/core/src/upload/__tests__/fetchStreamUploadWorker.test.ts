@@ -47,4 +47,25 @@ describe("fetch-stream upload worker", () => {
   it("counts only the chunks fetch has taken, not the one still queued", async () => {
     expect(await uploadedBytesAfter(3)).toBe(3 * chunkSizeBytes);
   });
+
+  it("reports an error when the server replies 204 before draining the stream", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 204 }));
+    const worker = await loadWorkerModule(() => import("../fetchStreamUploadWorker"));
+    worker.send({
+      type: "start-upload",
+      job: {
+        workerId: "upload-0",
+        target: "https://x.test/u",
+        runId: "r",
+        chunkSizeBytes,
+      },
+    });
+    await settle();
+
+    const errorEvent = worker.events.find((event) => event.type === "error");
+    expect(errorEvent).toBeDefined();
+    if (errorEvent?.type === "error") {
+      expect(errorEvent.error.message).toContain("draining the streaming body");
+    }
+  });
 });

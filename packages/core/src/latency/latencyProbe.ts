@@ -1,7 +1,7 @@
 import type { NormalizedLatencyConfig } from "@comet-speedtest/config";
 
 import type { LatencyResult, LatencySample } from "../results/resultTypes";
-import { percentile } from "../sampling/percentile";
+import { percentileFromSorted, sortNumbersInPlace } from "../sampling/percentile";
 import { composeAbortSignal } from "../shared/abortSignals";
 
 function nowMs(): number {
@@ -44,37 +44,70 @@ export class LatencyCollector {
 }
 
 export function aggregateLatency(samples: readonly LatencySample[]): LatencyResult {
-  // `successful` keeps chronological order for jitter (consecutive deltas);
-  // `sorted` is a separate copy for the order-statistics below.
-  const successful = samples
-    .filter((sample) => sample.ok)
-    .map((sample) => sample.latencyMs);
-  const sorted = [...successful].sort((a, b) => a - b);
-  const mean =
-    sorted.length > 0
-      ? sorted.reduce((sum, value) => sum + value, 0) / sorted.length
-      : null;
+  const successful: number[] = [];
+  let sum = 0;
+  let deltaSum = 0;
+  let prev = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const sample = samples[i] as LatencySample;
+    if (!sample.ok) {
+      continue;
+    }
+    const ms = sample.latencyMs;
+    if (successful.length > 0) {
+      deltaSum += Math.abs(ms - prev);
+    }
+    prev = ms;
+    sum += ms;
+    successful.push(ms);
+  }
+  const count = successful.length;
+  if (count === 0) {
+    return {
+      meanMs: null,
+      medianMs: null,
+      iqmMs: null,
+      minMs: null,
+      maxMs: null,
+      p95Ms: null,
+      jitterMs: null,
+      samples: [...samples],
+    };
+  }
+  const jitterMs = count >= 2 ? deltaSum / (count - 1) : null;
+  // Safe to sort in place: jitter was already computed in chronological order.
+  sortNumbersInPlace(successful);
   return {
-    meanMs: mean,
-    medianMs: sorted.length > 0 ? percentile(sorted, 50) : null,
-    minMs: sorted[0] ?? null,
-    maxMs: sorted.at(-1) ?? null,
-    p95Ms: sorted.length > 0 ? percentile(sorted, 95) : null,
-    jitterMs: meanAbsoluteConsecutiveDelta(successful),
+    meanMs: sum / count,
+    medianMs: percentileFromSorted(successful, 50),
+    iqmMs: interquartileMeanFromSorted(successful),
+    minMs: successful[0] ?? null,
+    maxMs: successful[count - 1] ?? null,
+    p95Ms: percentileFromSorted(successful, 95),
+    jitterMs,
     samples: [...samples],
   };
 }
 
-/** RFC 3393 IPDV: mean of |x[i] - x[i-1]| over the chronological series. */
-function meanAbsoluteConsecutiveDelta(values: readonly number[]): number | null {
-  if (values.length < 2) {
-    return null;
+/** Central-half mean with fractional boundary weights (IQR mean). */
+function interquartileMeanFromSorted(sorted: readonly number[]): number {
+  const n = sorted.length;
+  if (n < 4) {
+    let total = 0;
+    for (let i = 0; i < n; i += 1) {
+      total += sorted[i]!;
+    }
+    return total / n;
   }
-  let total = 0;
-  for (let index = 1; index < values.length; index += 1) {
-    total += Math.abs((values[index] as number) - (values[index - 1] as number));
+  const q = n / 4;
+  const lo = Math.floor(q);
+  const hi = n - 1 - lo;
+  const edgeWeight = 1 - (q - lo);
+  let weightedSum = (sorted[lo]! + sorted[hi]!) * edgeWeight;
+  for (let i = lo + 1; i < hi; i += 1) {
+    weightedSum += sorted[i]!;
   }
-  return total / (values.length - 1);
+  return weightedSum / (n / 2);
 }
 
 export async function runIdleLatency(

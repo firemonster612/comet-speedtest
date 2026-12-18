@@ -98,13 +98,13 @@ if (outcome.ok) {
 - `packages/create-app` (published project generator): creates deployable,
   source, or core-library projects without a maintained template source tree.
 - `internal/ui` (private internal design system, not published): source-owned
-  React UI primitives, controller hook, widget, result display, charts, errors,
-  and diagnostics.
+  React UI primitives, controller hook, widget, result display, charts, and
+  errors.
 - `apps/production` (private deployable source/template): static
   customer-facing app that loads `/comet.config.json`.
-- `apps/playground` (private): config editor and diagnostics console. Supports
+- `apps/playground` (private): live config editor and preview workbench. Supports
   `?config=/path/to/profile.json`.
-- `examples/nginx`: endpoint and static hosting examples.
+- `examples/nginx`: HTTPS + HTTP/2 endpoint and static hosting examples (HTTP/2 is recommended; HTTP/1.1 works as a fallback but is not recommended).
 
 ## Commands
 

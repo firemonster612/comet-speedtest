@@ -22,20 +22,26 @@ const DISPOSED_REASON =
   "The speed test controller was disposed while the run was active.";
 
 /**
- * Every engine event, since each one follows a change to the engine's state.
- * Keyed by event type so the compiler flags an event added to the engine later.
+ * Engine events classified by whether they can mutate `engine.getState()`.
+ * Kept as an exhaustive record so adding a new `SpeedTestEvent` type triggers
+ * a compile error until explicitly classified here. `"window"` never mutates
+ * engine state, so `false` avoids redundant state clones at phase completion.
  */
-const ENGINE_EVENTS = Object.keys({
+const ENGINE_STATE_SYNC = {
   start: true,
   "phase-start": true,
   sample: true,
+  window: false,
   "phase-reset": true,
-  window: true,
   "latency-sample": true,
   "phase-complete": true,
   result: true,
   error: true,
-} satisfies Record<SpeedTestEvent["type"], true>) as SpeedTestEvent["type"][];
+} as const satisfies Record<SpeedTestEvent["type"], boolean>;
+
+const STATE_SYNC_EVENTS = (
+  Object.keys(ENGINE_STATE_SYNC) as Array<SpeedTestEvent["type"]>
+).filter((type) => ENGINE_STATE_SYNC[type]);
 
 export function useSpeedTestController(config: SpeedTestConfig): {
   state: SpeedTestState;
@@ -87,7 +93,7 @@ export function useSpeedTestController(config: SpeedTestConfig): {
       setPartial(null);
       setSamples([]);
     }
-    const unsubscribers = ENGINE_EVENTS.map((type) => engine.on(type, sync));
+    const unsubscribers = STATE_SYNC_EVENTS.map((type) => engine.on(type, sync));
     return () => {
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       const activeRun = activeRunRef.current;

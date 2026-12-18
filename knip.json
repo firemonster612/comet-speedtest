@@ -1,0 +1,38 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": ["docs/npm-smoke/consumer.ts"],
+  "workspaces": {
+    ".": {
+      "entry": [
+        "examples/nginx/upload-discard-server.mjs",
+        "scripts/*.mjs",
+        "vitest-react-setup.ts",
+        "workspace-vite-aliases.ts"
+      ],
+      "ignoreDependencies": [
+        "@vitejs/plugin-react",
+        "class-variance-authority",
+        "clsx",
+        "lucide-react",
+        "react",
+        "react-dom",
+        "tailwind-merge",
+        "vitest"
+      ]
+    },
+    "packages/core": {
+      "entry": [
+        "src/download/fetchStreamDownloadWorker.ts",
+        "src/upload/fetchStreamUploadWorker.ts",
+        "src/upload/xhrChunkedUploadWorker.ts",
+        "src/latency/loadedLatencyWorker.ts"
+      ]
+    },
+    "packages/production": {
+      "entry": ["bin/*.js", "scripts/*.mjs", "test/*.js"]
+    },
+    "packages/create-app": {
+      "entry": ["bin/*.js", "scripts/*.mjs", "test/*.js"]
+    }
+  }
+}
