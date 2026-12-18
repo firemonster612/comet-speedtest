@@ -1,8 +1,5 @@
 {
-  "maxLines": {
-    "packages/create-app/bin/create-comet-speedtest-app.js": 495,
-    "packages/create-app/scripts/prepare-templates.mjs": 600
-  },
+  "maxLines": {},
   "rawTimers": {},
   "effects": {
     "apps/playground/src/app/PlaygroundApp.tsx": 3,

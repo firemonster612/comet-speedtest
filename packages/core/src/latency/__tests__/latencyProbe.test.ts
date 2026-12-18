@@ -1,7 +1,13 @@
 import type { NormalizedLatencyConfig } from "@comet-speedtest/config";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { aggregateLatency, probeReachability } from "../latencyProbe";
+import type { LatencySample } from "../../results/resultTypes";
+import {
+  aggregateLatency,
+  LatencyCollector,
+  probeReachability,
+  runIdleLatency,
+} from "../latencyProbe";
 
 const config = {
   enabled: true,
@@ -9,12 +15,17 @@ const config = {
   timeoutMs: 50,
   idleRequests: 1,
   loadedIntervalMs: 750,
-} as unknown as NormalizedLatencyConfig;
+  reachabilityCheck: true,
+} as NormalizedLatencyConfig;
 
 const previousFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = previousFetch;
 });
+
+function sample(latencyMs: number, ok: boolean): LatencySample {
+  return { phase: "idle", startedAtMs: 0, endedAtMs: latencyMs, latencyMs, ok };
+}
 
 describe("probeReachability", () => {
   it("reports reachable when the server answers, even with a non-2xx status", async () => {
@@ -46,8 +57,6 @@ describe("probeReachability", () => {
   });
 
   it("reports unreachable when the connection hangs past the timeout", async () => {
-    // A connection that never settles but honors the abort signal — the hung /
-    // firewalled case. The probe's own timeout aborts it.
     globalThis.fetch = ((_input, init: RequestInit | undefined) =>
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener(
@@ -87,13 +96,51 @@ describe("probeReachability", () => {
   });
 });
 
-describe("aggregateLatency IQM", () => {
-  it("computes the fractional central-half mean for 3 samples", () => {
+describe("aggregateLatency and idle probes", () => {
+  it("collects, forwards, excludes failed samples, and computes RFC 3393 jitter", () => {
+    const emitted: number[] = [];
+    const collector = new LatencyCollector((entry) => emitted.push(entry.latencyMs));
+    collector.record(sample(10, true));
+    collector.record(sample(30, true));
+    collector.record(sample(999, false));
+    collector.record(sample(20, true));
+
+    expect(emitted).toEqual([10, 30, 999, 20]);
+    expect(collector.count).toBe(4);
+    const result = collector.aggregate();
+    expect(result.meanMs).toBe(20);
+    // Successful series [10, 30, 20]: deltas |30-10|=20, |20-30|=10 -> mean 15.
+    expect(result.jitterMs).toBe(15);
+    expect(result.samples).toHaveLength(4);
+    expect(aggregateLatency([]).jitterMs).toBeNull();
+    expect(aggregateLatency([sample(10, true)]).jitterMs).toBeNull();
+  });
+
+  it("computes the fractional central-half IQM for 3 samples", () => {
     const agg = aggregateLatency([
-      { phase: "idle", startedAtMs: 0, endedAtMs: 10, latencyMs: 10, ok: true },
-      { phase: "idle", startedAtMs: 50, endedAtMs: 60, latencyMs: 10, ok: true },
-      { phase: "idle", startedAtMs: 100, endedAtMs: 200, latencyMs: 100, ok: true },
+      sample(10, true),
+      sample(10, true),
+      sample(100, true),
     ]);
     expect(agg.iqmMs).toBeCloseTo(25, 6);
+  });
+
+  it("aborts idle latency without returning failed samples", async () => {
+    globalThis.fetch = (async (_input, init) =>
+      new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        setTimeout(() => resolve(new Response(null, { status: 204 })), 50);
+      })) as typeof fetch;
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      runIdleLatency(
+        "https://speed.example.test/latency",
+        config,
+        () => {},
+        controller.signal,
+      ),
+    ).rejects.toThrow("Run aborted");
   });
 });
