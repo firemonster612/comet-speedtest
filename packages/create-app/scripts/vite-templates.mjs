@@ -71,7 +71,6 @@ const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  optimizeDeps: { exclude: ["@comet-speedtest/core"] },
   resolve: { alias: { "@": resolve(projectRoot, "src") } },
   build: { sourcemap: true },
 });
@@ -204,7 +203,6 @@ start?.addEventListener("click", async () => {
     viteConfig: `import { defineConfig } from "vite";
 
 export default defineConfig({
-  optimizeDeps: { exclude: ["@comet-speedtest/core"] },
   build: { sourcemap: true },
 });
 `,

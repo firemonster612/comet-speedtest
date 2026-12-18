@@ -1,16 +1,19 @@
 # Comet
 
-The Comet speed test project is split into a core library and an optional production-ready application.
+Browser-first internet speed test toolkit and deployable web app.
 
-The core library is meant as a building block for YOUR speed test client. It facilitates the implementation of performant throughput testing, latency testing, and formatting for the results of your internet tests.
+Comet separates measurement from UI: `@comet-speedtest/core` handles multi-worker throughput measurement, steady-state estimation, idle and loaded latency (median, IQM, jitter), bufferbloat grading, and connection quality scoring, while the production app gives you a branded static site configured through a single JSON file.
 
-The production app, on the other hand, is for those who don't want to build their own client. It is simple to deploy and easy to brand. It is meant as an easy solution for those without a specific need for a custom client or those who want to see what the library can do.
+## Pick your path
 
-## Quick Start
+| Goal                                               | Start with                                                       |
+| -------------------------------------------------- | ---------------------------------------------------------------- |
+| Branded speed test site, config-only (no app code) | `pnpm create @comet-speedtest/app my-speedtest` (Deployable)     |
+| Branded speed test site with editable UI source    | `pnpm create @comet-speedtest/app my-speedtest --source`         |
+| Custom React client                                | `pnpm add @comet-speedtest/core` (`@comet-speedtest/core/react`) |
+| Custom vanilla / Vue / Svelte client               | `pnpm add @comet-speedtest/core`                                 |
 
-### Production app
-
-Create a deployable Comet project:
+## Quick start: deployable app
 
 ```sh
 pnpm create @comet-speedtest/app my-speedtest
@@ -18,48 +21,27 @@ cd my-speedtest
 pnpm dev:mock   # run locally against built-in loopback endpoints
 ```
 
-Use `pnpm dev` once `public/comet.config.json` points at your real speed-test endpoints.
+Edit `public/comet.config.json` to change branding, theme, copy, endpoints, target profiles, and result submission without rebuilding the app. Reference the bundled JSON Schema (`@comet-speedtest/config/schema.json`) for editor autocomplete. See [apps/production/public/comet.config.json](apps/production/public/comet.config.json) for a full example.
 
-Choose **Deployable configured app** when you want a branded speed test page
-without app source code. The generated project owns `public/comet.config.json`
-and brand assets, while `@comet-speedtest/production` provides the
-`comet-speedtest` commands:
+Once `public/comet.config.json` points at your real endpoints:
 
 ```sh
-pnpm check
-pnpm build
-pnpm preview
+pnpm check      # validate config structure (does not hit endpoints)
+pnpm build      # output static site to dist/
+pnpm preview    # preview dist/ locally
 ```
 
-Choose **Source app based on the Comet UI** when you like the production UI and
-want to own and modify a copied source tree. That mode creates a standalone Vite
-app with the UI copied into `src/comet-ui`; it does not depend on a public UI
-package.
+## Quick start: library
 
-Deploy the built app as a static site and serve a runtime config file at
-`/comet.config.json`. The app loads that config at startup, uses the configured
-speed-test endpoints and target profiles, runs the speed test widget, and can
-submit a result record when result submission is configured. Also host speed test
-endpoints on the same domain (for CORS, unless you have a custom CORS setup)
-such as:
-
-- `/speedtest/download/large.bin`
-- `/speedtest/upload`
-- `/speedtest/latency`
-
-Edit `/comet.config.json` to set the brand, theme, content, speed-test targets, target profiles, target selection, test knobs, and result submission behavior. Branding changes do not require rebuilding the app when they are handled through runtime config. An example config is provided at [apps/production/public/comet.config.json](apps/production/public/comet.config.json)
-
-### Use the library
-
-Install `@comet-speedtest/core` (you only need `@comet-speedtest/config` separately if you load or validate `comet.config.json` yourself):
+Install `@comet-speedtest/core` (add `@comet-speedtest/config` only if you load or validate `comet.config.json` yourself):
 
 ```sh
-pnpm add @comet-speedtest/core   # pnpm
-npm install @comet-speedtest/core   # npm
-bun add @comet-speedtest/core   # bun
+pnpm add @comet-speedtest/core
 ```
 
-Create a speed test, subscribe to state updates, and run it:
+Works in Vite, Webpack, Next.js (client components), and other bundlers with zero worker configuration.
+
+### Vanilla / any framework
 
 ```ts
 import { createSpeedTest } from "@comet-speedtest/core";
@@ -72,60 +54,79 @@ const speedTest = createSpeedTest({
   },
 });
 
-const stopListening = speedTest.subscribe((state, event) => {
+const unsubscribe = speedTest.subscribe((state, event) => {
   console.log(event.type, state.phase, state.latestSample?.bitsPerSecond);
 });
 
 const outcome = await speedTest.run();
-stopListening();
+unsubscribe();
 
 if (outcome.ok) {
   console.log(outcome.result);
 }
 ```
 
-> **Vite users:** exclude `@comet-speedtest/core` from dependency pre-bundling so its Web Workers resolve cleanly in `vite dev`:
->
-> ```ts
-> // vite.config.ts
-> export default defineConfig({
->   optimizeDeps: { exclude: ["@comet-speedtest/core"] },
-> });
-> ```
+### React (`@comet-speedtest/core/react`)
 
-## Project Files
+```tsx
+import { useSpeedTest } from "@comet-speedtest/core/react";
 
-- License: MIT. See [LICENSE](LICENSE).
-- Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md).
-- Release notes: see [CHANGELOG.md](CHANGELOG.md).
-- Library docs: see [docs/library/](docs/library/).
+export function SpeedTestButton() {
+  const { state, result, error, start, stop } = useSpeedTest({
+    targets: {
+      download: "/speedtest/download/large.bin",
+      upload: "/speedtest/upload",
+      latency: "/speedtest/latency",
+    },
+  });
 
-## Workspace
+  const running = state.status === "running";
+  return (
+    <div>
+      <button onClick={() => (running ? stop() : void start())}>
+        {running ? "Stop" : "Start"}
+      </button>
+      {result?.download ? (
+        <p>{(result.download.bitsPerSecond / 1e6).toFixed(1)} Mbps down</p>
+      ) : null}
+      {error ? <p>{error.message}</p> : null}
+    </div>
+  );
+}
+```
 
-- `packages/config` (published library): runtime config schema, defaults,
-  validation, normalization, and export helpers.
-- `packages/core` (published library): measurement engine, transport resolution,
-  sampling math, latency aggregation, worker protocol, and diagnostics.
-- `packages/production` (published deployable app commands): the
-  `comet-speedtest` CLI and bundled static production app used by deployable
-  generated projects.
-- `packages/create-app` (published project generator): creates deployable,
-  source, or core-library projects without a maintained template source tree.
-- `internal/ui` (private internal design system, not published): source-owned
-  React UI primitives, controller hook, widget, result display, charts, and
-  errors.
-- `apps/production` (private deployable source/template): static
-  customer-facing app that loads `/comet.config.json`.
-- `apps/playground` (private): live config editor and preview workbench. Supports
-  `?config=/path/to/profile.json`.
-- `examples/nginx`: HTTPS + HTTP/2 endpoint and static hosting examples (HTTP/2 is recommended; HTTP/1.1 works as a fallback but is not recommended).
+## Endpoints, HTTP/2, and HTTP/1.1
 
-## Commands
+Serve your app and test endpoints over **HTTPS with HTTP/2** (recommended) so full-duplex streaming uploads share one TLS connection. **HTTP/1.1 is supported automatically as a fallback** via `xhr-chunked` uploads.
+
+Configure upload transport behavior under `test.upload` in `comet.config.json` or `createSpeedTest(...)`:
+
+| Mode                                 | Config                                            | Behavior                                                                                                                  |
+| ------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Auto + HTTP/1.1 fallback (default)   | `transport: "auto", allowFallback: true`          | Uses `fetch-stream` on HTTP/2+ browsers; automatically falls back to `xhr-chunked` on HTTP/1.1 servers or Safari/Firefox. |
+| Force HTTP/1.1 (`xhr-chunked`)       | `transport: "xhr-chunked"`                        | Uses chunked XHR uploads directly without attempting `fetch-stream`.                                                      |
+| Require HTTP/2 (`fetch-stream` only) | `transport: "fetch-stream", allowFallback: false` | Fails with `transport-unsupported` or `upload-failed` instead of falling back.                                            |
+
+See [examples/nginx](examples/nginx) for a ready-to-adapt HTTPS + HTTP/2 NGINX configuration (which also accepts HTTP/1.1 clients automatically) and [docs/library/config.md](docs/library/config.md#targets) for the full endpoint and CORS contract.
+
+## Packages
+
+| Package                       | Role                                                                                                            | Docs                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `@comet-speedtest/core`       | Speed test engine, React hook (`/react`), diagnostics (`/diagnostics`), deterministic test adapter (`/testing`) | [README](packages/core/README.md) · [Guide](docs/library/core.md)     |
+| `@comet-speedtest/config`     | Runtime config validation, normalization, export, and JSON Schema                                               | [README](packages/config/README.md) · [Guide](docs/library/config.md) |
+| `@comet-speedtest/production` | `comet-speedtest` CLI (`dev`, `dev --mock`, `check`, `build`, `preview`) and bundled app                        | [README](packages/production/README.md)                               |
+| `@comet-speedtest/create-app` | Project scaffolding CLI (`deployable`, `source`, `core`)                                                        | [README](packages/create-app/README.md)                               |
+
+Internal workspace packages (not published): `internal/ui` (first-party React UI copied into `--source` apps), `apps/production` (deployable app source), and `apps/playground` (live config workbench).
+
+## Contributing and local development
 
 ```sh
 pnpm install
-pnpm check
-pnpm build
-pnpm dev            # playground (The prod app with a dev tools sidebar for debugging and dev work.)
-pnpm dev:prod       # the static customer-facing app
+pnpm dev            # playground workbench (live config editor + widget preview)
+pnpm dev:prod       # static production app
+pnpm check          # format, lint, dead-code, guardrails, typecheck, unit, build, browser, package smoke
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), and [LICENSE](LICENSE) (MIT).

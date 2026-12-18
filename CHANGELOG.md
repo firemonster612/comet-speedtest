@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `@comet-speedtest/core/react` exports `useSpeedTest`, the hook the bundled UI
+  uses. `react` (18+) is an optional peer dependency.
+
+### Changed
+
+- Vite no longer needs `optimizeDeps: { exclude: ["@comet-speedtest/core"] }`.
+  When worker URLs can't resolve (Vite dev pre-bundling, or a bundler that drops
+  worker assets), core falls back to inline Blob workers. Those load as a lazy
+  chunk, so production bundles don't pay for them.
+
 ## 0.2.0 - 2026-10-12
 
 This release fixes measurement accuracy, run lifecycle and config bugs found in a

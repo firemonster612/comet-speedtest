@@ -181,7 +181,11 @@ function checkRawEffects(sourceFiles) {
   const pattern = /\buse(?:Layout)?Effect\s*\(/g;
 
   for (const { rel, content } of sourceFiles) {
-    if (!rel.startsWith("apps/") && !rel.startsWith("internal/")) {
+    if (
+      !rel.startsWith("apps/") &&
+      !rel.startsWith("internal/") &&
+      !rel.startsWith("packages/core/src/react")
+    ) {
       continue;
     }
     const count = [...content.matchAll(pattern)].length;
@@ -255,13 +259,23 @@ function checkLayerImports(sourceFiles) {
         );
       }
       if (
+        rel.startsWith("packages/core/src/") &&
+        !rel.startsWith("packages/core/src/react") &&
+        specifier === "react"
+      ) {
+        violations.push(
+          `${rel}: only packages/core/src/react* may import "react". Core engine must stay framework-agnostic.`,
+        );
+      }
+      if (
         rel === "packages/core/src/index.ts" &&
         (specifier.includes("syntheticAdapter") ||
           specifier.includes("./testing") ||
-          specifier.includes("./diagnostics"))
+          specifier.includes("./diagnostics") ||
+          specifier.includes("./react"))
       ) {
         violations.push(
-          `${rel}: root @comet-speedtest/core must not re-export "${specifier}" (ADR 0001). Export it on /diagnostics or /testing instead.`,
+          `${rel}: root @comet-speedtest/core must not re-export "${specifier}" (ADR 0001). Export it on /diagnostics, /react, or /testing instead.`,
         );
       }
     }

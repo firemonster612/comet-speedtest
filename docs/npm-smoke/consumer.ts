@@ -7,6 +7,7 @@ import {
   type SpeedTestResult,
 } from "@comet-speedtest/core";
 import { detectCapabilities } from "@comet-speedtest/core/diagnostics";
+import { type UseSpeedTestResult, useSpeedTest } from "@comet-speedtest/core/react";
 import {
   createTestSpeedTest,
   SyntheticMeasurementAdapter,
@@ -55,6 +56,9 @@ void selectTarget({
   strategy: "forced",
   targetId: "local",
 });
+
+const useHook: (input: typeof config) => UseSpeedTestResult = useSpeedTest;
+void useHook;
 
 declare const result: SpeedTestResult;
 void createResultRecord(result);

@@ -1,24 +1,27 @@
+// @vitest-environment jsdom
 import {
   normalizeConfig,
   type NormalizedSpeedTestConfig,
 } from "@comet-speedtest/config";
+import { act, Activity, StrictMode, useEffect } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
+
+import { useSpeedTest } from "../../react";
 import type {
   RunOutcome,
   SpeedTestConfig,
   SpeedTestEngine,
-} from "@comet-speedtest/core";
+} from "../../results/resultTypes";
 import {
   createTestSpeedTest,
   type DeterministicPhaseAdapter,
   type IdleLatencyOptions,
   type PhaseOptions,
   SyntheticMeasurementAdapter,
-} from "@comet-speedtest/core/testing";
-import { act, Activity, StrictMode, useEffect } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
+} from "../../testing";
 
-import { useSpeedTestController } from "./useSpeedTestController";
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 interface PendingPhase {
   options: PhaseOptions;
@@ -79,8 +82,8 @@ interface TrackedEngine {
 const engines: TrackedEngine[] = [];
 let adapter = new ControllableAdapter();
 
-vi.mock("@comet-speedtest/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@comet-speedtest/core")>();
+vi.mock("../../index", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../index")>();
   return {
     ...actual,
     createSpeedTest: vi.fn((config: SpeedTestConfig) => {
@@ -93,13 +96,13 @@ vi.mock("@comet-speedtest/core", async (importOriginal) => {
   };
 });
 
-describe("useSpeedTestController", () => {
+describe("useSpeedTest", () => {
   let host: HTMLDivElement;
   let root: Root;
-  let controller: ReturnType<typeof useSpeedTestController>;
+  let controller: ReturnType<typeof useSpeedTest>;
 
   function Harness({ config }: { config: NormalizedSpeedTestConfig }) {
-    controller = useSpeedTestController(config);
+    controller = useSpeedTest(config);
     return null;
   }
 
@@ -262,7 +265,7 @@ describe("useSpeedTestController", () => {
   });
 
   function AutoStartHarness({ config }: { config: NormalizedSpeedTestConfig }) {
-    controller = useSpeedTestController(config);
+    controller = useSpeedTest(config);
     const { start } = controller;
     useEffect(() => {
       void start();

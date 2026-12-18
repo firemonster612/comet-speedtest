@@ -36,6 +36,7 @@ const consumerEntryPoints = [
   "@comet-speedtest/config",
   "@comet-speedtest/core",
   "@comet-speedtest/core/diagnostics",
+  "@comet-speedtest/core/react",
   "@comet-speedtest/core/testing",
 ];
 
@@ -92,6 +93,9 @@ async function checkConsumer(root, tarballs) {
   await writePackageJson(root, {
     [packageNames.config]: `file:${tarballs.config}`,
     [packageNames.core]: `file:${tarballs.core}`,
+    // The optional peer of @comet-speedtest/core/react.
+    react: "19.2.7",
+    "@types/react": "19.2.17",
   });
   await installFromTarballs(root, tarballs);
   await copyFile(

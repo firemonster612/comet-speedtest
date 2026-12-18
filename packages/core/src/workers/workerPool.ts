@@ -10,19 +10,15 @@ export class WorkerPool {
 
   constructor(private readonly onEvent: (event: WorkerEvent) => void) {}
 
-  start(id: string, worker: Worker, command: WorkerCommand): void {
-    worker.onmessage = (message: MessageEvent<WorkerEvent>) => {
-      this.onEvent(message.data);
-    };
-    worker.onerror = (event) => {
-      this.onEvent({
-        type: "error",
-        workerId: id,
-        error: { message: event.message },
-      });
-    };
-    this.workers.push({ id, worker });
-    worker.postMessage(command);
+  start(
+    id: string,
+    worker: Worker,
+    command: WorkerCommand,
+    fallback?: () => Promise<Worker | null>,
+  ): void {
+    const managed: ManagedWorker = { id, worker };
+    this.workers.push(managed);
+    this.attach(managed, command, fallback);
   }
 
   stop(reason: string): void {
@@ -39,5 +35,54 @@ export class WorkerPool {
 
   size(): number {
     return this.workers.length;
+  }
+
+  private attach(
+    managed: ManagedWorker,
+    command: WorkerCommand,
+    fallback?: () => Promise<Worker | null>,
+  ): void {
+    let receivedMessage = false;
+    const { worker } = managed;
+    worker.onmessage = (message: MessageEvent<WorkerEvent>) => {
+      receivedMessage = true;
+      this.onEvent(message.data);
+    };
+    worker.onerror = (event) => {
+      if (!receivedMessage && fallback) {
+        void this.retry(managed, command, fallback, event.message);
+      } else {
+        this.reportError(managed.id, event.message);
+      }
+    };
+    worker.postMessage(command);
+  }
+
+  /** Swap a worker that failed to load (before its first message) for the fallback. */
+  private async retry(
+    managed: ManagedWorker,
+    command: WorkerCommand,
+    fallback: () => Promise<Worker | null>,
+    message: string,
+  ): Promise<void> {
+    const failed = managed.worker;
+    failed.onmessage = null;
+    failed.onerror = null;
+    failed.terminate();
+    const retryWorker = await fallback().catch(() => null);
+    if (!this.workers.includes(managed)) {
+      retryWorker?.terminate();
+      return;
+    }
+    if (!retryWorker) {
+      this.reportError(managed.id, message);
+      return;
+    }
+    managed.worker = retryWorker;
+    this.attach(managed, command);
+  }
+
+  private reportError(workerId: string, message: string): void {
+    this.onEvent({ type: "error", workerId, error: { message } });
   }
 }

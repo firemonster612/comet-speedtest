@@ -20,6 +20,10 @@ class FakeWorker {
   emit(event: WorkerEvent): void {
     this.onmessage?.({ data: event } as MessageEvent<WorkerEvent>);
   }
+
+  emitError(message: string): void {
+    this.onerror?.({ message } as ErrorEvent);
+  }
 }
 
 describe("WorkerPool", () => {
@@ -66,5 +70,50 @@ describe("WorkerPool", () => {
     worker.emit({ type: "ready", workerId: "upload-0" });
 
     expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  const command = {
+    type: "start-download" as const,
+    job: { workerId: "download-0", target: "/d", runId: "run-1" },
+  };
+
+  it("retries with the fallback worker when the primary fails before ready, but not after", async () => {
+    const events: WorkerEvent[] = [];
+    const pool = new WorkerPool((event) => events.push(event));
+    const primary = new FakeWorker();
+    const fallback = new FakeWorker();
+
+    pool.start("download-0", primary as unknown as Worker, command, async () => {
+      return fallback as unknown as Worker;
+    });
+    primary.emitError("404");
+    await vi.waitFor(() => expect(fallback.messages).toEqual([command]));
+
+    expect(primary.terminated).toBe(true);
+    expect(events).toEqual([]);
+
+    fallback.emit({ type: "ready", workerId: "download-0" });
+    fallback.emitError("runtime crash");
+    expect(events).toEqual([
+      { type: "ready", workerId: "download-0" },
+      { type: "error", workerId: "download-0", error: { message: "runtime crash" } },
+    ]);
+  });
+
+  it("terminates a fallback worker that arrives after the pool stopped", async () => {
+    const pool = new WorkerPool(() => {});
+    const primary = new FakeWorker();
+    const fallback = new FakeWorker();
+    let resolveFallback = (_worker: Worker) => {};
+
+    pool.start("download-0", primary as unknown as Worker, command, () => {
+      return new Promise<Worker>((resolve) => (resolveFallback = resolve));
+    });
+    primary.emitError("404");
+    pool.stop("done");
+    resolveFallback(fallback as unknown as Worker);
+
+    await vi.waitFor(() => expect(fallback.terminated).toBe(true));
+    expect(fallback.messages).toEqual([]);
   });
 });
