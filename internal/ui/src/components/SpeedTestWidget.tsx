@@ -34,7 +34,6 @@ export function SpeedTestWidget(props: {
 }) {
   const { onError, onResult, onStart } = props;
   const callbacksRef = useRef({ onError, onResult });
-  callbacksRef.current = { onError, onResult };
   useApplyTheme(props.theme);
   const controller = useSpeedTestController(props.config);
   const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
@@ -108,7 +107,15 @@ export function SpeedTestWidget(props: {
       : content.restartLabel;
 
   return (
-    <section className="ls-widget @container/widget" data-status={status}>
+    <section
+      ref={(node) => {
+        if (node) {
+          callbacksRef.current = { onError, onResult };
+        }
+      }}
+      className="ls-widget @container/widget"
+      data-status={status}
+    >
       <header className="ls-brand">
         {brand.logoUrl ? (
           <img

@@ -138,15 +138,20 @@ describe("aggregateLatency and idle probes", () => {
 
   it("aborts in-flight idle latency without emitting failed samples", async () => {
     const controller = new AbortController();
+    const callerReason = new Error("user cancelled");
     const emitted: LatencySample[] = [];
     let fetchCalls = 0;
+    let fetchSignal: AbortSignal | undefined;
     globalThis.fetch = (async (_input, init) => {
       fetchCalls += 1;
+      fetchSignal = init?.signal ?? undefined;
       return new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), {
-          once: true,
-        });
-        queueMicrotask(() => controller.abort());
+        init?.signal?.addEventListener(
+          "abort",
+          () => reject(init.signal?.reason ?? new Error("aborted")),
+          { once: true },
+        );
+        queueMicrotask(() => controller.abort(callerReason));
       });
     }) as typeof fetch;
 
@@ -159,6 +164,8 @@ describe("aggregateLatency and idle probes", () => {
       ),
     ).rejects.toThrow("Run aborted");
     expect(fetchCalls).toBe(1);
+    expect(fetchSignal?.aborted).toBe(true);
+    expect(fetchSignal?.reason).toBe(callerReason);
     expect(emitted).toEqual([]);
   });
 });

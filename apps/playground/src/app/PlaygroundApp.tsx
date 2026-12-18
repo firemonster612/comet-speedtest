@@ -31,8 +31,10 @@ import { ThroughputPanel } from "../panels/ThroughputPanel";
 import { PlaygroundConfigBench, SECTIONS, type Tab } from "./PlaygroundConfigBench";
 import {
   completeRuntimeConfig,
+  endpointProbeKey,
   loadSavedState,
   persistSavedState,
+  probeConfiguredEndpoints,
 } from "./playgroundState";
 
 import "./playground.css";
@@ -69,6 +71,14 @@ function PreviewThemeToggle({
       <span>{current.label}</span>
     </Button>
   );
+}
+
+function DismissibleErrorNotice({ error }: { error: Error }) {
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) {
+    return null;
+  }
+  return <ErrorNotice error={error} onDismiss={() => setDismissed(true)} />;
 }
 
 function DismissibleValidationAlert({
@@ -150,7 +160,9 @@ export function PlaygroundApp() {
     );
   });
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [fetched, setFetched] = useState<RuntimeConfig | null>(null);
+  const [fetched, setFetched] = useState<{ url: string; config: RuntimeConfig } | null>(
+    null,
+  );
   const [draft, setDraft] = useState<RuntimeConfig>(() => {
     const saved = savedStateRef.current;
     const savedUrl = saved?.configUrl ?? "/comet.config.json";
@@ -166,10 +178,12 @@ export function PlaygroundApp() {
     return completeRuntimeConfig(defaultRuntimeConfig);
   });
   const [error, setError] = useState<Error | null>(null);
-  const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
   const [resetNonce, setResetNonce] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [probeResult, setProbeResult] = useState<string>("");
+  const [probeResult, setProbeResult] = useState<{
+    key: string;
+    output: string;
+  } | null>(null);
   const [previewScheme, setPreviewScheme] = useState<PreviewScheme>("config");
 
   useEffect(() => {
@@ -178,21 +192,20 @@ export function PlaygroundApp() {
     loadRuntimeConfig({ url: configUrl, signal: controller.signal })
       .then((runtime) => {
         const complete = completeRuntimeConfig(runtime);
-        setFetched(complete);
+        setFetched({ url: configUrl, config: complete });
         if (restoreDraftRef.current) {
           restoreDraftRef.current = false;
         } else {
           setDraft(complete);
         }
         setError(null);
-        setDismissedErrorKey(null);
       })
       .catch((nextError: unknown) => {
         if (!controller.signal.aborted) {
           const resolved =
             nextError instanceof Error ? nextError : new Error(String(nextError));
+          setFetched((current) => (current?.url === configUrl ? null : current));
           setError(resolved);
-          setDismissedErrorKey(null);
         }
       })
       .finally(() => {
@@ -212,8 +225,10 @@ export function PlaygroundApp() {
   const validationMessage = validation.issues
     .map((issue) => `${issue.path}: ${issue.message}`)
     .join(" ");
-  const loadErrorKey = error ? errorKey(error) : null;
   const validationKey = validation.ok ? null : validationMessage;
+  const fetchedForUrl = fetched?.url === configUrl ? fetched.config : null;
+  const targetsKey = endpointProbeKey(draft);
+  const visibleProbeResult = probeResult?.key === targetsKey ? probeResult.output : "";
   const normalized = useMemo(() => {
     if (!validation.ok) {
       return null;
@@ -241,35 +256,14 @@ export function PlaygroundApp() {
   }
 
   async function probeEndpoints(): Promise<void> {
-    const targets = draft.targets;
-    const checks = [
-      ["download", targets.download, "HEAD"],
-      [
-        "latency",
-        targets.latency ?? targets.download,
-        draft.test?.latency?.method ?? "HEAD",
-      ],
-      ["upload", targets.upload, "OPTIONS"],
-    ] as const;
-    const lines = await Promise.all(
-      checks.map(async ([label, target, method]) => {
-        try {
-          const response = await fetch(new URL(target, location.href), {
-            method,
-            cache: "no-store",
-          });
-          return `${label}: ${response.status} ${response.statusText || "OK"}`;
-        } catch (nextError) {
-          return `${label}: ${nextError instanceof Error ? nextError.message : String(nextError)}`;
-        }
-      }),
-    );
-    setProbeResult(lines.join("\n"));
+    const key = targetsKey;
+    const output = await probeConfiguredEndpoints(draft);
+    setProbeResult({ key, output });
   }
 
   function resetToFetched(): void {
-    if (fetched) {
-      setDraft(fetched);
+    if (fetchedForUrl) {
+      setDraft(fetchedForUrl);
     }
   }
 
@@ -281,7 +275,7 @@ export function PlaygroundApp() {
             config={draft}
             onProbe={() => void probeEndpoints()}
             onUpdate={update}
-            probeResult={probeResult}
+            probeResult={visibleProbeResult}
           />
         );
       case "throughput":
@@ -304,7 +298,7 @@ export function PlaygroundApp() {
           <ConfigPanel
             config={draft}
             configUrl={configUrl}
-            hasFetched={fetched !== null}
+            hasFetched={fetchedForUrl !== null}
             onImport={importConfig}
             onConfigUrlChange={setConfigUrl}
             onReloadConfig={() => setReloadNonce((current) => current + 1)}
@@ -328,10 +322,10 @@ export function PlaygroundApp() {
                   <AlertDescription>Loading runtime config…</AlertDescription>
                 </Alert>
               ) : null}
-              {error && loadErrorKey !== dismissedErrorKey ? (
-                <ErrorNotice
+              {error ? (
+                <DismissibleErrorNotice
                   error={error}
-                  onDismiss={() => setDismissedErrorKey(loadErrorKey)}
+                  key={`${configUrl}:${reloadNonce}`}
                 />
               ) : null}
               {!validation.ok ? (
@@ -366,6 +360,7 @@ export function PlaygroundApp() {
             <Button
               onClick={() => {
                 setDraft(completeRuntimeConfig(defaultRuntimeConfig));
+                setProbeResult(null);
                 setResetNonce((current) => current + 1);
               }}
               type="button"
@@ -386,8 +381,4 @@ export function PlaygroundApp() {
       </main>
     </CometThemeProvider>
   );
-}
-
-function errorKey(error: Error): string {
-  return `${error.name}:${error.message}`;
 }
