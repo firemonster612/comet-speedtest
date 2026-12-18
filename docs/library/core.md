@@ -389,6 +389,11 @@ a support ticket or a bug report:
 - `requestedTransports` / `actualTransports` - the transport you asked for versus
   the one that ran (`"fetch-stream"` or `"xhr-chunked"`), per direction.
 - `fallbackReasons` - why a transport fell back, if it did.
+- `httpProtocol` - the HTTP protocol each direction ran over (`"h2"`,
+  `"http/1.1"`, `"h3"`), read from `PerformanceResourceTiming.nextHopProtocol`
+  of the workers' finished requests, or of the page's own requests to the same
+  origin when none finished during the phase. `null` when unknown: cross-origin
+  endpoints must send `Timing-Allow-Origin` for the browser to expose it.
 
 ### Runtime upload fallback (HTTP/2 recommended, HTTP/1.1 fallback)
 

@@ -166,6 +166,28 @@ export function unresolvableUrlIssue(
   }
 }
 
+/** A link target: empty for none, otherwise an http(s) URL (never `javascript:`). */
+export function linkUrlIssue(
+  issues: ValidationIssue[],
+  path: string,
+  value: unknown,
+  baseUrl: string,
+): void {
+  if (typeof value !== "string" || value === "") {
+    return;
+  }
+  if (
+    !isResolvableUrl(value, baseUrl) ||
+    !/^https?:$/.test(new URL(value, baseUrl).protocol)
+  ) {
+    issues.push({
+      path,
+      message: `Expected an http(s) URL, got ${JSON.stringify(value)}.`,
+      severity: "error",
+    });
+  }
+}
+
 export function urlIssue(
   issues: ValidationIssue[],
   path: string,

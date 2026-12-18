@@ -266,4 +266,14 @@ describe("validateConfig", () => {
       }),
     );
   });
+
+  it.each([
+    ["javascript:alert(1)", false],
+    ["data:text/html,hi", false],
+    ["https://isp.example/", true],
+    ["/home", true],
+    ["", true],
+  ])("brand.homeUrl %j is valid: %s", (homeUrl, ok) => {
+    expect(validateConfig({ ...minimal, brand: { homeUrl } }).ok).toBe(ok);
+  });
 });

@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-18
 
 ### Added
 
 - `@comet-speedtest/core/react` exports `useSpeedTest`, the hook the bundled UI
   uses. `react` (18+) is an optional peer dependency.
+- `result.diagnostics.httpProtocol` records the HTTP protocol each direction ran
+  over (`"h2"`, `"http/1.1"`, `"h3"`). Cross-origin endpoints must send
+  `Timing-Allow-Origin` for the browser to expose it; otherwise it is `null`.
+- `brand.logoDarkUrl` (logo for the dark color scheme) and `brand.homeUrl`
+  (where the logo links; http(s) only) in `comet.config.json`.
 
 ### Changed
 
@@ -13,6 +18,19 @@
   When worker URLs can't resolve (Vite dev pre-bundling, or a bundler that drops
   worker assets), core falls back to inline Blob workers. Those load as a lazy
   chunk, so production bundles don't pay for them.
+- `SpeedTestDiagnostics` gains the required `httpProtocol` field, so code that
+  builds diagnostics objects by hand must add it.
+
+### Fixed
+
+- `@comet-speedtest/config/schema.json` now ships in the package. 0.2.0 declared
+  the export without the file.
+
+### Docs
+
+- Upload endpoints must answer the reachability probe (`HEAD`, or `GET` when
+  `test.latency.method` is `"GET"`). A `403`/`405` still counts as reachable, but
+  the browser logs it as a console error.
 
 ## 0.2.0 - 2026-10-12
 

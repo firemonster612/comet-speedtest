@@ -33,6 +33,7 @@ function result(overrides: Partial<SpeedTestResult> = {}): SpeedTestResult {
       requestedTransports: { download: "fetch-stream", upload: "xhr-chunked" },
       actualTransports: { download: "fetch-stream", upload: "xhr-chunked" },
       measurementBasis: { download: "final", upload: "final" },
+      httpProtocol: { download: "h2", upload: "h2" },
       fallbackReasons: [],
       workersRequested: { download: 1, upload: 1 },
       workersStarted: { download: 1, upload: 1 },

@@ -3,6 +3,7 @@ import {
   enumIssue,
   integerIssue,
   isRecord,
+  linkUrlIssue,
   loadedLatencyIssue,
   metadataIssue,
   nullableIntegerIssue,
@@ -102,6 +103,10 @@ export function validateConfig(
       case "nullableUrl":
         nullableStringIssue(issues, path, value);
         unresolvableUrlIssue(issues, path, value, baseUrl);
+        break;
+      case "linkUrl":
+        optionalStringIssue(issues, path, value);
+        linkUrlIssue(issues, path, value, baseUrl);
         break;
       case "boolean":
         booleanIssue(issues, path, value);

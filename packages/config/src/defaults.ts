@@ -4,6 +4,8 @@ export const defaultRuntimeConfig: RuntimeConfig = {
   brand: {
     name: "Comet",
     logoUrl: "",
+    logoDarkUrl: "",
+    homeUrl: "",
     faviconUrl: "",
     serverLabel: "",
   },

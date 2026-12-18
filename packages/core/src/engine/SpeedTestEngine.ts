@@ -157,6 +157,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           controller.signal,
         );
         diagnostics.workersStarted.download = downloadResult.workersStarted;
+        diagnostics.httpProtocol.download = downloadResult.httpProtocol ?? null;
         diagnostics.errors.push(...downloadResult.workerErrors);
         this.emitEvent({
           type: "phase-complete",
@@ -179,6 +180,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           controller.signal,
         );
         diagnostics.workersStarted.upload = uploadResult.workersStarted;
+        diagnostics.httpProtocol.upload = uploadResult.httpProtocol ?? null;
         diagnostics.errors.push(...uploadResult.workerErrors);
         this.emitEvent({
           type: "phase-complete",

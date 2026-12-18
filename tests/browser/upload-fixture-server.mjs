@@ -10,6 +10,7 @@ createServer((request, response) => {
   response.setHeader("access-control-allow-origin", "*");
   response.setHeader("access-control-allow-methods", "GET, HEAD, POST, OPTIONS");
   response.setHeader("access-control-allow-headers", "content-type");
+  response.setHeader("timing-allow-origin", "*");
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
   if (request.method === "GET" && pathname === "/uploads") {
     response.setHeader("content-type", "application/json");

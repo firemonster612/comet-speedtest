@@ -21,6 +21,7 @@ function runtimeFieldNode(
   const node: JsonSchemaNode = { title: field.label };
   switch (field.kind) {
     case "string":
+    case "linkUrl":
       node.type = "string";
       break;
     case "nullableString":
