@@ -38,6 +38,53 @@ test("playground loads a profile, edits config, and runs a test", async ({ page 
   await expect(page.locator(".ls-results")).toBeVisible();
 });
 
+test("playground recovers fetched configs after transient 503 failures", async ({
+  page,
+}) => {
+  let primaryCalls = 0;
+  let otherCalls = 0;
+  await page.route("http://127.0.0.1:4174/primary.json", async (route) => {
+    primaryCalls += 1;
+    if (primaryCalls === 1) {
+      await route.fulfill({ status: 503, body: "unavailable" });
+      return;
+    }
+    await route.fulfill({
+      contentType: "application/json",
+      json: {
+        targets: { download: "/primary/download.bin", upload: "/primary/upload" },
+      },
+    });
+  });
+  await page.route("http://127.0.0.1:4174/other.json", async (route) => {
+    otherCalls += 1;
+    if (otherCalls === 1) {
+      await route.fulfill({ status: 503, body: "unavailable" });
+      return;
+    }
+    await route.fulfill({
+      contentType: "application/json",
+      json: { targets: { download: "/other/download.bin", upload: "/other/upload" } },
+    });
+  });
+
+  await page.goto("http://127.0.0.1:4174/?config=/primary.json");
+  await expect(page.getByText("Load failed")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel("Download URL")).toHaveValue("/primary/download.bin");
+
+  await page.getByRole("tab", { name: "Config" }).click();
+  await page.getByLabel("Config URL").fill("/other.json");
+  await expect(page.getByText("Load failed")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Endpoints" }).click();
+  await page.getByLabel("Upload URL").fill("/edited/upload");
+
+  await page.goto("http://127.0.0.1:4174/");
+  await expect(page.getByLabel("Download URL")).toHaveValue("/other/download.bin");
+});
+
 async function routeFixtureSpeedTest(page: Page): Promise<void> {
   await page.route("http://127.0.0.1:4174/comet.config.json", async (route) => {
     await route.fulfill({

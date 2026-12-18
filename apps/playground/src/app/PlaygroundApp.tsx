@@ -75,8 +75,11 @@ export function PlaygroundApp() {
     return { config: completeRuntimeConfig(defaultRuntimeConfig), restoredUrl: null };
   });
   const restoreDraftUrlRef = useRef<string | null>(initialDraft.restoredUrl);
-  const [draftState, setDraftState] = useState<{ url: string; config: RuntimeConfig }>({
-    url: configUrl,
+  const [draftState, setDraftState] = useState<{
+    url: string | null;
+    config: RuntimeConfig;
+  }>({
+    url: initialDraft.restoredUrl,
     config: initialDraft.config,
   });
   const draft = draftState.config;
@@ -170,7 +173,7 @@ export function PlaygroundApp() {
 
   function update(mutator: (config: RuntimeConfig) => RuntimeConfig): void {
     setDraftState((current) => ({
-      url: configUrl,
+      url: current.url,
       config: mutator(structuredClone(current.config)),
     }));
   }
