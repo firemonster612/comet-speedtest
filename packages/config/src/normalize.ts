@@ -17,6 +17,18 @@ import { normalizeTestSelection } from "./selection";
 import { defaultBaseUrl } from "./urls";
 import { validateConfig } from "./validateRuntimeConfig";
 
+/** Every config `normalizeConfig` returned. Copies of one, even frozen, are not. */
+const normalizedConfigs = new WeakSet<object>();
+
+/**
+ * True only for a config `normalizeConfig` (or `normalizeConfigWithTargets`)
+ * returned. An edited copy carries the original's `diagnostics` but isn't one,
+ * so callers normalize it again instead of trusting its `configHash`.
+ */
+export function isNormalizedConfig(value: unknown): value is NormalizedSpeedTestConfig {
+  return typeof value === "object" && value !== null && normalizedConfigs.has(value);
+}
+
 function deepFreeze<T>(value: T): T {
   if (typeof value !== "object" || value === null || Object.isFrozen(value)) {
     return value;
@@ -215,7 +227,7 @@ export function normalizeConfig(
   };
 
   const configHash = fnv1a(stableStringify(normalizedWithoutDiagnostics));
-  return deepFreeze({
+  const normalized = deepFreeze({
     ...normalizedWithoutDiagnostics,
     diagnostics: {
       source: options.source ?? "object",
@@ -224,6 +236,8 @@ export function normalizeConfig(
       normalizedAt: new Date().toISOString(),
     },
   } as NormalizedSpeedTestConfig);
+  normalizedConfigs.add(normalized);
+  return normalized;
 }
 
 export function normalizeConfigWithTargets(

@@ -179,6 +179,38 @@ describe("useSpeedTest", () => {
     expect(controller.config.targets.download).toBe("https://b.example.test/d");
   });
 
+  it("keys an edited copy of a normalized config by its contents, not its diagnostics", async () => {
+    const base = normalizeConfig(
+      { targets: { download: "/one", upload: "/u" } },
+      { baseUrl: "https://x.example.test/" },
+    );
+    // A host that edits and re-creates the copy on every render, with fresh
+    // diagnostics each time (as re-normalizing would give).
+    const edited = (download: string, normalizedAt: string) => ({
+      ...base,
+      targets: { ...base.targets, download },
+      diagnostics: { ...base.diagnostics, normalizedAt },
+    });
+    mount();
+    await act(async () => {
+      root.render(<Harness config={edited("https://x.example.test/two", "1")} />);
+    });
+    await act(async () => {
+      root.render(<Harness config={edited("https://x.example.test/two", "2")} />);
+    });
+    expect(engines).toHaveLength(1);
+    expect(controller.config.targets.download).toBe("https://x.example.test/two");
+
+    // Freezing a copy doesn't make it a normalized config.
+    await act(async () => {
+      root.render(
+        <Harness config={Object.freeze(edited("https://x.example.test/three", "3"))} />,
+      );
+    });
+    expect(engines).toHaveLength(2);
+    expect(controller.config.targets.download).toBe("https://x.example.test/three");
+  });
+
   it("returns ok outcomes on completion and failure, and null on concurrent starts", async () => {
     mount();
     await act(async () => {

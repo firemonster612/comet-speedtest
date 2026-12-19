@@ -1,7 +1,9 @@
-import type { NormalizedSpeedTestConfig } from "@comet-speedtest/config";
+import {
+  isNormalizedConfig,
+  type NormalizedSpeedTestConfig,
+} from "@comet-speedtest/config";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { isNormalizedConfig } from "../engine/engineConfig";
 import { createSpeedTest, type SpeedTestOptions } from "../index";
 import type {
   LatencySample,
@@ -243,7 +245,10 @@ export function useSpeedTest(
 function ignore(): void {}
 
 function signatureConfig(config: SpeedTestConfig): string {
-  return isNormalizedConfig(config)
-    ? config.diagnostics.configHash
-    : JSON.stringify(config);
+  if (isNormalizedConfig(config)) {
+    return config.diagnostics.configHash;
+  }
+  // An edited copy carries the original's diagnostics, including when it was
+  // normalized; leave them out so re-creating the same copy keeps the engine.
+  return JSON.stringify({ ...config, diagnostics: undefined });
 }
