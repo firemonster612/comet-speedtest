@@ -1,0 +1,20 @@
+diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
+index a1a1f7b..56be740 100644
+--- a/packages/core/src/engine/SpeedTestEngine.ts
++++ b/packages/core/src/engine/SpeedTestEngine.ts
+@@ -220,13 +220,13 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+    * `result` or `error` listener may synchronously start the next run.
+    */
+   private settleRun(outcome: RunOutcome, aborted: boolean): void {
+-    this.activeController = null;
+-    this.state = settledState(this.state, outcome, aborted);
+     this.emitEvent(
+       outcome.ok
+         ? { type: "result", result: outcome.result }
+         : { type: "error", error: outcome.error },
+     );
++    this.activeController = null;
++    this.state = settledState(this.state, outcome, aborted);
+   }
+ 
+   private failSelection(error: unknown): RunOutcome {

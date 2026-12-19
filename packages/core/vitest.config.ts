@@ -8,6 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    exclude: ["dist/**", "node_modules/**"],
+    // Trace recorders run only under `pnpm formal` (vitest.trace.config.ts).
+    exclude: ["dist/**", "node_modules/**", "src/**/*.trace.test.ts"],
   },
 });

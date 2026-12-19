@@ -31,3 +31,28 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: pnpm exec playwright install --with-deps chromium firefox
       - run: pnpm check
+
+  # `pnpm check` above runs the quick TLA-ts checks. This job adds TLC at the
+  # larger bounds with action coverage, the Apalache inductive invariants, and
+  # the regression patches (docs/formal-verification.md).
+  formal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.8.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/comet-formal
+          key: formal-tools-${{ hashFiles('formal/tools.json') }}
+      - run: pnpm formal

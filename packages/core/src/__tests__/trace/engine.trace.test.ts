@@ -1,0 +1,477 @@
+/**
+ * Records traces of the real SpeedTestEngine for trace validation against
+ * formal/engine/EngineTrace.tla. `pnpm formal` runs this file with
+ * vitest.trace.config.ts and reads each scenario's trace from `task.meta`.
+ *
+ * Every line is an observation a caller of the public API can make: a run(),
+ * stop() or adapter callback the scenario makes, an event the engine
+ * dispatches, or how a run() promise settles.
+ */
+import { describe, it, type TaskMeta } from "vitest";
+
+import type { RuntimeConfig, SpeedTestRunPhase } from "../../config";
+import type { SpeedTestEngine, SpeedTestEvent } from "../../results/resultTypes";
+import {
+  createTestSpeedTest,
+  type DeterministicPhaseAdapter,
+  type IdleLatencyOptions,
+  PartialThroughputPhaseError,
+  type PhaseOptions,
+  SyntheticMeasurementAdapter,
+} from "../../testing";
+
+interface TraceLine {
+  k: string;
+  r?: number;
+  p?: string;
+  a?: number;
+  ps?: string[];
+}
+
+declare module "vitest" {
+  interface TaskMeta {
+    /** The spec constants this trace is checked under, then its observations. */
+    trace?: [{ constants: Record<string, number | boolean[]> }, ...TraceLine[]];
+  }
+}
+
+type Phase = SpeedTestRunPhase;
+/** Browser capabilities and config, as EngineRun's FetchChoices, XhrChoices and FallbackChoices. */
+interface Caps {
+  fetch?: boolean;
+  xhr?: boolean;
+  fallback?: boolean;
+}
+type Selection = Phase[] | "invalid";
+
+/** One adapter call: the emit callbacks and the promise the engine awaits. */
+interface AdapterCall {
+  r: number;
+  p: Phase;
+  a: number;
+  idle?: IdleLatencyOptions;
+  phase?: PhaseOptions;
+  resolve: (value: never) => void;
+  reject: (error: unknown) => void;
+  settled: boolean;
+}
+
+const synthetic = new SyntheticMeasurementAdapter();
+const quietSink = { sample() {}, window() {}, latency() {} };
+const LOGGED_EVENTS = [
+  "start",
+  "phase-start",
+  "phase-complete",
+  "phase-reset",
+  "sample",
+  "latency-sample",
+  "result",
+  "error",
+] as const satisfies readonly SpeedTestEvent["type"][];
+
+/** Let the engine run its continuations (adapter results, promise settlements). */
+async function settle(): Promise<void> {
+  for (let tick = 0; tick < 3; tick += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+class EngineRecorder implements DeterministicPhaseAdapter {
+  readonly trace: TraceLine[] = [];
+  readonly engine: SpeedTestEngine;
+  private readonly calls: AdapterCall[] = [];
+  private readonly runIds = new Map<string, number>();
+  private runCalls = 0;
+  private calling = 0;
+  private readonly caps: Required<Caps>;
+
+  constructor({ fetch = true, xhr = true, fallback = true }: Caps) {
+    this.caps = { fetch, xhr, fallback };
+    const config: RuntimeConfig = {
+      targets: { download: "/d", upload: "/u", latency: "/l" },
+      test: {
+        latency: { enabled: false },
+        upload: { transport: "auto", allowFallback: fallback },
+        sampling: { samplesPerWindow: 1, measuredWindowCount: 1, warmupWindowCount: 0 },
+      },
+    };
+    this.engine = createTestSpeedTest(config, {
+      measurementAdapter: this,
+      capabilities: {
+        fetchResponseStreaming: true,
+        fetchRequestStreaming: fetch,
+        xhrUpload: xhr,
+        workers: true,
+        abortController: true,
+      },
+    });
+    // Registered before any scenario listener, so dispatch order is log order.
+    for (const type of LOGGED_EVENTS) {
+      this.engine.on(type, (event) => this.logEvent(event));
+    }
+  }
+
+  runIdleLatency(options: IdleLatencyOptions) {
+    return this.track("idle-latency", { idle: options });
+  }
+
+  runPhase(options: PhaseOptions) {
+    return this.track(options.phase, { phase: options });
+  }
+
+  private track(p: Phase, options: Pick<AdapterCall, "idle" | "phase">) {
+    const r = this.currentRun();
+    const a = this.calls.filter((call) => call.r === r && call.p === p).length + 1;
+    return new Promise<never>((resolve, reject) => {
+      this.calls.push({ r, p, a, ...options, resolve, reject, settled: false });
+    });
+  }
+
+  private currentRun(): number {
+    const { runId } = this.engine.getState();
+    return (runId && this.runIds.get(runId)) || this.calling;
+  }
+
+  private logEvent(event: SpeedTestEvent): void {
+    switch (event.type) {
+      case "start":
+        this.runIds.set(event.runId, this.calling);
+        this.trace.push({ k: "start", r: this.calling });
+        return;
+      case "phase-start":
+      case "phase-complete":
+      case "phase-reset":
+        this.trace.push({ k: event.type, r: this.currentRun(), p: event.phase });
+        return;
+      case "sample":
+        this.trace.push({ k: "sample", r: this.currentRun(), p: event.sample.phase });
+        return;
+      case "latency-sample":
+        this.trace.push({
+          k: "sample",
+          r: this.currentRun(),
+          p: event.sample.phase === "idle" ? "idle-latency" : event.sample.phase,
+        });
+        return;
+      case "result":
+        this.trace.push({ k: "result", r: this.currentRun(), p: "complete" });
+        return;
+      case "error":
+        this.trace.push({
+          k: "error",
+          r: this.currentRun(),
+          p: this.engine.getState().status,
+        });
+        return;
+      default:
+        return;
+    }
+  }
+
+  call(selection: Selection): void {
+    this.runCalls += 1;
+    const r = this.runCalls;
+    const ps = selection === "invalid" ? ["invalid"] : selection;
+    this.trace.push({ k: "call", r, ps });
+    // Names the run for "start" and for failSelection's error, which carry no runId.
+    this.calling = r;
+    this.engine
+      .run({ selection: { phases: selection === "invalid" ? [] : selection } })
+      .then(
+        (outcome) => {
+          const completed = outcome.ok ? null : outcome.partial?.completedPhases;
+          this.trace.push({
+            k: "returned",
+            r,
+            p: outcome.ok ? "ok" : "fail",
+            ps: [
+              ...(completed?.idleLatency ? ["idle-latency"] : []),
+              ...(completed?.download ? ["download"] : []),
+              ...(completed?.upload ? ["upload"] : []),
+            ],
+          });
+        },
+        (error: unknown) => {
+          const code = (error as { code?: string }).code;
+          this.trace.push({ k: code === "run-active" ? "rejected" : "threw", r });
+        },
+      );
+  }
+
+  /** The recorded trace, headed by the EngineRun constants it is checked under. */
+  finish(): NonNullable<TaskMeta["trace"]> {
+    const constants = {
+      MaxCalls: this.runCalls,
+      FetchChoices: [this.caps.fetch],
+      XhrChoices: [this.caps.xhr],
+      FallbackChoices: [this.caps.fallback],
+    };
+    return [{ constants }, ...this.trace];
+  }
+
+  stop(): void {
+    this.trace.push({ k: "stop" });
+    this.engine.stop();
+  }
+
+  /** The adapter call in flight (or the given earlier one). */
+  private find(p: Phase, a?: number, r?: number): AdapterCall {
+    const call = [...this.calls]
+      .reverse()
+      .find(
+        (item) =>
+          item.p === p &&
+          (a === undefined || item.a === a) &&
+          (r === undefined || item.r === r),
+      );
+    if (!call) {
+      throw new Error(`no adapter call for ${p}`);
+    }
+    return call;
+  }
+
+  async ok(p: Phase): Promise<void> {
+    const call = this.find(p);
+    const signal = new AbortController().signal;
+    const value = call.idle
+      ? await synthetic.runIdleLatency({ ...call.idle, signal, emit: () => {} })
+      : await synthetic.runPhase({ ...call.phase!, signal, emit: quietSink });
+    call.settled = true;
+    call.resolve(value as never);
+    await settle();
+  }
+
+  async fail(p: Phase, withPartial = false): Promise<void> {
+    const call = this.find(p);
+    const signal = new AbortController().signal;
+    const error = withPartial
+      ? new PartialThroughputPhaseError(
+          "failed with data",
+          await synthetic.runPhase({ ...call.phase!, signal, emit: quietSink }),
+        )
+      : new Error(`${p} failed`);
+    call.settled = true;
+    call.reject(error);
+    await settle();
+  }
+
+  emit(p: Phase, a?: number, r?: number): void {
+    const call = this.find(p, a, r);
+    this.trace.push({ k: "emit", r: call.r, p, a: call.a });
+    if (call.idle) {
+      call.idle.emit({
+        phase: "idle",
+        startedAtMs: 0,
+        endedAtMs: 1,
+        latencyMs: 1,
+        ok: true,
+      });
+      return;
+    }
+    call.phase!.emit.sample({
+      phase: call.phase!.phase,
+      startedAtMs: 0,
+      endedAtMs: 1,
+      durationMs: 1,
+      bytes: 1,
+      bitsPerSecond: 8,
+      warmup: false,
+      workerBreakdown: [],
+    });
+  }
+}
+
+type Scenario = (rec: EngineRecorder) => Promise<void>;
+
+const ALL: Phase[] = ["idle-latency", "download", "upload"];
+
+const scenarios: Record<string, [Caps, Scenario]> = {
+  "full run with in-flight samples": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      rec.emit("idle-latency");
+      await rec.ok("idle-latency");
+      rec.emit("download");
+      await rec.ok("download");
+      rec.emit("upload");
+      await rec.ok("upload");
+    },
+  ],
+  "late emits from finished phases are dropped": [
+    {},
+    async (rec) => {
+      rec.call(["download", "upload"]);
+      await settle();
+      await rec.ok("download");
+      rec.emit("download");
+      await rec.fail("upload");
+      rec.emit("upload", 1);
+      rec.emit("upload", 2);
+      await rec.ok("upload");
+      rec.emit("upload", 2);
+    },
+  ],
+  "upload fallback, then later runs start on xhr": [
+    {},
+    async (rec) => {
+      rec.call(["upload"]);
+      await settle();
+      await rec.fail("upload");
+      await rec.ok("upload");
+      rec.call(["upload"]);
+      await settle();
+      await rec.fail("upload");
+    },
+  ],
+  "failed xhr retry leaves later runs on fetch": [
+    {},
+    async (rec) => {
+      rec.call(["upload"]);
+      await settle();
+      await rec.fail("upload");
+      await rec.fail("upload");
+      rec.call(["upload"]);
+      await settle();
+      await rec.ok("upload");
+    },
+  ],
+  "stop during the fetch upload blocks the fallback": [
+    {},
+    async (rec) => {
+      rec.call(["download", "upload"]);
+      await settle();
+      await rec.ok("download");
+      rec.stop();
+      await rec.fail("upload", true);
+    },
+  ],
+  "stop during download keeps completed phases": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      await rec.ok("idle-latency");
+      rec.stop();
+      rec.stop();
+      await rec.fail("download");
+      rec.stop();
+    },
+  ],
+  "stopped adapter that still succeeds": [
+    {},
+    async (rec) => {
+      rec.call(["download", "upload"]);
+      await settle();
+      rec.stop();
+      await rec.ok("download");
+    },
+  ],
+  "stop from the start listener": [
+    {},
+    async (rec) => {
+      rec.engine.on("start", () => rec.stop());
+      rec.call(ALL);
+      await settle();
+    },
+  ],
+  "stop from the finalize listener": [
+    {},
+    async (rec) => {
+      rec.engine.on("phase-start", (event) => {
+        if (event.phase === "finalize") {
+          rec.stop();
+        }
+      });
+      rec.call(["download"]);
+      await settle();
+      await rec.ok("download");
+    },
+  ],
+  "run() while a run is active is rejected": [
+    {},
+    async (rec) => {
+      rec.call(["download"]);
+      await settle();
+      rec.call(["upload"]);
+      await settle();
+      await rec.ok("download");
+      rec.call(["download"]);
+      await settle();
+      await rec.ok("download");
+    },
+  ],
+  "next run started from the result listener": [
+    {},
+    async (rec) => {
+      let rerun = true;
+      rec.engine.on("result", () => {
+        if (rerun) {
+          rerun = false;
+          rec.call(["download"]);
+        }
+      });
+      rec.call(["download"]);
+      await settle();
+      await rec.ok("download");
+      await rec.ok("download");
+    },
+  ],
+  "invalid selection, then a valid run": [
+    {},
+    async (rec) => {
+      rec.call("invalid");
+      await settle();
+      rec.call(["idle-latency"]);
+      await settle();
+      await rec.fail("idle-latency");
+    },
+  ],
+  "download fails with partial data": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      await rec.ok("idle-latency");
+      await rec.fail("download", true);
+    },
+  ],
+  "no fetch upload streaming starts on xhr": [
+    { fetch: false },
+    async (rec) => {
+      rec.call(["upload"]);
+      await settle();
+      await rec.fail("upload");
+    },
+  ],
+  "fallback disabled": [
+    { fallback: false },
+    async (rec) => {
+      rec.call(["upload"]);
+      await settle();
+      await rec.fail("upload");
+    },
+  ],
+  "no upload transport at all": [
+    { fetch: false, xhr: false },
+    async (rec) => {
+      rec.call(["download", "upload"]);
+      await settle();
+      rec.call(["download"]);
+      await settle();
+      await rec.ok("download");
+    },
+  ],
+};
+
+describe("engine traces", () => {
+  for (const [name, [caps, scenario]] of Object.entries(scenarios)) {
+    it(name, async ({ task }) => {
+      const rec = new EngineRecorder(caps);
+      await scenario(rec);
+      await settle();
+      task.meta.trace = rec.finish();
+    });
+  }
+});

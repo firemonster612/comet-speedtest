@@ -8,7 +8,8 @@
         "scripts/*.mjs",
         "vitest-react-setup.ts",
         "workspace-vite-aliases.ts"
-      ]
+      ],
+      "ignoreBinaries": ["java"]
     },
     "packages/core": {
       "entry": [
@@ -17,7 +18,8 @@
         "src/download/fetchStreamDownloadWorker.ts",
         "src/upload/fetchStreamUploadWorker.ts",
         "src/upload/xhrChunkedUploadWorker.ts",
-        "src/latency/loadedLatencyWorker.ts"
+        "src/latency/loadedLatencyWorker.ts",
+        "vitest.trace.config.ts"
       ]
     },
     "packages/mock": {

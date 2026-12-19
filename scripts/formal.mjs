@@ -1,0 +1,334 @@
+// Runs every formal check in formal/<check>/ (see docs/formal-verification.md).
+//
+//   pnpm formal:quick  TLA-ts, no Java (part of `pnpm check`): the model, each
+//                      spec mutant (must fail), each reachability witness (must
+//                      be reached), and trace validation of the real code.
+//   pnpm formal        all of that, plus TLC at the larger bounds with action
+//                      coverage, Apalache inductive invariants, and regression
+//                      patches (the patched code's trace must be rejected).
+//
+// Exits non-zero on any unexpected result.
+import { spawn } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { formalChecks } from "./formal-sync-config.mjs";
+import { jvmTools, TLA_TS } from "./formal-tools.mjs";
+import { CORE, patchedCore, recordTraces, writeTraceModule } from "./formal-traces.mjs";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const quick = process.argv.includes("--quick");
+const work = mkdtempSync(join(tmpdir(), "comet-formal-"));
+const results = [];
+
+// Each checker process is single-threaded except TLC, so run them side by side.
+const slots = availableParallelism();
+let running = 0;
+const waiting = [];
+function limited(task) {
+  return new Promise((done, fail) => {
+    waiting.push(() => task().then(done, fail));
+    pump();
+  });
+}
+function pump() {
+  while (running < slots && waiting.length > 0) {
+    running += 1;
+    waiting
+      .shift()()
+      .finally(() => {
+        running -= 1;
+        pump();
+      });
+  }
+}
+
+function exec(cmd, args, cwd) {
+  return limited(
+    () =>
+      new Promise((done) => {
+        const child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+        let output = "";
+        child.stdout.on("data", (chunk) => (output += chunk));
+        child.stderr.on("data", (chunk) => (output += chunk));
+        child.on("error", (error) => done({ code: -1, output: String(error) }));
+        child.on("close", (code) => done({ code, output }));
+      }),
+  );
+}
+
+/** "pass", the name of the violated property, or "error" (parse error, crash). */
+function verdict(output) {
+  const violated = output.match(
+    /(?:Invariant|Temporal property|Action property) (\w+) (?:is|was) violated/,
+  );
+  if (violated) {
+    return violated[1];
+  }
+  return output.includes("No error has been found") ? "pass" : "error";
+}
+
+function record(check, stage, name, expected, got, output = "") {
+  results.push({ check, stage, name, expected, got, ok: expected === got, output });
+}
+
+/** A fresh directory holding the check's .tla files (and any extra files). */
+let jobs = 0;
+function jobDir(check, files = {}) {
+  jobs += 1;
+  const dir = join(work, `${check.name}-${jobs}`);
+  mkdirSync(dir, { recursive: true });
+  for (const file of readdirSync(check.dir).filter((name) => name.endsWith(".tla"))) {
+    copyFileSync(join(check.dir, file), join(dir, file));
+  }
+  for (const [name, content] of Object.entries(files)) {
+    writeFileSync(join(dir, name), content);
+  }
+  return dir;
+}
+
+function tlaTs(dir, spec, cfg) {
+  return exec(process.execPath, [TLA_TS, "-config", cfg, `${spec}.tla`], dir);
+}
+
+function loadChecks() {
+  return formalChecks(root).map(({ name, dir, config }) => {
+    const spec = readFileSync(join(dir, `${config.spec}.tla`), "utf8");
+    const cfg = readFileSync(join(dir, `${config.spec}.cfg`), "utf8");
+    return {
+      ...config,
+      name,
+      dir,
+      source: spec,
+      cfg,
+      // The model's CONSTANTS block, reused for mutant and witness configs.
+      constants: cfg.slice(0, cfg.indexOf("SPECIFICATION")),
+      witnesses: [...spec.matchAll(/^(W_\w+) ==/gm)].map((match) => match[1]),
+    };
+  });
+}
+
+async function modelCheck(check) {
+  const dir = jobDir(check, { [`${check.spec}.cfg`]: check.cfg });
+  const { output } = await tlaTs(dir, check.spec, `${check.spec}.cfg`);
+  record(check.name, "model (TLA-ts)", check.spec, "pass", verdict(output), output);
+}
+
+async function mutant(check, { property, change, find, replace }) {
+  const occurrences = check.source.split(find).length - 1;
+  if (occurrences !== 1) {
+    record(
+      check.name,
+      "mutants",
+      change,
+      property,
+      `find matched ${occurrences} times`,
+    );
+    return;
+  }
+  // Temporal and action properties are listed under PROPERTIES in the model.
+  const kind = new RegExp(`^PROPERTIES .*\\b${property}\\b`, "m").test(check.cfg)
+    ? "PROPERTY"
+    : "INVARIANT";
+  const dir = jobDir(check, {
+    [`${check.spec}.tla`]: check.source.replace(find, replace),
+    "Mutant.cfg": `${check.constants}SPECIFICATION Spec\n${kind} ${property}\nCHECK_DEADLOCK FALSE\n`,
+  });
+  const { output } = await tlaTs(dir, check.spec, "Mutant.cfg");
+  record(check.name, "mutants", change, property, verdict(output), output);
+}
+
+async function witness(check, name) {
+  const dir = jobDir(check, {
+    "Witness.cfg": `${check.constants}INIT Init\nNEXT Next\nINVARIANT ${name}\nCHECK_DEADLOCK FALSE\n`,
+  });
+  const { output } = await tlaTs(dir, check.spec, "Witness.cfg");
+  record(check.name, "witnesses", name, name, verdict(output), output);
+}
+
+/** "accepted" when some spec behaviour produces the whole trace. */
+async function validate(check, trace) {
+  const dir = jobDir(check);
+  writeTraceModule(dir, check.traces, trace.lines);
+  const { output } = await tlaTs(
+    dir,
+    check.traces.traceSpec,
+    `${check.traces.traceSpec}.cfg`,
+  );
+  const got = verdict(output);
+  return got === "TraceUnmatched" ? "accepted" : got === "pass" ? "rejected" : "error";
+}
+
+async function traceValidation(check) {
+  const traces = await recordTraces(
+    root,
+    check.traces.recorder,
+    resolve(root, CORE),
+    join(work, `${check.name}-traces`),
+  );
+  await Promise.all(
+    traces.map(async (trace) => {
+      const got = await validate(check, trace);
+      record(check.name, "traces", trace.name, "accepted", got, `trace: ${trace.file}`);
+    }),
+  );
+}
+
+async function tlcFull(check, tlc) {
+  const dir = jobDir(check, {
+    [`${check.spec}Full.cfg`]: readFileSync(
+      join(check.dir, `${check.spec}Full.cfg`),
+      "utf8",
+    ),
+  });
+  const { output } = await exec(
+    "java",
+    [
+      "-XX:+UseParallelGC",
+      "-cp",
+      tlc,
+      "tlc2.TLC",
+      "-workers",
+      "auto",
+      "-coverage",
+      "1",
+      "-metadir",
+      join(dir, "states"),
+      "-config",
+      `${check.spec}Full.cfg`,
+      `${check.spec}.tla`,
+    ],
+    dir,
+  );
+  record(
+    check.name,
+    "model (TLC)",
+    `${check.spec}Full`,
+    "pass",
+    verdict(output),
+    output,
+  );
+  // The last coverage report lists each action as "<Name line ...>: distinct:total".
+  const report = output.slice(output.lastIndexOf("The coverage statistics"));
+  for (const [, action, distinct] of report.matchAll(
+    /^<(\w+) line [^>]*>: (\d+):\d+$/gm,
+  )) {
+    if (action !== "Init") {
+      record(
+        check.name,
+        "coverage",
+        action,
+        "fires",
+        distinct === "0" ? "dead" : "fires",
+      );
+    }
+  }
+}
+
+/**
+ * Init => IndInv, IndInv /\ Next => IndInv', IndInv => Safety, under the
+ * spec's ConstInit bounds. The last two start from IndInvStart, IndInv with
+ * the observation variable emptied (see the spec for why that is sound).
+ */
+async function apalache(check, bin) {
+  const steps = [
+    ["Init => IndInv", "Init", "IndInv", "0"],
+    ["IndInv /\\ Next => IndInv'", "IndInvStart", "IndInv", "1"],
+    ["IndInv => Safety", "IndInvStart", "Safety", "0"],
+  ];
+  await Promise.all(
+    steps.map(async ([name, init, inv, length]) => {
+      const dir = jobDir(check);
+      const { code, output } = await exec(
+        bin,
+        [
+          "check",
+          "--cinit=ConstInit",
+          `--init=${init}`,
+          `--inv=${inv}`,
+          `--length=${length}`,
+          `--out-dir=${join(dir, "out")}`,
+          `${check.spec}.tla`,
+        ],
+        dir,
+      );
+      const got = code === 0 && output.includes("NoError") ? "holds" : "fails";
+      record(check.name, "inductive (Apalache)", name, "holds", got, output);
+    }),
+  );
+}
+
+async function regression(check, { bug, patch, scenario }) {
+  const dir = join(work, `${check.name}-${patch.replace(/\W+/g, "-")}`);
+  const copy = await patchedCore(root, join(check.dir, patch), dir);
+  const traces = await recordTraces(
+    root,
+    check.traces.recorder,
+    copy,
+    join(dir, "traces"),
+  );
+  const trace = traces.find((item) => item.name === scenario);
+  const got = trace ? await validate(check, trace) : `no "${scenario}" trace`;
+  record(
+    check.name,
+    "regressions",
+    bug.split(":")[0],
+    "rejected",
+    got,
+    trace?.file ?? "",
+  );
+}
+
+const checks = loadChecks();
+const tools = quick ? null : await jvmTools();
+await Promise.all(
+  checks.flatMap((check) => [
+    modelCheck(check),
+    traceValidation(check),
+    ...check.mutants.map((item) => mutant(check, item)),
+    ...check.witnesses.map((name) => witness(check, name)),
+    ...(tools
+      ? [
+          tlcFull(check, tools.tlc),
+          apalache(check, tools.apalache),
+          ...check.regressions.map((item) => regression(check, item)),
+        ]
+      : []),
+  ]),
+);
+
+const stages = Map.groupBy(results, (row) => `${row.check}\t${row.stage}`);
+console.log(
+  `\nFormal checks (${quick ? "quick: TLA-ts" : "full: TLA-ts, TLC, Apalache"})\n`,
+);
+console.log("check     stage                   passed");
+for (const [key, rows] of stages) {
+  const [check, stage] = key.split("\t");
+  const passed = rows.filter((row) => row.ok).length;
+  console.log(`${check.padEnd(10)}${stage.padEnd(24)}${passed}/${rows.length}`);
+}
+const failures = results.filter((row) => !row.ok);
+for (const row of failures) {
+  console.error(
+    `\nFAIL ${row.check} ${row.stage}: ${row.name}\n  expected ${row.expected}, got ${row.got}\n` +
+      row.output.split("\n").slice(-40).join("\n"),
+  );
+}
+if (failures.length > 0) {
+  console.error(
+    `\n${failures.length} unexpected result(s). Work files kept in ${work}`,
+  );
+  process.exit(1);
+}
+rmSync(work, { recursive: true, force: true });
+console.log(`\nAll ${results.length} formal results as expected.`);

@@ -1,0 +1,170 @@
+# Formal verification
+
+Comet's riskiest code is concurrent: runs, stops, adapter callbacks and promise
+settlements interleave at every `await`. This layer checks those state machines
+with real model checkers. It does not use property tests or fuzzers: the
+randomized invariants in `packages/core/src/__tests__/properties.test.ts` are
+ordinary unit tests.
+
+| Check                                 | Code                                       | Status                                    |
+| ------------------------------------- | ------------------------------------------ | ----------------------------------------- |
+| [`formal/engine/`](../formal/engine/) | `SpeedTestEngine` run lifecycle            | Model checked, inductive, trace validated |
+| Worker pool                           | `workers/workerPool.ts`, `createWorker.ts` | Pending                                   |
+| React hook                            | `react/useSpeedTest.ts`                    | Pending                                   |
+
+## Commands
+
+```sh
+pnpm formal:quick   # TLA-ts only, no Java; part of `pnpm check`
+pnpm formal         # everything; needs Java 17+ (CI's `formal` job)
+node scripts/formal-tools.mjs   # fetch TLC and Apalache ahead of time
+```
+
+`pnpm formal:quick` runs, for each check: the model at small bounds, every spec
+mutant (each must fail), every reachability witness (each must be reached), and
+trace validation of the real TypeScript. `pnpm formal` adds TLC at larger
+bounds with action coverage, the Apalache inductive checks, and the regression
+patches. Both print a summary table and exit non-zero on any unexpected result.
+
+Tools are pinned: TLA-ts (`tla` 0.0.22) as a devDependency, TLC 1.7.4 and
+Apalache 0.63.0 in [`formal/tools.json`](../formal/tools.json) with SHA-256
+hashes. `scripts/formal-tools.mjs` downloads them to `~/.cache/comet-formal`
+(or `$COMET_FORMAL_CACHE`) and checks the hashes.
+
+## Engine run lifecycle
+
+[`EngineRun.tla`](../formal/engine/EngineRun.tla) models `SpeedTestEngine.run()`
+as the synchronous slices between its awaits, plus the calls a caller or
+adapter can make at any time: `run()`, `stop()`, an adapter result, an adapter
+callback. Each step records what it makes observable (dispatched events,
+`run()` settling) in `out`, which is what trace validation matches.
+
+### Properties
+
+| Property                     | Rule                                                                                                            | Tools                 | Mutant TLC catches                                        | Witnesses                                          | Regressions caught            |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------- | -------------------------------------------------- | ----------------------------- |
+| `SingleActiveRun`            | The engine never has two runs in flight; a concurrent `run()` is rejected                                       | TLA-ts, TLC, Apalache | `run()` skips the `RunActiveError` guard                  | `W_RejectedWhileRunning`                           |                               |
+| `OneTerminalPerRun`          | Each run settles once; every event comes from a live run, none after it settled or from a rejected call         | TLA-ts, TLC, Apalache | a late adapter result after settling is still handled     | `W_InvalidSelection`                               |                               |
+| `ReleasedBeforeTerminal`     | A run releases the engine before publishing `result`/`error`, so a listener can start the next run              | TLA-ts, TLC, Apalache | `settleRun` publishes before recording the terminal state | `W_RunFromTerminalListener`                        | #4 settle before publishing   |
+| `StoppedRunNeverSucceeds`    | A stopped run never succeeds; it settles as `aborted`                                                           | TLA-ts, TLC, Apalache | no `throwIfAborted` before success                        | `W_StopBeforeFirstPhase`                           | #4 abort check before success |
+| `PhaseOrder`                 | Only selected phases start; each starts after every earlier selected phase completed; success needs all of them | TLA-ts, TLC, Apalache | upload runs before download                               |                                                    |                               |
+| `FallbackSound`              | The runtime upload fallback happens once, only from fetch-stream, never after a stop                            | TLA-ts, TLC, Apalache | the fallback ignores the abort signal                     | `W_StopDuringFetchUpload`, `W_FallbackThenSuccess` |                               |
+| `StickyFallback`             | After an xhr retry worked, later runs start on xhr                                                              | TLA-ts, TLC, Apalache | later runs retry fetch-stream                             | `W_StickyRun`                                      |                               |
+| `StickyOnlyAfterRetryWorked` | Only a successful xhr retry makes later runs skip fetch-stream (action property)                                | TLA-ts, TLC           | any successful upload marks fetch as failed               |                                                    |                               |
+| `EmitOnlyWhileOpen`          | An adapter callback is forwarded only while its own adapter call is in flight                                   | TLA-ts, TLC, Apalache | callbacks of the failed upload attempt stay open          | `W_LateEmitDropped`                                |                               |
+| `PartialSound`               | A failed run's partial result keeps every completed phase and names no phase that did not start                 | TLA-ts, TLC, Apalache | a failure drops completed phases                          | `W_PartialAfterStop`                               |                               |
+| `EveryRunSettles`            | Every started run settles and its `run()` promise resolves; every rejection arrives (liveness)                  | TLA-ts, TLC           | `run()`'s promise may never resolve                       |                                                    |                               |
+| `StopEndsRun`                | `stop()` during a run ends it as `aborted` (liveness)                                                           | TLA-ts, TLC           | an adapter ignores the abort forever                      |                                                    |                               |
+
+The mutants live in [`formal/engine/check.json`](../formal/engine/check.json):
+each is a one-line change to the spec, and the runner checks that the model
+checker reports a violation of that property. Witnesses are the `W_*`
+definitions in the spec, written as negations, so the checker must find a
+behaviour that reaches the situation. That shows the dangerous cases are
+actually explored: a `run()` during a run, a stop while the fetch-stream upload
+is pending, a run started from the previous run's `result` listener, a late
+callback from a finished phase, an upload fallback mid-run, a stop before any
+phase.
+
+### Bounds, fairness and assumptions
+
+- **Quick model** (`EngineRun.cfg`, TLA-ts in `pnpm check`): two `run()` calls,
+  a browser with every transport, fallback allowed. 105,225 distinct states.
+- **CI model** (`EngineRunFull.cfg`, TLC): two `run()` calls, every combination
+  of fetch-stream support, xhr support and `allowFallback`. 408,498 distinct
+  states, with action coverage: the runner fails if any action never fires.
+- **Inductive invariant** (`IndInv`, Apalache): three `run()` calls, every
+  capability combination. Apalache proves `Init ⇒ IndInv`,
+  `IndInv ∧ Next ⇒ IndInv'` and `IndInv ⇒ Safety`. So the safety properties hold
+  in every reachable state at any depth, not just within the model checker's
+  exploration. No action reads `out`, so the step check starts from `IndInv`
+  with `out` empty: a state's successors don't depend on its `out`.
+- **Fairness**: the engine's own continuations eventually run (weak fairness),
+  and an adapter call eventually settles. That last one is an assumption about
+  adapters: they must honour the abort signal. Callers are never assumed to
+  call `run()` or `stop()`.
+- **Abstractions**: transports are `auto`. An adapter call ends in success or
+  failure at any time, stopped or not. The reachability probe (skipped with an
+  adapter) and download transport errors count as phase failures. Samples,
+  windows and result contents aren't modelled; the sampling math belongs to the
+  Lean track. A run's record is cleared once `run()` has returned, which
+  nothing reads again; its adapter callbacks stay callable.
+
+TLAPS is not used. Apalache's inductive checks stand in for it: they prove the
+same three obligations by SMT for the stated constants, which covers every
+reachable state without hand-written proofs. Unlike TLAPS, they are bounded by
+those constants (three calls).
+
+### Trace validation
+
+The TypeScript is **not** proven to refine the spec. What links them is trace
+validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/abs/2404.16075)):
+
+1. [`engine.trace.test.ts`](../packages/core/src/__tests__/trace/engine.trace.test.ts)
+   drives the real engine (`createTestSpeedTest` with a scripted adapter) through
+   16 scenarios. They include races: a stop during the fetch-stream upload, a
+   stop from the `start` and finalize listeners, a run started from a `result`
+   listener, a `run()` during a run, late adapter callbacks, the upload
+   fallback, and every capability combination. The recorder only uses public
+   observation points: the calls it makes, the events the engine dispatches,
+   and how `run()` settles. It adds no instrumentation to product code.
+2. `scripts/formal-traces.mjs` saves each trace as NDJSON and turns it into a
+   TLA+ module.
+3. [`EngineTrace.tla`](../formal/engine/EngineTrace.tla) accepts a trace when
+   some behaviour of `EngineRun` produces exactly those observations in that
+   order. TLA-ts checks every trace.
+
+A trace the spec rejects means the code did something the spec does not allow,
+or the spec is wrong. Either way the check fails.
+
+### Regressions
+
+Each patch in `formal/engine/regressions/` puts a past bug back into a copy of
+`packages/core/src`. The runner records traces from that copy and requires the
+spec to reject the named scenario's trace.
+
+| Patch                                 | Bug                                                                                                                                | Rejected scenario                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `settle-after-publish.patch`          | #4 (88bdf95): `settleRun` emitted `result` before releasing the engine, so a `result` listener's next `run()` got `RunActiveError` | next run started from the result listener |
+| `no-abort-check-before-success.patch` | #4 (88bdf95): no abort check before success, so a `stop()` during finalize still reported a complete result                        | stop from the finalize listener           |
+
+### What isn't proved
+
+- That the TypeScript refines the spec in general. Trace validation checks the
+  16 recorded scenarios, not every execution.
+- The real worker path: `runWorkerPhase`, worker messages, and network
+  behaviour. The spec abstracts it as an adapter call; the worker pool check is
+  pending.
+- Liveness beyond the bounds (Apalache's checks are safety only), and liveness
+  of adapters that never honour the abort signal.
+
+## TLA-ts and TLC
+
+TLA-ts 0.0.22 was evaluated on the engine spec before choosing it for
+`pnpm check`:
+
+|                                                    | TLC 1.7.4                      | TLA-ts 0.0.22                         |
+| -------------------------------------------------- | ------------------------------ | ------------------------------------- |
+| Parses the spec and `.cfg` as-is                   | Yes                            | Yes                                   |
+| Quick model (105,225 states)                       | 9.2 s on 32 workers, 60 s on 1 | 6.8 s, single-threaded                |
+| CI model (408,498 states)                          | 30.3 s on 32 workers           | 14.2 s                                |
+| State counts                                       | —                              | Identical to TLC on every model tried |
+| Liveness mutant (fairness removed)                 | Caught                         | Caught                                |
+| Action-property mutant                             | Caught, same message           | Caught, same message                  |
+| Three calls, before records were cleared on return | Not run                        | Ran out of memory after 8 minutes     |
+| Action coverage (`-coverage`)                      | Fast                           | Over 5 minutes on the quick model     |
+
+TLA-ts runs without Java and agrees with TLC on these specs, so it is the
+in-check checker at small bounds. TLC runs the larger bounds and action
+coverage in CI, and Apalache the inductive checks.
+
+## Keeping checks in sync
+
+Each check's `check.json` lists the source files it models (`covers`), and
+`sync.json` beside it records their SHA-256 content hashes. `pnpm guardrails`
+fails when a covered file changes. Review the spec against the change, run
+`pnpm formal`, then `node scripts/update-formal-sync.mjs <check>`.
+
+## Lean 4 (sampling math)
+
+To be written by the Lean track.

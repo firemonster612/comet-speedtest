@@ -1,0 +1,10 @@
+{
+  "coveredFiles": {
+    "packages/core/src/engine/SpeedTestEngine.ts": "f3b3501c4ceb5710579b61201a1e38a03e67446fb48b2a62fa7e28cc711a4a5c",
+    "packages/core/src/engine/lifecycle.ts": "1427e449788fc3dd668df70d700bd31ae892e7783d9f595ee8477d29e1242260",
+    "packages/core/src/engine/runHelpers.ts": "092c4e968ca087dbe4483f4b17a47ee5697be328233d35f2045c8532e698bc80",
+    "packages/core/src/engine/phases.ts": "46fa8a78f5460a2093eb34841b2138dd6f8fcee6d3fbafc5a1ebb7536663d94c",
+    "packages/core/src/engine/eventBus.ts": "20013889d008dc340ba09582e32974789f674236af0bef49c97cd71e633b378d",
+    "packages/core/src/transport/registry.ts": "0002276cd923474bbdadbf6425c5cda8b94f418d71f64d695b921e9b806a4860"
+  }
+}
