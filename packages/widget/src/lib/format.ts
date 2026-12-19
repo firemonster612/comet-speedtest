@@ -36,6 +36,21 @@ export function speedParts(bitsPerSecond: number | null): SpeedParts | null {
   return { value: threeDigits(value), unit: "Mbps" };
 }
 
+/**
+ * The live meter's reading: four significant digits ("742.2 Mbps", "12.63 Gbps")
+ * so the last digit keeps moving while the speed settles. Results use
+ * {@link speedParts}.
+ */
+export function liveSpeedParts(bitsPerSecond: number | null): SpeedParts | null {
+  const value = mbps(bitsPerSecond);
+  if (value === null) {
+    return null;
+  }
+  const unit = value >= 1000 ? "Gbps" : "Mbps";
+  const scaled = unit === "Gbps" ? value / 1000 : value;
+  return { value: scaled.toFixed(scaled >= 100 ? 1 : 2), unit };
+}
+
 /** "742 Mbps" / "1.64 Gbps". */
 export function speed(bitsPerSecond: number | null): string {
   const parts = speedParts(bitsPerSecond);

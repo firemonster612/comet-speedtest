@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.1 - 2026-12-19
+
+### Changed
+
+- **Widget: the live speed moves smoothly.** During a phase the dial eases
+  toward the throughput of the last ~1.5 s (bytes over time), rising quickly and
+  falling slowly, and shows four significant digits ("94.27 Mbps"), so it climbs,
+  settles and keeps moving instead of jumping with every sample. Each phase's
+  result is still exactly the engine's value.
+- **Widget: finished results stay visible.** When download finishes, its result
+  is pinned under the dial while upload runs.
+- **Widget: details are collapsed by default.** Jitter, loaded latency, the
+  connection-quality breakdown and the charts sit behind a "Details" button
+  (`aria-expanded`). Their `data-comet-metric` hooks stay in the page.
+- **Widget: separate download and upload charts.** Each phase is its own series
+  on a shared scale, with no drop to zero where one phase ends and the next
+  begins.
+
+### Internal
+
+- Formal verification: TLA+ checks of the engine run lifecycle (TLA-ts in
+  `pnpm check`; TLC, Apalache and trace validation of the real engine in CI) and
+  Lean 4 proofs of the sampling and latency math. See
+  `docs/formal-verification.md`.
+
 ## 0.4.0 - 2026-12-19
 
 ### Added

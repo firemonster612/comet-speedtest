@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import type { MetricValues } from "../hooks/useSpeedTestView";
 import { latency, speedParts } from "../lib/format";
@@ -31,13 +32,16 @@ export function ResultReadout({
   downloadBufferbloat,
   uploadBufferbloat,
   jitter = null,
+  children,
 }: {
   values: MetricValues;
   labels: MetricLabels;
   downloadBufferbloat?: DirectionBufferbloat | null;
   uploadBufferbloat?: DirectionBufferbloat | null;
   jitter?: ResolvedJitter | null;
+  children?: ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const jitterTag = jitter
     ? jitter.underLoad
       ? "load"
@@ -74,13 +78,29 @@ export function ResultReadout({
           </div>
         </Signal>
 
-        <dl className="ls-sheet ls-latency">
+        <dl className="ls-idle-latency">
           <Timing
             infoKey="idleLatency"
             metric="idle-latency"
             label={labels.idleLatency}
             value={values.idleLatencyMs}
           />
+        </dl>
+      </div>
+      <button
+        type="button"
+        className="ls-disclosure"
+        aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}
+      >
+        Details{" "}
+        <ChevronDown
+          aria-hidden="true"
+          className={expanded ? "size-4 rotate-180" : "size-4"}
+        />
+      </button>
+      <div hidden={!expanded} className="ls-sheet grid gap-5">
+        <dl className="ls-latency">
           {jitter !== null ? (
             <Timing
               infoKey="jitter"
@@ -106,6 +126,7 @@ export function ResultReadout({
             value={values.uploadLatencyMs}
           />
         </dl>
+        {children}
       </div>
     </TooltipProvider>
   );

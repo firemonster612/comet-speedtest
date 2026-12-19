@@ -1,7 +1,7 @@
 import type { SpeedSample } from "@comet-speedtest/core";
 import { describe, expect, it } from "vitest";
 
-import { selectChartSamples } from "./chartSamples";
+import { chartSeries, selectChartSamples } from "./chartSamples";
 
 describe("selectChartSamples", () => {
   it("keeps a normal completed run intact instead of dropping old download samples", () => {
@@ -49,3 +49,11 @@ function sample(phase: SpeedSample["phase"], index: number): SpeedSample {
     workerBreakdown: [],
   };
 }
+
+it("keeps directions separate and excludes empty intervals", () => {
+  const down = sample("download", 0);
+  const up = sample("upload", 2);
+  const gap = { ...sample("download", 1), bytes: 0, bitsPerSecond: 0 };
+  expect(chartSeries([down, gap, up])).toEqual([[down], [up]]);
+  expect(chartSeries([gap, up])).toEqual([[up]]);
+});

@@ -27,41 +27,50 @@ function usePrefersReducedMotion(): boolean {
   );
 }
 
+/** Rises toward a higher target with this time constant… */
+const RISE_MS = 700;
+/** …and drifts toward a lower one this slowly, so the meter climbs, then
+ * settles and keeps moving gently instead of bouncing with each sample. */
+const FALL_MS = 3000;
+
 /** Retarget the meter from its last displayed reading. Never invent a zero
  * sample when switching directions or waiting for the first measurement. */
-export function useCountUp(target: number | null, durationMs = 280): number | null {
+export function useCountUp(target: number | null): number | null {
   const reduced = usePrefersReducedMotion();
   const [value, setValue] = useState(target);
   const reading = useRef(target);
 
   useEffect(() => {
-    const from = reading.current;
     if (
       reduced ||
-      durationMs <= 0 ||
       target === null ||
-      from === null ||
-      from === target
+      reading.current === null ||
+      reading.current === target
     ) {
       reading.current = target;
       setValue(target);
       return;
     }
 
-    const start = performance.now();
+    let previous = performance.now();
     let frame: number;
     const step = (now: number): void => {
-      const t = Math.max(0, Math.min(1, (now - start) / durationMs));
-      const next = target + (from - target) * (1 - t) ** 3;
+      const elapsed = Math.max(0, now - previous);
+      previous = now;
+      // Exponential decay keeps the same response at any display refresh rate.
+      const current = reading.current ?? target;
+      const tau = current < target ? RISE_MS : FALL_MS;
+      const remaining = (current - target) * Math.exp(-elapsed / tau);
+      const next = Math.abs(remaining) < 1 ? target : target + remaining;
       reading.current = next;
       setValue(next);
-      if (t < 1) {
+      if (next !== target) {
         frame = requestAnimationFrame(step);
       }
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [target, reduced, durationMs]);
+  }, [target, reduced]);
 
   return reduced || target === null ? target : (value ?? target);
 }

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { latency, speed, speedParts, speedValue } from "./format";
+import { latency, liveSpeedParts, speed, speedParts, speedValue } from "./format";
 
 describe("throughput formatting", () => {
+  it("shows the live reading to four significant digits", () => {
+    expect(liveSpeedParts(94_273_000)).toEqual({ value: "94.27", unit: "Mbps" });
+    expect(liveSpeedParts(742_180_000)).toEqual({ value: "742.2", unit: "Mbps" });
+    expect(liveSpeedParts(12_634_000_000)).toEqual({ value: "12.63", unit: "Gbps" });
+    expect(liveSpeedParts(null)).toBe(null);
+  });
+
   it("renders megabit speeds to three significant digits below gigabit scale", () => {
     expect(speed(742_400_000)).toBe("742 Mbps");
     expect(speedValue(38_100_000)).toBe("38.1");

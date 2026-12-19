@@ -193,7 +193,9 @@ These attributes are stable: they keep their names and meaning across releases.
 `data-comet-metric` is one of `download`, `upload`, `idle-latency`,
 `download-latency`, `upload-latency` or `jitter`. Its `data-comet-value` is the
 raw number: bits per second for `download` and `upload`, milliseconds for the
-rest. It is absent while the reading is missing.
+rest. It is absent while the reading is missing. Finished phases expose their
+values during the run. Jitter and loaded latencies stay in the DOM while the
+Details button is collapsed.
 
 ```ts
 const download = page.locator('[data-comet-metric="download"]');

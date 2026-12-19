@@ -22,3 +22,14 @@ export function selectChartSamples(
 
   return selected;
 }
+
+export function chartSeries(samples: readonly SpeedSample[]): SpeedSample[][] {
+  return (["download", "upload"] as const)
+    .map((phase) =>
+      selectChartSamples(
+        samples.filter((sample) => sample.phase === phase && sample.bitsPerSecond > 0),
+        180,
+      ),
+    )
+    .filter((series) => series.length > 0);
+}

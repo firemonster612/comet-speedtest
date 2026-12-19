@@ -1,21 +1,20 @@
-import type { SpeedSample } from "@comet-speedtest/core";
-
 import { useCountUp } from "../hooks/useCountUp";
 import type { SpeedTestHero } from "../hooks/useSpeedTestView";
-import { speedParts } from "../lib/format";
-import { SampleChart } from "./SampleChart";
+import { latency, liveSpeedParts, speed } from "../lib/format";
 import { Signal } from "./Signal";
+
+export type FinishedReadings = Partial<Record<SpeedTestHero["tone"], number | null>>;
 
 export function SpeedTape({
   hero,
   progress,
-  samples,
-  scaleMaxMbps,
+  finished,
+  labels,
 }: {
   hero: SpeedTestHero;
   progress: number;
-  samples: SpeedSample[];
-  scaleMaxMbps: number;
+  finished: FinishedReadings;
+  labels: { idle: string; download: string; upload: string };
 }) {
   return (
     <>
@@ -52,22 +51,30 @@ export function SpeedTape({
           </span>
         </div>
       </Signal>
-      <div className="ls-sheet h-28">
-        {samples.length > 0 ? (
-          <SampleChart
-            className="h-full"
-            samples={samples}
-            scaleMaxMbps={scaleMaxMbps}
-          />
-        ) : null}
-      </div>
+      <dl className="ls-sheet flex min-h-14 flex-wrap justify-center gap-x-8 gap-y-2 text-center text-sm">
+        {(["idle", "download", "upload"] as const).map((phase) => {
+          const value = finished[phase];
+          return value == null ? null : (
+            <div
+              key={phase}
+              data-comet-metric={phase === "idle" ? "idle-latency" : phase}
+              data-comet-value={value}
+            >
+              <dt className="text-muted-foreground">{labels[phase]}</dt>
+              <dd className={`ls-${phase} text-lg font-semibold tabular-nums`}>
+                {phase === "idle" ? latency(value) : speed(value)}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
     </>
   );
 }
 
-// Keep the animated digits independent of the graph and signal paths.
+// Keep the animated digits independent of the signal paths.
 function LiveSpeed({ value }: { value: number | null }) {
-  const parts = speedParts(useCountUp(value));
+  const parts = liveSpeedParts(useCountUp(value));
   return (
     <>
       <strong className="ls-digits">{parts?.value ?? "--"}</strong>
