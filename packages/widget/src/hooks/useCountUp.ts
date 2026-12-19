@@ -27,6 +27,12 @@ function usePrefersReducedMotion(): boolean {
   );
 }
 
+/** Rises toward a higher target with this time constant… */
+const RISE_MS = 700;
+/** …and drifts toward a lower one this slowly, so the meter climbs, then
+ * settles and keeps moving gently instead of bouncing with each sample. */
+const FALL_MS = 3000;
+
 /** Retarget the meter from its last displayed reading. Never invent a zero
  * sample when switching directions or waiting for the first measurement. */
 export function useCountUp(target: number | null): number | null {
@@ -52,8 +58,9 @@ export function useCountUp(target: number | null): number | null {
       const elapsed = Math.max(0, now - previous);
       previous = now;
       // Exponential decay keeps the same response at any display refresh rate.
-      const remaining =
-        ((reading.current ?? target) - target) * Math.exp(-elapsed / 340);
+      const current = reading.current ?? target;
+      const tau = current < target ? RISE_MS : FALL_MS;
+      const remaining = (current - target) * Math.exp(-elapsed / tau);
       const next = Math.abs(remaining) < 1 ? target : target + remaining;
       reading.current = next;
       setValue(next);

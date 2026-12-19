@@ -38,3 +38,28 @@ it("keeps easing between samples and snaps to the target with reduced motion", a
     vi.unstubAllGlobals();
   }
 });
+
+it("falls toward a lower target more slowly than it rises", async () => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  vi.stubGlobal("matchMedia", () =>
+    Object.assign(new EventTarget(), { matches: false }),
+  );
+  vi.useFakeTimers();
+  try {
+    await act(() => root.render(<Digits target={0} />));
+    await act(() => root.render(<Digits target={100} />));
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    const risen = Number(container.textContent); // share of the gap covered in 700 ms
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await act(() => root.render(<Digits target={0} />));
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    const fallen = 100 - Number(container.textContent);
+    expect(risen).toBeGreaterThan(50);
+    expect(fallen).toBeLessThan(risen / 2);
+  } finally {
+    await act(() => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

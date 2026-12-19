@@ -1,6 +1,6 @@
 import { useCountUp } from "../hooks/useCountUp";
 import type { SpeedTestHero } from "../hooks/useSpeedTestView";
-import { latency, speed, speedParts } from "../lib/format";
+import { latency, liveSpeedParts, speed } from "../lib/format";
 import { Signal } from "./Signal";
 
 export type FinishedReadings = Partial<Record<SpeedTestHero["tone"], number | null>>;
@@ -74,7 +74,7 @@ export function SpeedTape({
 
 // Keep the animated digits independent of the signal paths.
 function LiveSpeed({ value }: { value: number | null }) {
-  const parts = speedParts(useCountUp(value));
+  const parts = liveSpeedParts(useCountUp(value));
   return (
     <>
       <strong className="ls-digits">{parts?.value ?? "--"}</strong>
