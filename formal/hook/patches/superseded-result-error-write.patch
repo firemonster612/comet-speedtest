@@ -1,0 +1,15 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..e780e61 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -186,8 +186,8 @@ export function useSpeedTest(
+             current.filter((sample) => sample.phase !== event.phase),
+           );
+         }),
+-        subscribe("result", (event) => setResult(event.result)),
+-        subscribe("error", (event) => setError(event.error)),
++        engine.on("result", (event) => setResult(event.result)),
++        engine.on("error", (event) => setError(event.error)),
+       ];
+       try {
+         const running = engine.run(options);

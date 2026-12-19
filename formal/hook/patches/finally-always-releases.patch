@@ -1,0 +1,15 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..40c1959 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -208,9 +208,7 @@ export function useSpeedTest(
+         return outcome;
+       } finally {
+         unsubscribers.forEach((unsubscribe) => unsubscribe());
+-        if (isCurrentRun()) {
+-          activeRunRef.current = null;
+-        }
++        activeRunRef.current = null;
+       }
+     },
+     [engine],

@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..347a72d 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -182,9 +182,6 @@ export function useSpeedTest(
+           setSamples((current) =>
+             current.filter((sample) => sample.phase !== event.phase),
+           );
+-          setLatencySamples((current) =>
+-            current.filter((sample) => sample.phase !== event.phase),
+-          );
+         }),
+         subscribe("result", (event) => setResult(event.result)),
+         subscribe("error", (event) => setError(event.error)),

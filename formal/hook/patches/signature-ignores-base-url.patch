@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..91ca79f 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -81,7 +81,6 @@ export function useSpeedTest(
+   if (
+     slot === null ||
+     slot.configSignature !== configSignature ||
+-    slot.baseUrl !== baseUrl ||
+     slot.createEngine !== createEngine
+   ) {
+     slot = {
