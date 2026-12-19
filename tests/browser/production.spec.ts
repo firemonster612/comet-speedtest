@@ -110,11 +110,16 @@ test("production app completes a real worker-backed run against fixture endpoint
   await page.getByRole("button", { name: /go/i }).click();
 
   await expect(page.getByText("Test complete.")).toBeVisible({ timeout: 15_000 });
+  const details = page.getByRole("button", { name: "Details" });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator('[data-comet-metric="jitter"]')).toBeHidden();
+  await details.press("Enter");
+  await expect(details).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("img", { name: "Speed over time" })).toBeVisible();
   const quality = page.getByRole("region", { name: "Connection quality" });
   await expect(
     quality.getByRole("heading", { name: "Connection quality" }),
   ).toBeVisible();
-  await quality.getByText("Show breakdown").click();
   await expect(quality.getByText("Gaming", { exact: true })).toBeVisible();
   await expect(quality.getByText("Streaming", { exact: true })).toBeVisible();
   await expect(quality.getByText("Video calls", { exact: true })).toBeVisible();

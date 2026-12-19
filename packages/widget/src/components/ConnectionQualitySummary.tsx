@@ -3,7 +3,7 @@ import type {
   QualityLimitingFactor,
   QualityScore,
 } from "@comet-speedtest/core";
-import { ChevronDown, Gamepad2, Globe2, MonitorPlay, PhoneCall } from "lucide-react";
+import { Gamepad2, Globe2, MonitorPlay, PhoneCall } from "lucide-react";
 
 export function ConnectionQualitySummary({
   quality,
@@ -48,44 +48,34 @@ export function ConnectionQualitySummary({
       <p className="text-sm text-muted-foreground empty:hidden">
         {limitation(quality.overall)}
       </p>
-      <details className="group">
-        <summary className="ls-disclosure">
-          <ChevronDown
-            aria-hidden="true"
-            className="size-4 transition-transform group-open:rotate-180"
-          />
-          <span className="group-open:hidden">Show breakdown</span>
-          <span className="hidden group-open:inline">Hide breakdown</span>
-        </summary>
-        <dl className="ls-uses grid grid-cols-[auto_1fr_auto] gap-x-4 gap-y-3 py-4 text-sm">
-          {uses.map(({ icon: Icon, label, score }) => (
-            <div
-              className="col-span-full grid grid-cols-subgrid items-center"
-              key={label}
+      <dl className="ls-uses grid grid-cols-[auto_1fr_auto] gap-x-4 gap-y-3 py-4 text-sm">
+        {uses.map(({ icon: Icon, label, score }) => (
+          <div
+            className="col-span-full grid grid-cols-subgrid items-center"
+            key={label}
+          >
+            <dt className="flex items-center gap-2">
+              <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+              <span>{label}</span>
+            </dt>
+            <dd
+              aria-hidden="true"
+              className="ls-score-bar h-1 overflow-hidden rounded-full bg-border"
             >
-              <dt className="flex items-center gap-2">
-                <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-                <span>{label}</span>
-              </dt>
-              <dd
-                aria-hidden="true"
-                className="ls-score-bar h-1 overflow-hidden rounded-full bg-border"
-              >
-                <div
-                  className="ls-download h-full bg-current"
-                  style={{ width: `${score.score ?? 0}%` }}
-                />
-              </dd>
-              <dd className="text-right">
-                <Score value={score} />
-              </dd>
-              <dd className="col-span-full text-muted-foreground empty:hidden">
-                {limitation(score)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </details>
+              <div
+                className="ls-download h-full bg-current"
+                style={{ width: `${score.score ?? 0}%` }}
+              />
+            </dd>
+            <dd className="text-right">
+              <Score value={score} />
+            </dd>
+            <dd className="col-span-full text-muted-foreground empty:hidden">
+              {limitation(score)}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }

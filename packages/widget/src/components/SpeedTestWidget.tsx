@@ -1,3 +1,4 @@
+import { createSpeedTest } from "@comet-speedtest/core";
 import type {
   ColorScheme,
   RuntimeBrand,
@@ -16,7 +17,7 @@ import { useThemeRoot } from "../hooks/useTheme";
 import { CometMark } from "./CometMark";
 import { ErrorNotice } from "./ErrorNotice";
 import { Signal } from "./Signal";
-import { SpeedTape } from "./SpeedTape";
+import { type FinishedReadings, SpeedTape } from "./SpeedTape";
 import { Button } from "./ui/button";
 import { PortalContainer } from "./ui/tooltip";
 import { WidgetResultsPanel } from "./WidgetResultsPanel";
@@ -43,7 +44,22 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
   const { onError, onResult, onStart } = props;
   const callbacksRef = useRef({ onError, onResult, onStart });
   const rootRef = useRef<HTMLElement | null>(null);
-  const controller = useSpeedTest(props.config);
+  // The controller exposes partial results only after a run stops. Capture
+  // completed phases directly from the same engine while the next one runs.
+  const [finished, setFinished] = useState<FinishedReadings>({});
+  const createEngine = useCallback<typeof createSpeedTest>((config, options) => {
+    const engine = createSpeedTest(config, options);
+    engine.on("start", () => setFinished({}));
+    engine.on("phase-complete", (event) => {
+      const reading =
+        event.phase === "idle-latency"
+          ? { idle: event.result.medianMs }
+          : { [event.phase]: event.result.bitsPerSecond };
+      setFinished((current) => ({ ...current, ...reading }));
+    });
+    return engine;
+  }, []);
+  const controller = useSpeedTest(props.config, { createEngine });
   const theme = mergeTheme(controller.config.theme, props.theme);
   const content = withDefined(controller.config.content, props.content);
   const brand = withDefined(controller.config.brand, props.brand);
@@ -56,7 +72,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
     [themeRoot],
   );
   const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
-  const [showChart, setShowChart] = useState(false);
+
   const { status } = controller.state;
   const active = status === "running";
 
@@ -98,7 +114,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
       return;
     }
     setDismissedErrorKey(null);
-    setShowChart(false);
+
     const outcome = await controller.start({}, (runId) =>
       callbacksRef.current.onStart?.({ runId }),
     );
@@ -164,8 +180,12 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             <SpeedTape
               hero={view.hero}
               progress={view.progress}
-              samples={controller.samples}
-              scaleMaxMbps={view.scaleMaxMbps}
+              finished={finished}
+              labels={{
+                idle: content.latencyLabel,
+                download: content.downloadLabel,
+                upload: content.uploadLabel,
+              }}
             />
           ) : null}
 
@@ -188,10 +208,8 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
                 uploadLatency: `${content.uploadLabel} latency`,
               }}
               metrics={view.metrics}
-              onToggleChart={() => setShowChart((shown) => !shown)}
               samples={controller.samples}
               scaleMaxMbps={view.scaleMaxMbps}
-              showChart={showChart}
             />
           ) : null}
 
