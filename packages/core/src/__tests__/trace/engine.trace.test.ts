@@ -3,8 +3,9 @@
  * formal/engine/EngineTrace.tla. `pnpm formal` and `pnpm formal:quick` run this file with
  * vitest.trace.config.ts and reads each scenario's trace from `task.meta`.
  *
- * Every line is an observation a caller of the public API can make: a run(),
- * stop() or adapter callback the scenario makes, an event the engine
+ * Every line is an observation a caller of the public API can make: a run()
+ * or stop() the scenario makes, an input the scripted adapter gives the engine
+ * (each callback it calls, each adapter call it settles), an event the engine
  * dispatches, or how a run() promise settles.
  */
 import { describe, it, type TaskMeta } from "vitest";
@@ -53,7 +54,6 @@ interface AdapterCall {
   phase?: PhaseOptions;
   resolve: (value: never) => void;
   reject: (error: unknown) => void;
-  settled: boolean;
 }
 
 const synthetic = new SyntheticMeasurementAdapter();
@@ -64,6 +64,7 @@ const LOGGED_EVENTS = [
   "phase-complete",
   "phase-reset",
   "sample",
+  "window",
   "latency-sample",
   "result",
   "error",
@@ -123,7 +124,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
     const r = this.currentRun();
     const a = this.calls.filter((call) => call.r === r && call.p === p).length + 1;
     return new Promise<never>((resolve, reject) => {
-      this.calls.push({ r, p, a, ...options, resolve, reject, settled: false });
+      this.calls.push({ r, p, a, ...options, resolve, reject });
     });
   }
 
@@ -146,9 +147,12 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       case "sample":
         this.trace.push({ k: "sample", r: this.currentRun(), p: event.sample.phase });
         return;
+      case "window":
+        this.trace.push({ k: "window", r: this.currentRun(), p: event.window.phase });
+        return;
       case "latency-sample":
         this.trace.push({
-          k: "sample",
+          k: "latency-sample",
           r: this.currentRun(),
           p: event.sample.phase === "idle" ? "idle-latency" : event.sample.phase,
         });
@@ -214,7 +218,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
     this.engine.stop();
   }
 
-  /** The adapter call in flight (or the given earlier one). */
+  /** The latest adapter call for `p` (or the given earlier one). */
   private find(p: Phase, a?: number, r?: number): AdapterCall {
     const call = [...this.calls]
       .reverse()
@@ -236,7 +240,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
     const value = call.idle
       ? await synthetic.runIdleLatency({ ...call.idle, signal, emit: () => {} })
       : await synthetic.runPhase({ ...call.phase!, signal, emit: quietSink });
-    call.settled = true;
+    this.trace.push({ k: "ok", r: call.r, p, a: call.a });
     call.resolve(value as never);
     await settle();
   }
@@ -250,15 +254,22 @@ class EngineRecorder implements DeterministicPhaseAdapter {
           await synthetic.runPhase({ ...call.phase!, signal, emit: quietSink }),
         )
       : new Error(`${p} failed`);
-    call.settled = true;
+    this.trace.push({
+      k: withPartial ? "fail-partial" : "fail",
+      r: call.r,
+      p,
+      a: call.a,
+    });
     call.reject(error);
     await settle();
   }
 
+  /** Call every callback the adapter call got, as an adapter reporting progress. */
   emit(p: Phase, a?: number, r?: number): void {
     const call = this.find(p, a, r);
-    this.trace.push({ k: "emit", r: call.r, p, a: call.a });
+    const at = { r: call.r, p, a: call.a };
     if (call.idle) {
+      this.trace.push({ k: "emit-latency", ...at });
       call.idle.emit({
         phase: "idle",
         startedAtMs: 0,
@@ -268,8 +279,10 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       });
       return;
     }
-    call.phase!.emit.sample({
-      phase: call.phase!.phase,
+    const { emit, phase } = call.phase!;
+    this.trace.push({ k: "emit-sample", ...at });
+    emit.sample({
+      phase,
       startedAtMs: 0,
       endedAtMs: 1,
       durationMs: 1,
@@ -278,6 +291,19 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       warmup: false,
       workerBreakdown: [],
     });
+    this.trace.push({ k: "emit-window", ...at });
+    emit.window({
+      phase,
+      index: 0,
+      sampleCount: 1,
+      startedAtMs: 0,
+      endedAtMs: 1,
+      averageBitsPerSecond: 8,
+      sampleIndexes: [0],
+      warmup: false,
+    });
+    this.trace.push({ k: "emit-latency", ...at });
+    emit.latency({ phase, startedAtMs: 0, endedAtMs: 1, latencyMs: 1, ok: true });
   }
 }
 
@@ -307,6 +333,8 @@ const scenarios: Record<string, [Caps, Scenario]> = {
       await settle();
       await rec.ok("download");
       rec.emit("download");
+      // Settling a call the engine no longer awaits changes nothing.
+      await rec.fail("download");
       await rec.fail("upload");
       rec.emit("upload", 1);
       rec.emit("upload", 2);
@@ -442,6 +470,14 @@ const scenarios: Record<string, [Caps, Scenario]> = {
   ],
   "no fetch upload streaming starts on xhr": [
     { fetch: false },
+    async (rec) => {
+      rec.call(["upload"]);
+      await settle();
+      await rec.fail("upload");
+    },
+  ],
+  "no xhr upload means no fallback": [
+    { xhr: false },
     async (rec) => {
       rec.call(["upload"]);
       await settle();

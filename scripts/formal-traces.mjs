@@ -10,7 +10,8 @@ import { join, resolve } from "node:path";
 
 export const CORE = "packages/core";
 
-function run(cmd, args, cwd) {
+/** Run a command to completion; resolves with its exit code and combined output. */
+export function run(cmd, args, cwd) {
   return new Promise((done) => {
     const child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
@@ -99,8 +100,14 @@ function tlaValue(value) {
  * constant) and `<traceSpec>.cfg` into `dir`. Every observation gets the
  * fields in `defaults` it lacks, so it compares equal to the spec's records.
  */
-export function writeTraceModule(dir, { traceSpec, dataModule, defaults }, lines) {
-  const [{ constants }, ...observations] = lines;
+export function writeTraceModule(
+  dir,
+  { traceSpec, dataModule, defaults, constants: fixed = {} },
+  lines,
+) {
+  const [header, ...observations] = lines;
+  // The check's own constants (check.json) plus the scenario's (trace header).
+  const constants = { ...fixed, ...header.constants };
   const records = observations.map((line) => {
     const fields = Object.entries({ ...defaults, ...line });
     return `  [${fields.map(([key, value]) => `${key} |-> ${tlaValue(value)}`).join(", ")}]`;

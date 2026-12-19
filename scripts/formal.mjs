@@ -9,7 +9,6 @@
 //                      patches (the patched code's trace must be rejected).
 //
 // Exits non-zero on any unexpected result.
-import { spawn } from "node:child_process";
 import {
   copyFileSync,
   mkdirSync,
@@ -25,7 +24,13 @@ import { fileURLToPath } from "node:url";
 
 import { formalChecks } from "./formal-sync-config.mjs";
 import { jvmTools, TLA_TS } from "./formal-tools.mjs";
-import { CORE, patchedCore, recordTraces, writeTraceModule } from "./formal-traces.mjs";
+import {
+  CORE,
+  patchedCore,
+  recordTraces,
+  run,
+  writeTraceModule,
+} from "./formal-traces.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const quick = process.argv.includes("--quick");
@@ -55,17 +60,7 @@ function pump() {
 }
 
 function exec(cmd, args, cwd) {
-  return limited(
-    () =>
-      new Promise((done) => {
-        const child = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
-        let output = "";
-        child.stdout.on("data", (chunk) => (output += chunk));
-        child.stderr.on("data", (chunk) => (output += chunk));
-        child.on("error", (error) => done({ code: -1, output: String(error) }));
-        child.on("close", (code) => done({ code, output }));
-      }),
-  );
+  return limited(() => run(cmd, args, cwd));
 }
 
 /** "pass", the name of the violated property, or "error" (parse error, crash). */

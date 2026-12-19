@@ -13,6 +13,10 @@
     "recorder": "src/__tests__/trace/engine.trace.test.ts",
     "traceSpec": "EngineTrace",
     "dataModule": "EngineTraceData",
+    "constants": {
+      "EmitChoices": ["emit-sample", "emit-window", "emit-latency"],
+      "SettleChoices": ["ok", "fail", "fail-partial"]
+    },
     "defaults": { "r": 0, "p": "", "a": 0, "ps": [] }
   },
   "mutants": [
@@ -73,8 +77,8 @@
     {
       "property": "PartialSound",
       "change": "a failed phase drops the completed phases from the partial result",
-      "find": "     ELSE /\\ Fail(r, done[r] \\cup (IF withPartial THEN {p} ELSE {}))",
-      "replace": "     ELSE /\\ Fail(r, IF withPartial THEN {p} ELSE {})"
+      "find": "     ELSE /\\ SettleState(r, kind, done[r] \\cup (IF withPartial THEN {p} ELSE {}))",
+      "replace": "     ELSE /\\ SettleState(r, kind, IF withPartial THEN {p} ELSE {})"
     },
     {
       "property": "EveryRunSettles",
