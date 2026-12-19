@@ -1,11 +1,14 @@
-import { type ColorScheme, normalizeConfig } from "@comet-speedtest/config";
+import { normalizeConfig } from "@comet-speedtest/config";
 import type { SpeedTestResult } from "@comet-speedtest/core";
 import {
+  type ColorScheme,
   SpeedTestWidget,
   type SpeedTestWidgetProps,
   ThemeToggle,
   type ThemeToggleProps,
 } from "@comet-speedtest/widget";
+
+import "@comet-speedtest/widget/styles.css";
 import { useState } from "react";
 
 // A host that normalizes its config against another origin, owns the color

@@ -34,9 +34,10 @@ component.
 
 - The public interface is `SpeedTestWidget`, `ThemeToggle` and their prop types.
   The shadcn primitives, hooks and helpers stay internal.
-- The package ships prebuilt CSS. Every rule is inside `@scope (.comet)`; only
-  `@font-face`, `@keyframes` and `@property` are global. The build fails if a
-  rule escapes the scope.
+- The package ships prebuilt CSS. Every rule is inside
+  `@scope (.comet) to (.ls-slot > *)`, so it reaches neither the host page nor
+  host content passed as `children`; only `@font-face`, `@keyframes` and
+  `@property` are global. The build fails if a rule escapes the scope.
 - The theme lives on the widget root: tokens and the color-scheme attributes are
   written there, `colorScheme` is a controlled prop, and Base UI portals render
   inside the root. `CometThemeProvider` is removed.

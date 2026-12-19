@@ -37,20 +37,26 @@ export function useEffectiveColorScheme(scheme: ColorScheme): EffectiveScheme {
 /**
  * A ref callback that themes the widget root: {@link applyTheme} writes the
  * runtime tokens and the `data-color-scheme`/`data-effective-color-scheme`
- * attributes onto it. Runs again when the theme, the scheme, or (for "system")
- * the OS scheme changes. Nothing outside the root is touched.
+ * attributes onto it. Runs again when the theme's content, the scheme, or (for
+ * "system") the OS scheme changes, not on every render of a new theme object.
+ * Nothing outside the root is touched.
  */
 export function useThemeRoot(
   theme: RuntimeTheme | undefined,
   colorScheme: ColorScheme,
 ): RefCallback<HTMLElement> {
   const effective = useEffectiveColorScheme(colorScheme);
+  const themeJson = JSON.stringify(theme ?? {});
   return useCallback(
     (root: HTMLElement | null) => {
       if (root) {
-        applyTheme({ ...theme, colorScheme }, root, effective);
+        applyTheme(
+          { ...(JSON.parse(themeJson) as RuntimeTheme), colorScheme },
+          root,
+          effective,
+        );
       }
     },
-    [theme, colorScheme, effective],
+    [themeJson, colorScheme, effective],
   );
 }

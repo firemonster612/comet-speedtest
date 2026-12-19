@@ -22,13 +22,25 @@ test("widget styles and host styles stay on their own side", async ({ page }) =>
 
   // A host page with its own global rules and tokens, and its own elements.
   await page.addStyleTag({
-    content: `:root { --primary: rgb(0, 255, 0); } button { background: rgb(255, 0, 0); }`,
+    content: `
+      :root { --primary: rgb(0, 255, 0); }
+      button { background: rgb(255, 0, 0); border: 4px solid orange; padding: 40px; }
+      h1 { margin: 60px; color: rgb(0, 128, 0); }
+      @layer utilities {
+        .host-card { padding: 24px; border: 2px solid rgb(0, 0, 255); }
+      }
+    `,
   });
   await page.evaluate(() => {
     const host = document.createElement("div");
     host.id = "host";
     host.innerHTML = "<button>Host</button><ul><li>Item</li></ul><h1>Host</h1>";
     document.body.append(host);
+    // Host content in the widget's slot.
+    const card = document.createElement("div");
+    card.className = "host-card";
+    card.innerHTML = "<h2>Card</h2><ul><li>Item</li></ul><button>Host</button>";
+    document.querySelector(".ls-slot")?.append(card);
   });
   const style = (selector: string, property: string) =>
     page
@@ -47,6 +59,20 @@ test("widget styles and host styles stay on their own side", async ({ page }) =>
   expect(await style(".production-theme button", "background-color")).toBe(
     "rgba(0, 0, 0, 0)",
   );
+  expect(await style('[data-comet="action"]', "border-top-width")).toBe("0px");
+  expect(await style('[data-comet="action"]', "padding-top")).toBe("10px");
+  expect(await style(".production-theme button", "border-top-width")).toBe("1px");
+  expect(await style(".production-theme button", "padding-top")).toBe("0px");
+  expect(await style(".ls-title", "margin-top")).toBe("0px");
+  expect(await style(".ls-title", "color")).toBe("rgb(35, 27, 64)");
+
+  // Host content in the slot keeps host and browser styles and inherits tokens.
+  expect(await style(".host-card", "padding-top")).toBe("24px");
+  expect(await style(".host-card", "border-top-width")).toBe("2px");
+  expect(await style(".host-card", "--primary")).toBe("#5834df");
+  expect(await style(".host-card h2", "font-size")).toBe("24px");
+  expect(await style(".host-card ul", "list-style-type")).toBe("disc");
+  expect(await style(".host-card button", "background-color")).toBe("rgb(255, 0, 0)");
 
   // Widget rules don't reach out: host elements keep host and browser styles.
   expect(await style("html", "--primary")).toBe("rgb(0, 255, 0)");

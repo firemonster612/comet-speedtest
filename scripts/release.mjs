@@ -16,18 +16,26 @@ export function publishedPackages() {
     .filter(({ manifest }) => manifest && !manifest.private);
 }
 
-/** The newest released version in CHANGELOG.md (an "## Unreleased" section is skipped). */
-export function changelogVersion() {
-  return readChangelog().match(/^## (\d+\.\d+\.\d+\S*)/m)?.[1] ?? null;
+/**
+ * The newest release section in CHANGELOG.md (an "## Unreleased" section is
+ * skipped): `{ version, notes }`, or null when there is none.
+ */
+export function latestRelease() {
+  const match = /^## (\d+\.\d+\.\d+\S*).*([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(
+    readChangelog(),
+  );
+  return match ? { version: match[1], notes: match[2].trim() } : null;
 }
 
-function changelogNotes(version) {
-  const sections = readChangelog().split(/^## /m);
-  const section = sections.find((text) => text.startsWith(`${version} `));
-  if (!section) {
-    throw new Error(`CHANGELOG.md has no "## ${version}" section.`);
+/** The newest release's notes; throws when the section is missing or empty. */
+function releaseNotes() {
+  const release = latestRelease();
+  if (!release?.notes) {
+    throw new Error(
+      `CHANGELOG.md's newest release section (${release?.version ?? "missing"}) has no notes.`,
+    );
   }
-  return section.slice(section.indexOf("\n") + 1).trim();
+  return release.notes;
 }
 
 function setVersion(version) {
@@ -46,11 +54,13 @@ function setVersion(version) {
 function verifyTag(tag) {
   const versions = new Set(publishedPackages().map(({ manifest }) => manifest.version));
   const [version] = versions;
-  if (versions.size !== 1 || tag !== `v${version}` || changelogVersion() !== version) {
+  const changelog = latestRelease()?.version;
+  if (versions.size !== 1 || tag !== `v${version}` || changelog !== version) {
     throw new Error(
-      `Tag ${tag} must equal v<version> of every published package and the newest CHANGELOG.md release (packages: ${[...versions].join(", ")}; changelog: ${changelogVersion()}).`,
+      `Tag ${tag} must equal v<version> of every published package and the newest CHANGELOG.md release (packages: ${[...versions].join(", ")}; changelog: ${changelog}).`,
     );
   }
+  releaseNotes();
   console.log(`Releasing ${version}.`);
 }
 
@@ -65,8 +75,9 @@ async function waitForNpm() {
   );
   for (let attempt = 0; attempt < 60 && pending.size > 0; attempt += 1) {
     for (const url of pending) {
-      const response = await fetch(url, { method: "HEAD" });
-      if (response.ok) {
+      // A network error is transient here: the tarball is simply not there yet.
+      const response = await fetch(url, { method: "HEAD" }).catch(() => null);
+      if (response?.ok) {
         pending.delete(url);
       }
     }
@@ -100,7 +111,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     "set-version": () => setVersion(arg),
     "verify-tag": () => verifyTag(arg),
     "wait-for-npm": waitForNpm,
-    notes: () => console.log(changelogNotes(arg)),
+    notes: () => console.log(releaseNotes()),
   };
   if (!(command in commands)) {
     console.error(

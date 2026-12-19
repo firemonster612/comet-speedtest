@@ -1,4 +1,4 @@
-import type { RuntimeTargets } from "@comet-speedtest/config";
+import type { LatencyMethod, RuntimeTargets } from "@comet-speedtest/config";
 
 export type TargetSelectionStrategy = "lowest-latency" | "forced";
 
@@ -50,6 +50,8 @@ export interface TargetSelectionOptions {
   strategy?: TargetSelectionStrategy;
   targetId?: string;
   timeoutMs?: number;
+  /** The latency probe's HTTP method. Defaults to `"HEAD"`. */
+  method?: LatencyMethod;
   signal?: AbortSignal;
   fetch?: typeof fetch;
   now?: () => number;

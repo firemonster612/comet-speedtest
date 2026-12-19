@@ -27,7 +27,7 @@ pnpm dev             # playground (prod app but with dev tools sidebar for debug
 pnpm dev:prod        # production app
 pnpm build          # bundle all the packages into their respective `dist` folders
 pnpm test:packages  # pack the publishable packages and build a project from each create-app mode
-pnpm check          # run formatter check, lint, typecheck, unit tests, build, browser tests and pnpm test:packages
+pnpm check          # format check, lint, dead code (knip), guardrails, typecheck, unit tests, build, browser tests, pnpm test:packages
 ```
 
 Vite and Vitest read workspace source through `workspace-vite-aliases.ts`.
@@ -39,6 +39,7 @@ Before opening a pull request:
 - Keep the change focused.
 - Add or update tests when behavior changes.
 - Update docs when public behavior, config, or deployment steps change.
+- Add an entry under `## Unreleased` in `CHANGELOG.md` for any user-visible change.
 - Run `pnpm check`.
 
 For public Interface changes, explain the compatibility impact. If a change
@@ -58,6 +59,11 @@ suppressions, raw timers, and raw React effects:
   `packages/core/src/__tests__/formal.properties.test.ts`. When you edit a
   covered file, review and update those properties, then run
   `node scripts/update-formal-sync.mjs`.
+
+The widget build has its own scope check: `packages/widget/scripts/finish-css.mjs`
+fails the build if a rule in its `styles.css` escapes
+`@scope (.comet) to (.ls-slot > *)`, so the widget's CSS never reaches the host
+page or host content in its slot.
 
 ## Architecture Notes
 

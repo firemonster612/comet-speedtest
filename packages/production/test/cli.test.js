@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { describe, test } from "node:test";
+import { setImmediate as nextMacrotask } from "node:timers/promises";
 
 import { handleMockRequest, readMockContext } from "../bin/mock-endpoints.js";
 import { cometMockEndpoints } from "../bin/vite-mock.js";
@@ -202,8 +203,9 @@ describe("dev --mock", () => {
     const plugin = cometMockEndpoints();
     assert.equal(plugin.apply, "serve");
     plugin.configResolved({ root });
+    const logged = [];
     plugin.configureServer({
-      config: { root },
+      config: { root, logger: { info: (message) => logged.push(message) } },
       middlewares: {
         use(fn) {
           middleware = fn;
@@ -229,6 +231,9 @@ describe("dev --mock", () => {
       const { port } = server.address();
       const base = `http://127.0.0.1:${port}`;
 
+      assert.deepEqual(logged, [
+        "Comet mock endpoints: speed test targets served locally; target profiles and result submission disabled.",
+      ]);
       const first = await (await fetch(`${base}/comet.config.json`)).json();
       assert.equal(first.brand.name, "Before");
 
@@ -255,6 +260,57 @@ describe("dev --mock", () => {
       assert.equal(unrelated.status, 404);
     } finally {
       console.error = originalError;
+      server.close();
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  test("an upload the client aborts mid-body ends quietly", async () => {
+    const root = await mkdtemp(resolve(tmpdir(), "comet-cli-abort-"));
+    let middleware;
+    cometMockEndpoints({ root }).configureServer({
+      config: { root, logger: { info() {} } },
+      middlewares: {
+        use(fn) {
+          middleware = fn;
+        },
+      },
+    });
+    const nextCalls = [];
+    let serverRequestClosed;
+    const closed = new Promise((resolveClosed) => {
+      serverRequestClosed = resolveClosed;
+    });
+    let serverReceived;
+    const received = new Promise((resolveReceived) => {
+      serverReceived = resolveReceived;
+    });
+    const server = createServer((request, response) => {
+      request.once("close", serverRequestClosed);
+      request.once("data", serverReceived);
+      middleware(request, response, (error) => nextCalls.push(error));
+    });
+
+    try {
+      await new Promise((resolveListen) =>
+        server.listen(0, "127.0.0.1", resolveListen),
+      );
+      const client = httpRequest({
+        host: "127.0.0.1",
+        port: server.address().port,
+        path: "/speedtest/upload",
+        method: "POST",
+        headers: { "content-length": String(1024 * 1024) },
+      });
+      client.on("error", () => {});
+      client.write(new Uint8Array(64 * 1024));
+      await received;
+      client.destroy();
+      await closed;
+      await nextMacrotask();
+
+      assert.deepEqual(nextCalls, []);
+    } finally {
       server.close();
       await rm(root, { force: true, recursive: true });
     }

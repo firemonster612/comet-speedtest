@@ -8,7 +8,7 @@ import {
   FORMAL_TEST_PATH,
   hashFileSha256,
 } from "./formal-sync-config.mjs";
-import { changelogVersion, publishedPackages } from "./release.mjs";
+import { latestRelease, publishedPackages } from "./release.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baselines = JSON.parse(
@@ -338,7 +338,8 @@ function checkFormalSync() {
 }
 
 // Every published package ships at one version, and CHANGELOG.md's newest
-// release heading names it. scripts/release.mjs set-version keeps them in step.
+// release heading names it and has notes. scripts/release.mjs set-version keeps
+// the versions in step.
 function checkReleaseVersion() {
   const packages = publishedPackages();
   const versions = new Set(packages.map(({ manifest }) => manifest.version));
@@ -349,9 +350,12 @@ function checkReleaseVersion() {
     return;
   }
   const [version] = versions;
-  if (changelogVersion() !== version) {
+  const release = latestRelease();
+  if (release?.version !== version) {
     violations.push(
-      `CHANGELOG.md's newest release is ${changelogVersion() ?? "missing"} but the published packages are at ${version}. Add a "## ${version} - YYYY-MM-DD" section.`,
+      `CHANGELOG.md's newest release is ${release?.version ?? "missing"} but the published packages are at ${version}. Add a "## ${version} - YYYY-MM-DD" section.`,
     );
+  } else if (!release.notes) {
+    violations.push(`CHANGELOG.md's "## ${version}" section is empty.`);
   }
 }

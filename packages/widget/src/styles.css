@@ -1,7 +1,8 @@
 /*
  * Built into dist/styles.css by the Tailwind CLI. Every rule lives inside
- * `@scope (.comet)`, so nothing here can style the host page:
- * scripts/finish-css.mjs fails the build if a rule escapes the scope. Only
+ * `@scope (.comet) to (.ls-slot > *)`, so nothing here can style the host page
+ * or the host content in the slot: scripts/finish-css.mjs fails the build if a
+ * rule escapes the scope. Only
  * `@font-face`, `@keyframes` and `@property` (global by nature) sit outside.
  *
  * Tailwind contributes utilities only (no preflight); its theme is inlined into
@@ -22,10 +23,11 @@
   src: url("./fonts/space-grotesk-latin.woff2") format("woff2");
 }
 
-@scope (.comet) {
+@scope (.comet) to (.ls-slot > *) {
   /*
    * The scoped reset: the parts of Tailwind's preflight the widget relies on.
-   * Scoped rules beat a host's equally specific global rules (`button { … }`).
+   * `*` loses to any host type selector (`button { … }`), so the elements the
+   * widget renders are named too: at equal specificity the scoped rule wins.
    */
   :scope,
   *,
@@ -38,18 +40,34 @@
     border: 0 solid var(--border);
   }
 
+  a,
+  button,
+  code,
+  dd,
+  details,
+  div,
+  dl,
+  dt,
   h1,
   h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    font-size: inherit;
-    font-weight: inherit;
+  header,
+  img,
+  p,
+  section,
+  span,
+  strong,
+  summary,
+  svg {
+    margin: 0;
+    padding: 0;
+    border: 0 solid var(--border);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
   }
 
   a {
-    color: inherit;
     text-decoration: inherit;
   }
 
@@ -61,12 +79,6 @@
   code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 1em;
-  }
-
-  ol,
-  ul,
-  menu {
-    list-style: none;
   }
 
   img,
@@ -82,11 +94,7 @@
 
   button {
     appearance: button;
-    font: inherit;
-    letter-spacing: inherit;
-    color: inherit;
     border-radius: 0;
-    background-color: transparent;
     opacity: 1;
   }
 

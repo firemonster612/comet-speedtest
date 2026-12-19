@@ -9,7 +9,7 @@ export interface CometMockEndpointsPlugin {
   apply: "serve";
   configResolved(config: { root: string }): void;
   configureServer(server: {
-    config: { root: string };
+    config: { root: string; logger: { info(message: string): void } };
     middlewares: {
       use(
         fn: (

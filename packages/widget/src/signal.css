@@ -1,4 +1,4 @@
-@scope (.comet) {
+@scope (.comet) to (.ls-slot > *) {
   .ls-signal {
     display: grid;
     width: 100%;

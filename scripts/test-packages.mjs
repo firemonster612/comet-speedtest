@@ -48,6 +48,7 @@ const createAppModes = [
 const libraryPackages = [packageNames.config, packageNames.core, packageNames.widget];
 const consumerEntryPoints = [
   "@comet-speedtest/config",
+  "@comet-speedtest/config/fields",
   "@comet-speedtest/core",
   "@comet-speedtest/core/diagnostics",
   "@comet-speedtest/core/react",
@@ -208,6 +209,16 @@ async function checkGeneratedProject(createAppRunner, root, mode, tarballs) {
   for (const script of mode.scripts) {
     run("pnpm", ["run", script], root);
   }
+  // `check` validates the runtime config in every mode.
+  const configPath = resolve(root, "public/comet.config.json");
+  const config = JSON.parse(await readFile(configPath, "utf8"));
+  await writeJson(configPath, {
+    ...config,
+    targets: { ...config.targets, upload: "" },
+  });
+  if (spawn("pnpm", ["run", "check"], root).status === 0) {
+    throw new Error(`${mode.name} check passed with an empty targets.upload.`);
+  }
 }
 
 async function assertGeneratedFiles(root, modeName) {
@@ -298,6 +309,15 @@ async function writeJson(path, value) {
 }
 
 function run(command, args, cwd = workspaceRoot) {
+  const result = spawn(command, args, cwd);
+  if (result.status !== 0) {
+    throw new Error(
+      `"${command} ${args.join(" ")}" exited with ${result.status} in ${cwd}.`,
+    );
+  }
+}
+
+function spawn(command, args, cwd) {
   console.log(`\n> ${command} ${args.join(" ")}  (in ${cwd})`);
   const result = spawnSync(command, args, {
     cwd,
@@ -306,9 +326,5 @@ function run(command, args, cwd = workspaceRoot) {
   if (result.error) {
     throw new Error(`Could not run ${command}: ${result.error.message}`);
   }
-  if (result.status !== 0) {
-    throw new Error(
-      `"${command} ${args.join(" ")}" exited with ${result.status} in ${cwd}.`,
-    );
-  }
+  return result;
 }

@@ -11,7 +11,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Fails fast on a tag that doesn't match the package versions and changelog.
+  verify-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node scripts/release.mjs verify-tag "$GITHUB_REF_NAME"
+
   check:
+    needs: verify-tag
     uses: ./.github/workflows/check.yml
 
   publish:
@@ -29,15 +40,21 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node scripts/release.mjs verify-tag "$GITHUB_REF_NAME"
+      - run: node scripts/release.mjs notes > release-notes.md
       # pnpm 11 reads registry auth from its own config, not from NPM_CONFIG_USERCONFIG.
-      - run: pnpm config set "//registry.npmjs.org/:_authToken" "$NPM_TOKEN"
+      - run: |
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "::error::The NPM_TOKEN secret is empty or missing. See docs/npm-publish.md."
+            exit 1
+          fi
+          pnpm config set "//registry.npmjs.org/:_authToken" "$NPM_TOKEN"
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-      - run: pnpm -r --filter "./packages/*" publish --access public --no-git-checks
+      - run: pnpm -r --filter "./packages/*" --filter "!@comet-speedtest/create-app" publish --access public --no-git-checks
+      # Last, so a failed publish above never leaves a live scaffold pointing at
+      # versions that aren't on npm.
+      - run: pnpm --filter @comet-speedtest/create-app publish --access public --no-git-checks
       - run: node scripts/release.mjs wait-for-npm
-      - run: |
-          node scripts/release.mjs notes "${GITHUB_REF_NAME#v}" > release-notes.md
-          gh release create "$GITHUB_REF_NAME" --title "${GITHUB_REF_NAME#v}" --notes-file release-notes.md --verify-tag
+      - run: gh release create "$GITHUB_REF_NAME" --title "${GITHUB_REF_NAME#v}" --notes-file release-notes.md --verify-tag
         env:
           GH_TOKEN: ${{ github.token }}

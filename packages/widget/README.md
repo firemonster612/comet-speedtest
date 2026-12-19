@@ -26,7 +26,13 @@ import "@comet-speedtest/widget/styles.css";
 `config` is a `SpeedTestConfig`: a raw runtime config, or one already normalized
 with `normalizeConfig` / `loadAndNormalizeConfig` from `@comet-speedtest/config`.
 Relative targets in a normalized config stay resolved against the `baseUrl` it
-was normalized with, so the widget can test against another origin.
+was normalized with, so the widget can test against another origin. The
+config's `brand`, `content` and `theme` sections style the widget; the props of
+the same names override only the keys they set.
+
+To try it locally before you have endpoints, add `cometMockEndpoints` from
+`@comet-speedtest/production/vite-mock` to your Vite plugins. It serves the
+config's target paths from the dev server and disables result submission.
 
 Update the widget by bumping the package version.
 
@@ -35,28 +41,35 @@ Update the widget by bumping the package version.
 | Prop          | Type                                                 | Notes                                                                                                       |
 | ------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `config`      | `SpeedTestConfig`                                    | Required. Targets and test settings.                                                                        |
-| `theme`       | `RuntimeTheme`                                       | Palette, font and radius (the config's `theme` section). Defaults to Comet's.                               |
+| `theme`       | `RuntimeTheme`                                       | Palette, font and radius. Overrides the keys it sets in the config's `theme`.                               |
 | `colorScheme` | `"light" \| "dark" \| "system"`                      | Controlled color scheme. Defaults to `theme.colorScheme`, then `"system"`. `"system"` follows the OS live.  |
-| `brand`       | `RuntimeBrand`                                       | Name, `logoUrl`, `logoDarkUrl` (shown in dark mode), `homeUrl` (links the brand), `serverLabel`.            |
-| `content`     | `RuntimeContent`                                     | Title, subtitle, labels and status copy.                                                                    |
+| `brand`       | `RuntimeBrand`                                       | Name, `logoUrl`, `logoDarkUrl` (dark mode), `homeUrl` (links the brand), `serverLabel`. Overrides `brand`.  |
+| `content`     | `RuntimeContent`                                     | Title, subtitle, labels and status copy. Overrides the keys it sets in the config's `content`.              |
 | `onStart`     | `({ runId }) => void`                                | Called once a run has started. `runId` is the engine's id for the run, the same one `result.runId` carries. |
 | `onResult`    | `(result: SpeedTestResult) => void \| Promise<void>` | Called with each completed run's result.                                                                    |
-| `onError`     | `(error: SpeedTestError) => void`                    | Called when a run fails.                                                                                    |
+| `onError`     | `(error: SpeedTestError) => void`                    | Called when a run fails, and with code `"aborted"` when the user presses Stop.                              |
 | `children`    | `ReactNode`                                          | The slot. See below.                                                                                        |
 
-The package exports `SpeedTestWidget`, `ThemeToggle`, `SpeedTestWidgetProps` and
-`ThemeToggleProps`. Everything else is internal.
+To ignore deliberate stops, check the code: `if (error.code !== "aborted") report(error)`.
+
+The package exports `SpeedTestWidget`, `ThemeToggle`, `SpeedTestWidgetProps`,
+`ThemeToggleProps` and `ColorScheme`. Everything else is internal.
 
 ## Styles
 
 `@comet-speedtest/widget/styles.css` is plain, prebuilt CSS. Import it once.
 
-- Every rule is inside `@scope (.comet)`, and the widget's root carries the
-  `comet` class. Nothing matches outside it: no `:root`, `html`, `body` or
-  element-wide rules, no global reset. The build fails if a rule escapes.
-- The widget's reset is scoped too. Its rules beat a host's equally specific
-  global rules (`button { … }`), but a host rule with higher specificity, or one
-  for a property the reset leaves alone, can still reach in.
+- Every rule is inside `@scope (.comet) to (.ls-slot > *)`, and the widget's
+  root carries the `comet` class. Nothing matches outside it: no `:root`,
+  `html`, `body` or element-wide rules, no global reset. The build fails if a
+  rule escapes.
+- The widget's reset is scoped too. It names each element the widget renders,
+  so it beats a host's element rules (`button { … }`, `h1 { … }`) for margin,
+  padding, border, background, color and font. A host rule with higher
+  specificity (`.page button { … }`), or one for a property the reset leaves
+  alone, can still reach in.
+- Your content in the slot is outside that scope: it keeps your own styles,
+  Tailwind utilities included.
 - The only global rules are the font (`@font-face` for "Comet Space Grotesk",
   shipped in the package), the `ls-*` keyframes, and Tailwind's `@property`
   registrations for its `--tw-*` variables.
@@ -92,12 +105,39 @@ Content in the slot inherits these tokens, so a panel can use them:
 passes it down. `ThemeToggle` is a matching control:
 
 ```tsx
-import { SpeedTestWidget, ThemeToggle } from "@comet-speedtest/widget";
+import { normalizeConfig } from "@comet-speedtest/config";
+import {
+  type ColorScheme,
+  SpeedTestWidget,
+  ThemeToggle,
+} from "@comet-speedtest/widget";
+import "@comet-speedtest/widget/styles.css";
+import { useState } from "react";
 
-const [scheme, setScheme] = useState<ColorScheme>("system");
+const config = normalizeConfig({
+  brand: { name: "Acme" },
+  content: { title: "Acme Speed Test" },
+  theme: { light: { primaryColor: "#0055cc" } },
+  targets: { download: "/speedtest/download.bin", upload: "/speedtest/upload" },
+});
 
-<ThemeToggle value={scheme} onChange={setScheme} />
-<SpeedTestWidget config={config} colorScheme={scheme} />
+export function SpeedTest() {
+  const [scheme, setScheme] = useState<ColorScheme>("system");
+  return (
+    <>
+      <ThemeToggle value={scheme} onChange={setScheme} />
+      <SpeedTestWidget
+        colorScheme={scheme}
+        config={config}
+        onError={(error) => {
+          if (error.code !== "aborted") {
+            console.error(error);
+          }
+        }}
+      />
+    </>
+  );
+}
 ```
 
 `ThemeToggle` cycles system → light → dark. It works anywhere on the page: it

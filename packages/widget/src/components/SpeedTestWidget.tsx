@@ -1,9 +1,8 @@
-import {
-  type ColorScheme,
-  defaultRuntimeConfig,
-  type RuntimeBrand,
-  type RuntimeContent,
-  type RuntimeTheme,
+import type {
+  ColorScheme,
+  RuntimeBrand,
+  RuntimeContent,
+  RuntimeTheme,
 } from "@comet-speedtest/config";
 import type {
   SpeedTestConfig,
@@ -16,7 +15,6 @@ import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useSpeedTestView } from "../hooks/useSpeedTestView";
 import { useThemeRoot } from "../hooks/useTheme";
-import { defaultThemeTokens } from "../theme/tokens";
 import { CometMark } from "./CometMark";
 import { ErrorNotice } from "./ErrorNotice";
 import { Signal } from "./Signal";
@@ -27,10 +25,13 @@ import { WidgetResultsPanel } from "./WidgetResultsPanel";
 
 export interface SpeedTestWidgetProps {
   config: SpeedTestConfig;
+  /** Overrides the keys it defines in the config's `theme`. */
   theme?: RuntimeTheme | undefined;
   /** Light, dark, or follow the OS. Defaults to `theme.colorScheme`. */
   colorScheme?: ColorScheme | undefined;
+  /** Overrides the keys it defines in the config's `brand`. */
   brand?: RuntimeBrand | undefined;
+  /** Overrides the keys it defines in the config's `content`. */
   content?: RuntimeContent | undefined;
   /** Called once a run has started, with the engine's run id (the same `runId` the result carries). */
   onStart?: ((run: { runId: string }) => void) | undefined;
@@ -44,10 +45,11 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
   const { onError, onResult, onStart } = props;
   const callbacksRef = useRef({ onError, onResult, onStart });
   const rootRef = useRef<HTMLElement | null>(null);
-  const themeRoot = useThemeRoot(
-    props.theme,
-    props.colorScheme ?? props.theme?.colorScheme ?? defaultThemeTokens.colorScheme,
-  );
+  const controller = useSpeedTest(props.config);
+  const theme = withDefined(controller.config.theme, props.theme);
+  const content = withDefined(controller.config.content, props.content);
+  const brand = withDefined(controller.config.brand, props.brand);
+  const themeRoot = useThemeRoot(theme, props.colorScheme ?? theme.colorScheme);
   const setRoot = useCallback(
     (root: HTMLElement | null) => {
       rootRef.current = root;
@@ -55,17 +57,8 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
     },
     [themeRoot],
   );
-  const controller = useSpeedTest(props.config);
   const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
   const [showChart, setShowChart] = useState(false);
-  const content = {
-    ...(defaultRuntimeConfig.content as Required<RuntimeContent>),
-    ...props.content,
-  };
-  const brand = {
-    ...(defaultRuntimeConfig.brand as Required<RuntimeBrand>),
-    ...props.brand,
-  };
   const { status } = controller.state;
   const active = status === "running";
 
@@ -254,6 +247,16 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
       </PortalContainer>
     </section>
   );
+}
+
+/** `base` with the keys `overrides` sets; a key set to `undefined` keeps the base value. */
+function withDefined<T extends object>(base: T, overrides: object | undefined): T {
+  return {
+    ...base,
+    ...Object.fromEntries(
+      Object.entries(overrides ?? {}).filter(([, value]) => value !== undefined),
+    ),
+  };
 }
 
 function errorKey(error: SpeedTestError): string {

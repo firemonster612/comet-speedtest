@@ -42,14 +42,17 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./styles.css": "./dist/styles.css"
+    "./styles.css": {
+      "types": "./dist/styles.css.d.ts",
+      "default": "./dist/styles.css"
+    }
   },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist && tailwindcss -i src/styles.css -o dist/styles.css --minify && cp -R src/fonts dist/ && node scripts/finish-css.mjs dist/styles.css",
+    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist && tailwindcss -i src/styles.css -o dist/styles.css --minify && cp -R src/fonts src/styles.css.d.ts dist/ && node scripts/finish-css.mjs dist/styles.css",
     "prepack": "pnpm build && node ../../scripts/check-package-entries.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b --pretty false && tsc -p tsconfig.test.json --pretty false"

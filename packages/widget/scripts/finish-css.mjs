@@ -4,9 +4,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 //
 // 1. Drops Tailwind's `@layer properties` fallback. It sets `--tw-*` defaults on
 //    `*` for browsers without `@property`, all of which also lack `@scope`.
-// 2. Fails unless every top-level rule is `@scope (.comet)` or one that can't
-//    select elements (`@font-face`, `@keyframes`, `@property`), and no scoped
-//    rule targets the document (`:root`, `html`, `body`, `:host`).
+// 2. Fails unless every top-level rule is `@scope (.comet) to (.ls-slot > *)`
+//    (the widget minus host content in its slot) or one that can't select
+//    elements (`@font-face`, `@keyframes`, `@property`), and no scoped rule
+//    targets the document (`:root`, `html`, `body`, `:host`).
 
 const [path] = process.argv.slice(2);
 if (!path) {
@@ -15,7 +16,7 @@ if (!path) {
 }
 
 const GLOBAL_AT_RULES = /^@(?:font-face|keyframes|property)\b/;
-const SCOPE = /^@scope\s*\(\.comet\)\s*$/;
+const SCOPE = /^@scope\s*\(\.comet\)\s*to\s*\(\.ls-slot\s*>\s*\*\)\s*$/;
 const DOCUMENT_SELECTOR = /(?:^|[\s,>+~(])(?:html|body|:root|:host)(?![\w-])/;
 
 const css = readFileSync(path, "utf8");
@@ -32,7 +33,9 @@ for (const block of topLevelBlocks(css)) {
     continue;
   }
   if (!SCOPE.test(prelude)) {
-    violations.push(`top-level rule outside @scope (.comet): ${prelude || block.text}`);
+    violations.push(
+      `top-level rule outside @scope (.comet) to (.ls-slot > *): ${prelude || block.text}`,
+    );
     continue;
   }
   for (const selector of preludes(block.body)) {

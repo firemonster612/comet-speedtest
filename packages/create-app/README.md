@@ -36,12 +36,13 @@ Run `create-comet-speedtest-app --help` for the same reference.
 | `--no-nginx`                       | Skip the NGINX example files                                          |                                                      |
 | `--install`, `--no-install`        | Install dependencies                                                  | `--install`                                          |
 | `--git`, `--no-git`                | Initialize a git repository                                           | `--git`                                              |
+| `-y`, `--yes`                      | Accept defaults for any prompt a flag does not set                    |                                                      |
 | `-h`, `--help`                     | Show usage                                                            |                                                      |
 
 A scripted run:
 
 ```sh
-pnpm create @comet-speedtest/app my-speedtest --deploy --nginx --pm pnpm --no-git
+pnpm create @comet-speedtest/app my-speedtest --deploy --nginx --pm pnpm --no-git --yes
 ```
 
 With `npm create`, put `--` before the flags so npm passes them through:
@@ -55,9 +56,10 @@ npm create @comet-speedtest/app@latest my-speedtest -- --deploy --no-git
 Every generated project reads its download, upload, and latency URLs from
 `public/comet.config.json`, and each one needs a real server behind it. Serve
 those endpoints over **HTTPS with HTTP/2** (recommended; HTTP/1.1 works as a
-fallback via `xhr-chunked` but is not recommended). Deployable projects also
-include `dev:mock` (`comet-speedtest dev --mock`) to exercise the UI locally
-against loopback endpoints before deploying. `check` and `build` never contact
+fallback via `xhr-chunked` but is not recommended). Every mode includes a
+`dev:mock` script to exercise the UI locally against loopback endpoints before
+deploying (`comet-speedtest dev --mock` in deployable projects, Vite with
+`cometMockEndpoints` in source and core projects). `check` and `build` never contact
 the endpoints. Unless you pass `--nginx` or enter your own URLs, the config holds
 placeholder same-origin paths. The generated README lists the next steps and
 links the

@@ -6,13 +6,13 @@ Comet separates measurement from UI: `@comet-speedtest/core` handles multi-worke
 
 ## Pick your path
 
-| Goal                                               | Start with                                                               |
-| -------------------------------------------------- | ------------------------------------------------------------------------ |
-| Branded speed test site, config-only (no app code) | `pnpm create @comet-speedtest/app my-speedtest` (Deployable)             |
-| Branded speed test site with an editable app shell | `pnpm create @comet-speedtest/app my-speedtest --source`                 |
-| Comet's UI in your own React app                   | `pnpm add @comet-speedtest/widget` ([README](packages/widget/README.md)) |
-| Custom React client                                | `pnpm add @comet-speedtest/core` (`@comet-speedtest/core/react`)         |
-| Custom vanilla / Vue / Svelte client               | `pnpm add @comet-speedtest/core`                                         |
+| Goal                                               | Start with                                                                                                             |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Branded speed test site, config-only (no app code) | `pnpm create @comet-speedtest/app my-speedtest` (Deployable)                                                           |
+| Branded speed test site with an editable app shell | `pnpm create @comet-speedtest/app my-speedtest --source`                                                               |
+| Comet's UI in your own React app                   | `pnpm add @comet-speedtest/widget @comet-speedtest/core @comet-speedtest/config` ([README](packages/widget/README.md)) |
+| Custom React client                                | `pnpm add @comet-speedtest/core` (`@comet-speedtest/core/react`)                                                       |
+| Custom vanilla / Vue / Svelte client               | `pnpm add @comet-speedtest/core`                                                                                       |
 
 ## Quick start: deployable app
 
