@@ -1,0 +1,9 @@
+name = "comet_formal"
+defaultTargets = ["Comet", "comet-model"]
+
+[[lean_lib]]
+name = "Comet"
+
+[[lean_exe]]
+name = "comet-model"
+root = "Main"

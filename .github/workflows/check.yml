@@ -30,4 +30,59 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: pnpm exec playwright install --with-deps chromium firefox
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            formal/lean/.lake
+          key: lean-${{ runner.os }}-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.toml', 'formal/lean/lake-manifest.json', 'formal/lean/**/*.lean') }}
+          restore-keys: lean-${{ runner.os }}-
+      - name: Install elan (Lean toolchain manager, pinned)
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL -o elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+            echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan.tar.gz" | sha256sum -c -
+            tar -xzf elan.tar.gz && ./elan-init -y --default-toolchain none && rm elan.tar.gz elan-init
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: pnpm check
+
+  # `pnpm check` above runs the quick TLA-ts checks. This job adds TLC at the
+  # larger bounds with action coverage, the Apalache inductive invariants, and
+  # the code patches: past bugs and kept mutations (docs/formal-verification.md).
+  formal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.8.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/comet-formal
+          key: formal-tools-${{ hashFiles('formal/tools.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            formal/lean/.lake
+          key: lean-${{ runner.os }}-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.toml', 'formal/lean/lake-manifest.json', 'formal/lean/**/*.lean') }}
+          restore-keys: lean-${{ runner.os }}-
+      - name: Install elan (Lean toolchain manager, pinned)
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL -o elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+            echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan.tar.gz" | sha256sum -c -
+            tar -xzf elan.tar.gz && ./elan-init -y --default-toolchain none && rm elan.tar.gz elan-init
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: pnpm formal

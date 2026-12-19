@@ -17,7 +17,7 @@
     "dev:prod": "pnpm --filter @comet-speedtest/production-app dev",
     "dev:playground": "pnpm --filter @comet-speedtest/playground dev",
     "build": "pnpm --filter @comet-speedtest/core build && pnpm --filter @comet-speedtest/widget build && pnpm --filter @comet-speedtest/production-app build && pnpm --filter @comet-speedtest/playground build && pnpm --filter @comet-speedtest/create-app build && pnpm --filter @comet-speedtest/production build",
-    "lint": "oxlint --deny-warnings apps packages scripts tests/browser playwright.config.ts oxlint.config.ts --ignore-pattern '**/dist/**' --ignore-pattern '**/dist-templates/**' --ignore-pattern '**/dist-app/**' --ignore-pattern '**/node_modules/**'",
+    "lint": "oxlint --deny-warnings apps formal packages scripts tests/browser playwright.config.ts oxlint.config.ts --ignore-pattern '**/dist/**' --ignore-pattern '**/dist-templates/**' --ignore-pattern '**/dist-app/**' --ignore-pattern '**/node_modules/**'",
     "lint:fix": "oxlint --fix --deny-warnings apps packages scripts tests/browser playwright.config.ts oxlint.config.ts --ignore-pattern '**/dist/**' --ignore-pattern '**/dist-templates/**' --ignore-pattern '**/dist-app/**' --ignore-pattern '**/node_modules/**'",
     "dead-code": "knip --no-progress",
     "guardrails": "node scripts/check-guardrails.mjs",
@@ -27,7 +27,9 @@
     "test": "pnpm -r test",
     "test:browser": "env -u FORCE_COLOR -u NO_COLOR playwright test",
     "test:packages": "node scripts/test-packages.mjs",
-    "check": "pnpm fmt:check && pnpm lint && pnpm dead-code && pnpm guardrails && pnpm typecheck && pnpm test && pnpm build && pnpm test:browser && pnpm test:packages"
+    "check": "pnpm fmt:check && pnpm lint && pnpm dead-code && pnpm guardrails && pnpm typecheck && pnpm test && pnpm formal:quick && pnpm build && pnpm test:browser && pnpm test:packages",
+    "formal": "node scripts/formal.mjs",
+    "formal:quick": "node scripts/formal.mjs --quick"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",
@@ -39,6 +41,7 @@
     "knip": "^6.56.2",
     "oxfmt": "catalog:",
     "oxlint": "catalog:",
+    "tla": "0.0.22",
     "typescript": "catalog:",
     "vite": "catalog:"
   },

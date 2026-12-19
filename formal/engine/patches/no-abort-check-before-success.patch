@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
+index a1a1f7b..d98574b 100644
+--- a/packages/core/src/engine/SpeedTestEngine.ts
++++ b/packages/core/src/engine/SpeedTestEngine.ts
+@@ -194,7 +194,6 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+         upload: uploadResult,
+         diagnostics,
+       });
+-      controller.signal.throwIfAborted();
+       outcome = { ok: true, result };
+     } catch (error) {
+       outcome = buildFailureOutcome(error, {

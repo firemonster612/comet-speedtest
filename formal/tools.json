@@ -1,0 +1,15 @@
+{
+  "tlc": {
+    "version": "1.7.4",
+    "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
+    "sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+    "file": "tla2tools-1.7.4.jar"
+  },
+  "apalache": {
+    "version": "0.63.0",
+    "url": "https://github.com/apalache-mc/apalache/releases/download/v0.63.0/apalache-0.63.0.tgz",
+    "sha256": "a756e96af249bf33cd7629667a49472cb26ac8227c48583da139b414834d59df",
+    "file": "apalache-0.63.0.tgz",
+    "bin": "apalache-0.63.0/bin/apalache-mc"
+  }
+}

@@ -17,7 +17,7 @@ import { createTestSpeedTest, SyntheticMeasurementAdapter } from "../testing";
 
 const envSeed = (
   globalThis as { process?: { env?: Record<string, string | undefined> } }
-).process?.env?.COMET_FORMAL_SEED;
+).process?.env?.COMET_PROPERTY_SEED;
 const BASE_SEED = Number(envSeed ?? 0x5eedc0de) >>> 0;
 const TRIALS = 200;
 
@@ -48,7 +48,7 @@ function shuffle<T>(items: readonly T[], rng: () => number): T[] {
 
 const GRADE_RANK: Record<BufferbloatGrade, number> = { A: 0, B: 1, C: 2, D: 3, F: 4 };
 
-describe(`formal invariants (seed=${BASE_SEED})`, () => {
+describe(`property invariants (seed=${BASE_SEED})`, () => {
   it("percentile obeys bounds, monotonicity, permutation invariance, and non-mutation", () => {
     const rng = makeRng(BASE_SEED ^ 1);
     for (let trial = 0; trial < TRIALS; trial += 1) {

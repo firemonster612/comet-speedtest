@@ -1,0 +1,168 @@
+{
+  "spec": "EngineRun",
+  "covers": [
+    "packages/core/src/engine/SpeedTestEngine.ts",
+    "packages/core/src/engine/lifecycle.ts",
+    "packages/core/src/engine/runHelpers.ts",
+    "packages/core/src/engine/phases.ts",
+    "packages/core/src/engine/eventBus.ts",
+    "packages/core/src/config/selection.ts",
+    "packages/core/src/transport/registry.ts"
+  ],
+  "traces": {
+    "recorder": "src/__tests__/trace/engine.trace.test.ts",
+    "traceSpec": "EngineTrace",
+    "dataModule": "EngineTraceData",
+    "constants": {
+      "EmitChoices": ["emit-sample", "emit-window", "emit-latency"]
+    },
+    "defaults": {
+      "r": 0,
+      "p": "",
+      "a": 0,
+      "ps": []
+    }
+  },
+  "mutants": [
+    {
+      "property": "SingleActiveRun",
+      "change": "run() skips the RunActiveError guard",
+      "find": "  /\\ IF status = \"running\"\n     THEN /\\ pc' = [pc EXCEPT ![r] = \"rejecting\"]",
+      "replace": "  /\\ IF FALSE\n     THEN /\\ pc' = [pc EXCEPT ![r] = \"rejecting\"]"
+    },
+    {
+      "property": "OneTerminalPerRun",
+      "change": "an adapter result that arrives after the run settled is still handled",
+      "find": "PhaseOk(r) ==\n  /\\ pc[r] = \"phase\"",
+      "replace": "PhaseOk(r) ==\n  /\\ pc[r] \\in {\"phase\", \"settled\"}"
+    },
+    {
+      "property": "ReleasedBeforeTerminal",
+      "change": "settleRun publishes before it records the terminal state",
+      "find": "  /\\ status' = kind\n  /\\ active' = 0",
+      "replace": "  /\\ status' = status\n  /\\ active' = active"
+    },
+    {
+      "property": "StoppedRunNeverSucceeds",
+      "change": "no throwIfAborted before success is published",
+      "find": "  /\\ IF ab[r] THEN Fail(r, done[r]) ELSE Settle(r, \"complete\", {})",
+      "replace": "  /\\ Settle(r, \"complete\", {})"
+    },
+    {
+      "property": "PhaseOrder",
+      "change": "upload runs before download",
+      "find": "       [] \"download\" \\in todo -> \"download\"\n       [] \"upload\" \\in todo -> \"upload\"",
+      "replace": "       [] \"upload\" \\in todo -> \"upload\"\n       [] \"download\" \\in todo -> \"download\""
+    },
+    {
+      "property": "FallbackSound",
+      "change": "the upload fallback ignores the abort signal",
+      "find": "  /\\ IF p = \"upload\" /\\ ~ab[r] /\\ tr[r] = \"fetch\"",
+      "replace": "  /\\ IF p = \"upload\" /\\ tr[r] = \"fetch\""
+    },
+    {
+      "property": "StickyFallback",
+      "change": "later runs retry fetch-stream after a runtime fallback",
+      "find": "  IF fetchOk /\\ ~(sticky /\\ xhrOk) THEN",
+      "replace": "  IF fetchOk THEN"
+    },
+    {
+      "property": "StickyOnlyAfterRetryWorked",
+      "change": "any successful upload marks fetch-stream as failed",
+      "find": "  /\\ sticky' = (sticky \\/ (cur[r] = \"upload\" /\\ resets[r] > 0))",
+      "replace": "  /\\ sticky' = (sticky \\/ cur[r] = \"upload\")"
+    },
+    {
+      "property": "EmitOnlyWhileOpen",
+      "change": "callbacks of the failed upload attempt stay open",
+      "find": "Open(r, p, a) == pc[r] = \"phase\" /\\ cur[r] = p /\\ attempt[r] = a",
+      "replace": "Open(r, p, a) == pc[r] = \"phase\" /\\ cur[r] = p"
+    },
+    {
+      "property": "PartialSound",
+      "change": "a failed phase drops the completed phases from the partial result",
+      "find": "     ELSE /\\ SettleState(r, kind, done[r] \\cup (IF withPartial THEN {p} ELSE {}))",
+      "replace": "     ELSE /\\ SettleState(r, kind, IF withPartial THEN {p} ELSE {})"
+    },
+    {
+      "property": "EveryRunSettles",
+      "change": "run()'s promise may never resolve",
+      "find": "    /\\ WF_vars(Return(r))",
+      "replace": "    /\\ TRUE"
+    },
+    {
+      "property": "StopEndsRun",
+      "change": "an adapter may ignore the abort signal forever",
+      "find": "    /\\ WF_vars(PhaseOk(r) \\/ \\E w \\in BOOLEAN : PhaseFail(r, w))",
+      "replace": "    /\\ TRUE"
+    }
+  ],
+  "codePatches": [
+    {
+      "kind": "regression",
+      "change": "#4 (88bdf95): settle before publishing. A result listener that started the next run got RunActiveError, because settleRun emitted before it released the engine.",
+      "patch": "patches/settle-after-publish.patch",
+      "scenario": "next run started from the result listener"
+    },
+    {
+      "kind": "regression",
+      "change": "#4 (88bdf95): abort checked before success is published. A stop() during finalize still reported a complete result.",
+      "patch": "patches/no-abort-check-before-success.patch",
+      "scenario": "stop from the finalize listener"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed idle-latency adapter call counts as success.",
+      "patch": "patches/idle-failure-counts-as-success.patch",
+      "scenario": "invalid selection, then a valid run"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed download's partial data is dropped from the partial result.",
+      "patch": "patches/partial-download-dropped.patch",
+      "scenario": "download fails with partial data"
+    },
+    {
+      "kind": "mutation",
+      "change": "The latency callback is forwarded after its adapter call closed.",
+      "patch": "patches/latency-callback-ungated.patch",
+      "scenario": "late emits from finished phases are dropped"
+    },
+    {
+      "kind": "mutation",
+      "change": "The window callback is forwarded after its adapter call closed.",
+      "patch": "patches/window-callback-ungated.patch",
+      "scenario": "late emits from finished phases are dropped"
+    },
+    {
+      "kind": "mutation",
+      "change": "The runtime upload fallback ignores missing xhr upload support.",
+      "patch": "patches/fallback-ignores-xhr-support.patch",
+      "scenario": "no xhr upload means no fallback"
+    },
+    {
+      "kind": "mutation",
+      "change": "The upload adapter is called before enterPhase checks the signal and emits phase-start.",
+      "patch": "patches/upload-adapter-before-enter-phase.patch",
+      "scenario": "stopped adapter that still succeeds"
+    },
+    {
+      "kind": "mutation",
+      "change": "A stop() during upload fails the run before phase-complete, even when the adapter succeeded.",
+      "patch": "patches/abort-check-before-upload-complete.patch",
+      "scenario": "stopped upload adapter that still succeeds"
+    },
+    {
+      "kind": "mutation",
+      "change": "settleRun releases the engine's controller after publishing, so stop() misses a run started from the result listener.",
+      "patch": "patches/controller-released-after-publish.patch",
+      "scenario": "stop the run started from the result listener"
+    },
+    {
+      "kind": "mutation",
+      "change": "A stopped run's outcome is reported as a failure, not aborted.",
+      "patch": "patches/stopped-run-reported-as-failure.patch",
+      "scenario": "stop from the finalize listener"
+    }
+  ]
+}

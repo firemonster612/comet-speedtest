@@ -20,6 +20,17 @@ pnpm exec playwright install --with-deps chromium firefox
 The second command installs the browsers `pnpm check` runs the browser tests in.
 Without it, the browser tests fail with a missing-executable error.
 
+`pnpm check` runs the quick formal checks: TLA-ts, which needs no Java, and the
+Lean proofs, which need [elan](https://github.com/leanprover/elan):
+
+```sh
+curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+```
+
+elan fetches the pinned Lean toolchain on first use (about 3 GB). The full
+`pnpm formal` (TLC and Apalache, also run in CI) needs Java 17 or newer on
+`PATH`; it downloads the pinned checkers on first use.
+
 ## Local Development
 
 ```sh
@@ -27,7 +38,8 @@ pnpm dev             # playground (prod app but with dev tools sidebar for debug
 pnpm dev:prod        # production app
 pnpm build          # bundle all the packages into their respective `dist` folders
 pnpm test:packages  # pack the publishable packages and build a project from each create-app mode
-pnpm check          # format check, lint, dead code (knip), guardrails, typecheck, unit tests, build, browser tests, pnpm test:packages
+pnpm check          # format check, lint, dead code (knip), guardrails, typecheck, unit tests, quick formal checks, build, browser tests, pnpm test:packages
+pnpm formal         # every formal check: TLA-ts, TLC, Apalache, Lean, code patches (needs Java)
 ```
 
 Vite and Vitest read workspace source through `workspace-vite-aliases.ts`.
@@ -61,10 +73,10 @@ suppressions, raw timers, and raw React effects:
 - Existing exceptions live in `scripts/guardrail-baselines.json` and only
   ratchet down. If your change lowers a file's count below its baseline, update
   or remove that entry in `scripts/guardrail-baselines.json`.
-- Files listed in `scripts/formal-sync.json` are covered by property tests in
-  `packages/core/src/__tests__/formal.properties.test.ts`. When you edit a
-  covered file, review and update those properties, then run
-  `node scripts/update-formal-sync.mjs`.
+- Files listed in a `formal/<check>/check.json` `covers` are modelled by that
+  formal check (see `docs/formal-verification.md`). When you edit a covered
+  file, review the spec against the change, run `pnpm formal`, then
+  `node scripts/update-formal-sync.mjs <check>`.
 
 The widget build has its own scope check: `packages/widget/scripts/finish-css.mjs`
 fails the build if a rule in its `styles.css` escapes

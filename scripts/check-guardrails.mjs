@@ -2,12 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  COVERED_PATHS,
-  FORMAL_SYNC_PATH,
-  FORMAL_TEST_PATH,
-  hashFileSha256,
-} from "./formal-sync-config.mjs";
+import { formalChecks, hashFileSha256 } from "./formal-sync-config.mjs";
 import { latestRelease, publishedPackages, VERSION } from "./release.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -288,46 +283,35 @@ function checkLayerImports(sourceFiles) {
 }
 
 function checkFormalSync() {
-  const syncPath = resolve(root, FORMAL_SYNC_PATH);
-  if (!existsSync(syncPath)) {
-    violations.push(
-      `Missing ${FORMAL_SYNC_PATH}. Run "node scripts/update-formal-sync.mjs" after verifying ${FORMAL_TEST_PATH}.`,
-    );
-    return;
-  }
-  const sync = JSON.parse(readFileSync(syncPath, "utf8"));
-  const formalTestPath = resolve(root, sync.formalTest ?? "");
-  if (sync.formalTest !== FORMAL_TEST_PATH || !existsSync(formalTestPath)) {
-    violations.push(`Formal check file missing or mismatched: ${sync.formalTest}`);
-    return;
-  }
-  const covered = sync.coveredFiles ?? {};
-  const expectedPaths = new Set(COVERED_PATHS);
-  for (const rel of COVERED_PATHS) {
-    if (!(rel in covered)) {
-      violations.push(
-        `${rel}: missing from ${FORMAL_SYNC_PATH}. Run "node scripts/update-formal-sync.mjs" after verifying ${FORMAL_TEST_PATH}.`,
-      );
-    }
-  }
-  for (const [rel, expectedHash] of Object.entries(covered)) {
-    if (!expectedPaths.has(rel)) {
-      violations.push(
-        `${rel}: stale entry in ${FORMAL_SYNC_PATH} (not in COVERED_PATHS). Run "node scripts/update-formal-sync.mjs".`,
-      );
+  for (const check of formalChecks(root)) {
+    const fix = `Review formal/${check.name}/ against the change, run "pnpm formal", then "node scripts/update-formal-sync.mjs ${check.name}".`;
+    const syncPath = resolve(root, check.syncPath);
+    if (!existsSync(syncPath)) {
+      violations.push(`Missing ${check.syncPath}. ${fix}`);
       continue;
     }
-    const full = resolve(root, rel);
-    if (!existsSync(full)) {
-      violations.push(
-        `${rel}: covered file listed in ${FORMAL_SYNC_PATH} does not exist. Update ${sync.formalTest} and run "node scripts/update-formal-sync.mjs".`,
-      );
-      continue;
+    const covered = JSON.parse(readFileSync(syncPath, "utf8")).coveredFiles ?? {};
+    const covers = new Set(check.config.covers);
+    for (const rel of covers) {
+      if (!(rel in covered)) {
+        violations.push(`${rel}: missing from ${check.syncPath}. ${fix}`);
+      }
     }
-    if (hashFileSha256(full) !== expectedHash) {
-      violations.push(
-        `${rel}: covered by formal verification (${sync.formalTest}) and changed since last sync. Review/update the formal invariants and run "node scripts/update-formal-sync.mjs".`,
-      );
+    for (const [rel, expectedHash] of Object.entries(covered)) {
+      const full = resolve(root, rel);
+      if (!covers.has(rel)) {
+        violations.push(
+          `${rel}: stale entry in ${check.syncPath} (not in its check.json covers). ${fix}`,
+        );
+      } else if (!existsSync(full)) {
+        violations.push(
+          `${rel}: covered by formal/${check.name}/ but does not exist. ${fix}`,
+        );
+      } else if (hashFileSha256(full) !== expectedHash) {
+        violations.push(
+          `${rel}: covered by formal/${check.name}/ and changed since its last sync. ${fix}`,
+        );
+      }
     }
   }
 }

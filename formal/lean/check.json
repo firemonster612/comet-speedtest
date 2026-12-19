@@ -1,0 +1,11 @@
+{
+  "runner": "run.mjs",
+  "covers": [
+    "packages/core/src/sampling/percentile.ts",
+    "packages/core/src/sampling/steadyState.ts",
+    "packages/core/src/sampling/windows.ts",
+    "packages/core/src/sampling/sampleCollector.ts",
+    "packages/core/src/latency/latencyProbe.ts",
+    "packages/core/src/results/bufferbloat.ts"
+  ]
+}
