@@ -67,5 +67,5 @@ links the
 and the
 [NGINX example](https://github.com/firemonster612/comet-speedtest/tree/main/examples/nginx).
 
-Generated source projects use `oxfmt` and `oxlint` regardless of package
+Generated source and core projects use `oxfmt` and `oxlint` regardless of package
 manager.

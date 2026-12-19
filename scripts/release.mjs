@@ -38,8 +38,11 @@ function releaseNotes() {
   return release.notes;
 }
 
+// Plain x.y.z only: a prerelease would publish under npm's `latest` tag.
+const VERSION = /^\d+\.\d+\.\d+$/;
+
 function setVersion(version) {
-  if (!/^\d+\.\d+\.\d+\S*$/.test(version ?? "")) {
+  if (!VERSION.test(version ?? "")) {
     throw new Error(`Usage: node scripts/release.mjs set-version <x.y.z>`);
   }
   for (const { path, manifest } of publishedPackages()) {
@@ -55,7 +58,12 @@ function verifyTag(tag) {
   const versions = new Set(publishedPackages().map(({ manifest }) => manifest.version));
   const [version] = versions;
   const changelog = latestRelease()?.version;
-  if (versions.size !== 1 || tag !== `v${version}` || changelog !== version) {
+  if (
+    versions.size !== 1 ||
+    !VERSION.test(version) ||
+    tag !== `v${version}` ||
+    changelog !== version
+  ) {
     throw new Error(
       `Tag ${tag} must equal v<version> of every published package and the newest CHANGELOG.md release (packages: ${[...versions].join(", ")}; changelog: ${changelog}).`,
     );

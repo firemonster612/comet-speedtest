@@ -28,6 +28,7 @@
     "dist/fonts/*",
     "!dist/**/*.test.*",
     "src",
+    "!src/fonts",
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx"
   ],

@@ -216,6 +216,7 @@ async function checkGeneratedProject(createAppRunner, root, mode, tarballs) {
     ...config,
     targets: { ...config.targets, upload: "" },
   });
+  console.log(`\nExpecting ${mode.name} check to fail on an empty targets.upload:`);
   if (spawn("pnpm", ["run", "check"], root).status === 0) {
     throw new Error(`${mode.name} check passed with an empty targets.upload.`);
   }

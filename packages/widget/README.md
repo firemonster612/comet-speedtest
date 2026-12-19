@@ -30,9 +30,16 @@ was normalized with, so the widget can test against another origin. The
 config's `brand`, `content` and `theme` sections style the widget; the props of
 the same names override only the keys they set.
 
-To try it locally before you have endpoints, add `cometMockEndpoints` from
-`@comet-speedtest/production/vite-mock` to your Vite plugins. It serves the
-config's target paths from the dev server and disables result submission.
+The widget tests `config.targets`. It doesn't pick between `targetProfiles`: to
+honor them, pass the config that `selectConfiguredTarget(config)` from
+`@comet-speedtest/core` returns.
+
+To try it locally before you have endpoints, install `@comet-speedtest/production`
+as a devDependency and add `cometMockEndpoints()` from
+`@comet-speedtest/production/vite-mock` to your Vite plugins. The dev server then
+answers `/speedtest/download/large.bin`, `/speedtest/upload` and
+`/speedtest/latency`, or the target paths in `public/comet.config.json` if you
+have one. Point your config's targets at those paths, as the example below does.
 
 Update the widget by bumping the package version.
 
@@ -118,7 +125,11 @@ const config = normalizeConfig({
   brand: { name: "Acme" },
   content: { title: "Acme Speed Test" },
   theme: { light: { primaryColor: "#0055cc" } },
-  targets: { download: "/speedtest/download.bin", upload: "/speedtest/upload" },
+  targets: {
+    download: "/speedtest/download/large.bin",
+    upload: "/speedtest/upload",
+    latency: "/speedtest/latency",
+  },
 });
 
 export function SpeedTest() {
