@@ -9,7 +9,7 @@ import type {
 import { useMemo } from "react";
 
 import { niceCeil } from "../lib/format";
-import { rollingPercentileBitsPerSecond } from "../lib/rollingThroughput";
+import { liveBitsPerSecond } from "../lib/rollingThroughput";
 
 export interface MetricValues {
   downloadBps: number | null;
@@ -67,14 +67,10 @@ export function useSpeedTestView(input: {
   }, [config]);
 
   const liveDownloadBps = useMemo(
-    () =>
-      rollingPercentileBitsPerSecond(samples, "download", sampling.samplesPerWindow),
-    [samples, sampling.samplesPerWindow],
+    () => liveBitsPerSecond(samples, "download"),
+    [samples],
   );
-  const liveUploadBps = useMemo(
-    () => rollingPercentileBitsPerSecond(samples, "upload", sampling.samplesPerWindow),
-    [samples, sampling.samplesPerWindow],
-  );
+  const liveUploadBps = useMemo(() => liveBitsPerSecond(samples, "upload"), [samples]);
 
   // Headline metrics: finalized result or completed phase takes precedence over
   // rolling live samples so stopped/partial runs never overwrite a completed phase.
