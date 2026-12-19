@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
+index a1a1f7b..142cba9 100644
+--- a/packages/core/src/engine/SpeedTestEngine.ts
++++ b/packages/core/src/engine/SpeedTestEngine.ts
+@@ -338,8 +338,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+       if (
+         signal.aborted ||
+         uploadTransport !== "fetch-stream" ||
+-        !this.config.test.upload.allowFallback ||
+-        !diagnostics.capabilityReport.xhrUpload
++        !this.config.test.upload.allowFallback
+       ) {
+         throw error;
+       }

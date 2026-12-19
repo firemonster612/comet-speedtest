@@ -41,9 +41,7 @@ CONSTANTS
   \* @type: Set(Bool);
   FallbackChoices, \* config.test.upload.allowFallback values to explore
   \* @type: Set(Str);
-  EmitChoices,     \* adapter callbacks to explore (EmitKinds)
-  \* @type: Set(Str);
-  SettleChoices    \* late settlement kinds to explore (SettleKinds)
+  EmitChoices      \* adapter callbacks to explore (EmitKinds)
 
 Runs == 1..MaxCalls
 Throughput == {"download", "upload"}
@@ -125,12 +123,11 @@ Open(r, p, a) == pc[r] = "phase" /\ cur[r] = p /\ attempt[r] = a
 TerminalKinds == {"result", "error"}
 EventKinds == {"start", "phase-start", "phase-complete", "phase-reset",
                "sample", "window", "latency-sample", "result", "error"}
-(* Adapter inputs the environment makes: emit callbacks and call settlements.
-   Every callback has the same gate (Open) and every late settlement the same
-   no-op, so the models explore one representative of each (EmitChoices,
-   SettleChoices) and trace validation and Apalache take all of them. *)
+\* The adapter callbacks: PhaseEventSink's sample, window and latency.
+\* The TLC/TLA-ts models explore one representative kind (EmitChoices) because
+\* all kinds share one gate, Open; if a kind gets its own gate, widen EmitChoices.
+\* Trace validation and Apalache take every kind.
 EmitKinds == {"emit-sample", "emit-window", "emit-latency"}
-SettleKinds == {"ok", "fail", "fail-partial"}
 \* The callbacks an adapter call gets: PhaseEventSink, or idle latency's emit.
 CallbacksOf(p) == IF p = "idle-latency" THEN {"emit-latency"} ELSE EmitKinds
 \* The event a forwarded callback dispatches.
@@ -220,10 +217,13 @@ Reject(r) ==
   /\ UNCHANGED <<engine, sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt,
                  resets, terms, outc, partial>>
 
+\* The engine calling the adapter: runIdleLatency or runPhase (attempt a).
+Invoke(r, p, a) == [Obs("invoke", r, p) EXCEPT !.a = a]
+
 (* After "start" or a phase-complete: throwIfAborted, then (right after
    "start") resolveRunTransports, which throws when upload is selected and no
-   upload transport is supported; then enterPhase, which checks the signal,
-   emits phase-start and calls the adapter. *)
+   upload transport is supported; then enterPhase, which checks the signal and
+   emits phase-start, and the adapter call ("invoke", attempt 1). *)
 Advance(r) ==
   LET p == NextPhase(r) IN
   /\ pc[r] = "started"
@@ -234,6 +234,7 @@ Advance(r) ==
                          resets>>
      ELSE /\ entered' = [entered EXCEPT ![r] = @ \cup {p}]
           /\ out' = <<Obs("phase-start", r, p)>>
+                    \o (IF p = "finalize" THEN <<>> ELSE <<Invoke(r, p, 1)>>)
           /\ IF p = "finalize"
              THEN /\ pc' = [pc EXCEPT ![r] = "final"]
                   /\ UNCHANGED <<cur, attempt>>
@@ -261,7 +262,8 @@ PhaseOk(r) ==
 
 (* The adapter call rejects (observed first, with or without partial data).
    A fetch-stream upload that fails while the run is not aborted falls back
-   to xhr-chunked once (phase-reset, new adapter call); anything else fails
+   to xhr-chunked once (phase-reset, then the retry's adapter call); anything
+   else fails
    the run, keeping completed phases and the failed throughput phase's
    partial data when the error carries it. *)
 PhaseFail(r, withPartial) ==
@@ -276,7 +278,7 @@ PhaseFail(r, withPartial) ==
      THEN /\ tr' = [tr EXCEPT ![r] = "xhr"]
           /\ resets' = [resets EXCEPT ![r] = @ + 1]
           /\ attempt' = [attempt EXCEPT ![r] = 2]
-          /\ out' = <<settled, Obs("phase-reset", r, p)>>
+          /\ out' = <<settled, Obs("phase-reset", r, p), Invoke(r, p, 2)>>
           /\ UNCHANGED <<status, active, pc, sel, entered, done, cur, ab, tr0,
                          stickyAt, terms, outc, partial>>
      ELSE /\ SettleState(r, kind, done[r] \cup (IF withPartial THEN {p} ELSE {}))
@@ -331,21 +333,10 @@ Emit(s, k) ==
             \o (IF Open(r, p, a) THEN <<Obs(EventOf(k), r, p)>> ELSE <<>>)
   /\ UNCHANGED <<engine, runVars>>
 
-(* An adapter settles a call that is no longer in flight (a promise that
-   already settled): the engine no longer awaits it, so nothing happens. *)
-\* @type: (<<Int, Str, Int>>, Str) => Bool;
-LateSettle(s, k) ==
-  LET r == s[1] p == s[2] a == s[3] IN
-  /\ ~Open(r, p, a)
-  /\ k = "fail-partial" => p \in Throughput
-  /\ out' = <<[Obs(k, r, p) EXCEPT !.a = a]>>
-  /\ UNCHANGED <<engine, runVars>>
-
 Next ==
   \/ \E s \in Selections : Call(s)
   \/ Stop
   \/ \E s \in Sinks : \E k \in EmitChoices : Emit(s, k)
-  \/ \E s \in Sinks : \E k \in SettleChoices : LateSettle(s, k)
   \/ \E r \in Runs :
        \/ Reject(r) \/ Advance(r) \/ PhaseOk(r) \/ Finish(r) \/ Return(r)
        \/ \E w \in BOOLEAN : PhaseFail(r, w)
@@ -474,7 +465,7 @@ StopEndsRun == \A r \in Runs : (ab[r] /\ IsRunning(r)) ~> (outc[r] = "aborted")
 ConstInit ==
   /\ MaxCalls = 3
   /\ FetchChoices = BOOLEAN /\ XhrChoices = BOOLEAN /\ FallbackChoices = BOOLEAN
-  /\ EmitChoices = EmitKinds /\ SettleChoices = SettleKinds
+  /\ EmitChoices = EmitKinds
 
 \* A run record before run() starts it, after a rejection, or after Return.
 Blank(r) ==
@@ -526,7 +517,6 @@ W_RunFromTerminalListener ==
 W_StopBeforeFirstPhase ==
   ~\E r \in Runs : outc[r] = "aborted" /\ entered[r] = {}
 W_LateEmitDropped == ~(Len(out) = 1 /\ out[1].k \in EmitKinds)
-W_LateSettlementIgnored == ~(Len(out) = 1 /\ out[1].k \in SettleKinds)
 W_PartialAfterStop == ~\E r \in Runs : outc[r] = "aborted" /\ partial[r] # {}
 W_StickyRun == ~\E r \in Runs : stickyAt[r] /\ pc[r] = "settled"
 W_InvalidSelection == ~\E r \in Runs : sel[r] = {} /\ pc[r] = "settled"

@@ -49,7 +49,7 @@ jobs:
 
   # `pnpm check` above runs the quick TLA-ts checks. This job adds TLC at the
   # larger bounds with action coverage, the Apalache inductive invariants, and
-  # the regression patches (docs/formal-verification.md).
+  # the code patches: past bugs and kept mutations (docs/formal-verification.md).
   formal:
     runs-on: ubuntu-latest
     steps:

@@ -4,9 +4,10 @@
  * vitest.trace.config.ts and reads each scenario's trace from `task.meta`.
  *
  * Every line is an observation a caller of the public API can make: a run()
- * or stop() the scenario makes, an input the scripted adapter gives the engine
- * (each callback it calls, each adapter call it settles), an event the engine
- * dispatches, or how a run() promise settles.
+ * or stop() the scenario makes, each call the engine makes to the scripted
+ * adapter, an input that adapter gives the engine (each callback it calls,
+ * each adapter call it settles), an event the engine dispatches, or how a
+ * run() promise settles.
  */
 import { describe, it, type TaskMeta } from "vitest";
 
@@ -123,6 +124,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
   private track(p: Phase, options: Pick<AdapterCall, "idle" | "phase">) {
     const r = this.currentRun();
     const a = this.calls.filter((call) => call.r === r && call.p === p).length + 1;
+    this.trace.push({ k: "invoke", r, p, a });
     return new Promise<never>((resolve, reject) => {
       this.calls.push({ r, p, a, ...options, resolve, reject });
     });
@@ -333,8 +335,6 @@ const scenarios: Record<string, [Caps, Scenario]> = {
       await settle();
       await rec.ok("download");
       rec.emit("download");
-      // Settling a call the engine no longer awaits changes nothing.
-      await rec.fail("download");
       await rec.fail("upload");
       rec.emit("upload", 1);
       rec.emit("upload", 2);
@@ -396,6 +396,28 @@ const scenarios: Record<string, [Caps, Scenario]> = {
       rec.call(["download", "upload"]);
       await settle();
       rec.stop();
+      await rec.ok("download");
+    },
+  ],
+  "stopped upload adapter that still succeeds": [
+    {},
+    async (rec) => {
+      rec.call(["upload"]);
+      await settle();
+      rec.stop();
+      await rec.ok("upload");
+    },
+  ],
+  "a returned run's callbacks during the next run are dropped": [
+    {},
+    async (rec) => {
+      rec.call(["download"]);
+      await settle();
+      await rec.ok("download");
+      rec.call(["download"]);
+      await settle();
+      rec.emit("download", 1, 1);
+      rec.emit("download");
       await rec.ok("download");
     },
   ],

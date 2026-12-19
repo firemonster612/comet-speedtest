@@ -62,7 +62,7 @@ export async function recordTraces(repoRoot, recorder, srcRoot, outDir) {
   });
 }
 
-/** A copy of packages/core's src in `dir` with `patch` applied, for a regression run. */
+/** A copy of packages/core's src in `dir` with a code patch applied. */
 export async function patchedCore(repoRoot, patch, dir) {
   mkdirSync(dir, { recursive: true });
   const copy = await run("cp", [

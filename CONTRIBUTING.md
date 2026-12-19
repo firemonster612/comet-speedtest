@@ -39,7 +39,7 @@ pnpm dev:prod        # production app
 pnpm build          # bundle all the packages into their respective `dist` folders
 pnpm test:packages  # pack the publishable packages and build a project from each create-app mode
 pnpm check          # format check, lint, dead code (knip), guardrails, typecheck, unit tests, quick formal checks, build, browser tests, pnpm test:packages
-pnpm formal         # every formal check: TLA-ts, TLC, Apalache, Lean, regressions (needs Java)
+pnpm formal         # every formal check: TLA-ts, TLC, Apalache, Lean, code patches (needs Java)
 ```
 
 Vite and Vitest read workspace source through `workspace-vite-aliases.ts`.

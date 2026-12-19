@@ -5,8 +5,9 @@
 //                      be reached), and trace validation of the real code; plus
 //                      each runner check (formal/lean: proofs, refuted mutants).
 //   pnpm formal        all of that, plus TLC at the larger bounds with action
-//                      coverage, Apalache inductive invariants, and regression
-//                      patches (the patched code's trace must be rejected).
+//                      coverage, Apalache inductive invariants, and code
+//                      patches (past bugs and kept mutations put into a copy
+//                      of the code: the named scenario's trace must be rejected).
 //
 // Exits non-zero on any unexpected result.
 import {
@@ -283,7 +284,13 @@ async function apalache(check, bin) {
   );
 }
 
-async function regression(check, { bug, patch, scenario }) {
+/**
+ * A code patch puts a bug into a copy of packages/core/src: a past bug
+ * (kind "regression") or a kept mutation (kind "mutation"). Every scenario is
+ * recorded from the patched copy; its named scenario must be rejected.
+ */
+const patchRows = [];
+async function codePatch(check, { kind, change, patch, scenario }, order) {
   const dir = join(work, `${check.name}-${patch.replace(/\W+/g, "-")}`);
   const copy = await patchedCore(root, join(check.dir, patch), dir);
   const traces = await recordTraces(
@@ -292,15 +299,26 @@ async function regression(check, { bug, patch, scenario }) {
     copy,
     join(dir, "traces"),
   );
-  const trace = traces.find((item) => item.name === scenario);
-  const got = trace ? await validate(check, trace) : `no "${scenario}" trace`;
+  const verdicts = await Promise.all(traces.map((trace) => validate(check, trace)));
+  const rejected = traces.filter((_, index) => verdicts[index] === "rejected");
+  const named = traces.findIndex((trace) => trace.name === scenario);
+  const got = named === -1 ? `no "${scenario}" trace` : verdicts[named];
+  patchRows.push({
+    check: check.name,
+    order,
+    kind,
+    change,
+    patch,
+    rejected,
+    total: traces.length,
+  });
   record(
     check.name,
-    "regressions",
-    bug.split(":")[0],
+    kind === "regression" ? "regressions" : "code mutations",
+    `${patch}: ${scenario}`,
     "rejected",
     got,
-    trace?.file ?? "",
+    rejected.map((trace) => trace.file).join("\n"),
   );
 }
 
@@ -319,7 +337,7 @@ await Promise.all([
       ? [
           tlcFull(check, tools.tlc),
           apalache(check, tools.apalache),
-          ...check.regressions.map((item) => regression(check, item)),
+          ...check.codePatches.map((item, order) => codePatch(check, item, order)),
         ]
       : []),
   ]),
@@ -334,6 +352,21 @@ for (const [key, rows] of stages) {
   const [check, stage] = key.split("\t");
   const passed = rows.filter((row) => row.ok).length;
   console.log(`${check.padEnd(10)}${stage.padEnd(24)}${passed}/${rows.length}`);
+}
+if (patchRows.length > 0) {
+  console.log("\nCode patches (each must make trace validation reject its scenario)\n");
+  const ordered = patchRows.toSorted(
+    (a, b) => a.check.localeCompare(b.check) || a.order - b.order,
+  );
+  for (const row of ordered) {
+    console.log(
+      `${row.check.padEnd(10)}${row.kind.padEnd(12)}${`${row.rejected.length}/${row.total}`.padEnd(7)}${row.patch}`,
+    );
+    console.log(`${"".padEnd(29)}${row.change}`);
+    console.log(
+      `${"".padEnd(29)}rejected: ${row.rejected.map((trace) => trace.name).join("; ")}`,
+    );
+  }
 }
 const failures = results.filter((row) => !row.ok);
 for (const row of failures) {

@@ -14,10 +14,14 @@
     "traceSpec": "EngineTrace",
     "dataModule": "EngineTraceData",
     "constants": {
-      "EmitChoices": ["emit-sample", "emit-window", "emit-latency"],
-      "SettleChoices": ["ok", "fail", "fail-partial"]
+      "EmitChoices": ["emit-sample", "emit-window", "emit-latency"]
     },
-    "defaults": { "r": 0, "p": "", "a": 0, "ps": [] }
+    "defaults": {
+      "r": 0,
+      "p": "",
+      "a": 0,
+      "ps": []
+    }
   },
   "mutants": [
     {
@@ -93,16 +97,60 @@
       "replace": "    /\\ TRUE"
     }
   ],
-  "regressions": [
+  "codePatches": [
     {
-      "bug": "#4 (88bdf95): settle before publishing. A result listener that started the next run got RunActiveError, because settleRun emitted before it released the engine.",
-      "patch": "regressions/settle-after-publish.patch",
+      "kind": "regression",
+      "change": "#4 (88bdf95): settle before publishing. A result listener that started the next run got RunActiveError, because settleRun emitted before it released the engine.",
+      "patch": "patches/settle-after-publish.patch",
       "scenario": "next run started from the result listener"
     },
     {
-      "bug": "#4 (88bdf95): abort checked before success is published. A stop() during finalize still reported a complete result.",
-      "patch": "regressions/no-abort-check-before-success.patch",
+      "kind": "regression",
+      "change": "#4 (88bdf95): abort checked before success is published. A stop() during finalize still reported a complete result.",
+      "patch": "patches/no-abort-check-before-success.patch",
       "scenario": "stop from the finalize listener"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed idle-latency adapter call counts as success.",
+      "patch": "patches/idle-failure-counts-as-success.patch",
+      "scenario": "invalid selection, then a valid run"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed download's partial data is dropped from the partial result.",
+      "patch": "patches/partial-download-dropped.patch",
+      "scenario": "download fails with partial data"
+    },
+    {
+      "kind": "mutation",
+      "change": "The latency callback is forwarded after its adapter call closed.",
+      "patch": "patches/latency-callback-ungated.patch",
+      "scenario": "late emits from finished phases are dropped"
+    },
+    {
+      "kind": "mutation",
+      "change": "The window callback is forwarded after its adapter call closed.",
+      "patch": "patches/window-callback-ungated.patch",
+      "scenario": "late emits from finished phases are dropped"
+    },
+    {
+      "kind": "mutation",
+      "change": "The runtime upload fallback ignores missing xhr upload support.",
+      "patch": "patches/fallback-ignores-xhr-support.patch",
+      "scenario": "no xhr upload means no fallback"
+    },
+    {
+      "kind": "mutation",
+      "change": "The upload adapter is called before enterPhase checks the signal and emits phase-start.",
+      "patch": "patches/upload-adapter-before-enter-phase.patch",
+      "scenario": "stopped adapter that still succeeds"
+    },
+    {
+      "kind": "mutation",
+      "change": "A stop() during upload fails the run before phase-complete, even when the adapter succeeded.",
+      "patch": "patches/abort-check-before-upload-complete.patch",
+      "scenario": "stopped upload adapter that still succeeds"
     }
   ]
 }
