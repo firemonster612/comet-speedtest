@@ -31,9 +31,13 @@ warm run about 3 s.
   copy of the modeled function (off-by-one, missing filter, flipped comparison)
   and a theorem `<guarantee>.catches_<bug>` proving, by a kernel-checked
   counterexample (`decide +kernel`), that the guarantee is false for it.
-- **Audit** (`Audit.lean`): fails unless every `Comet.Guarantees.*` theorem and
-  its mutant refutations use only Lean's standard axioms (no `sorry`, no
-  `native_decide`) and every guarantee has a mutant.
+- **Audit** (`Audit.lean`): fails unless every `Comet.Guarantees.*` theorem
+  states `∀ …, P model…` for a property `P` defined in `Comet.Guarantees`, has
+  at least one mutant refutation stating exactly `¬ P broken…` (same `P`,
+  different arguments), every `catches_*` theorem belongs to a guarantee, and
+  all of them use only Lean's standard axioms (no `sorry`, no `native_decide`).
+  The audit checks statement shapes; whether each property `P` says something
+  worth guaranteeing is left to review of its definition.
 - **Differential test** (`differential.mjs`, a test, not a proof): builds the
   Float model as `lake exe comet-model`, runs it and the real TS (imported from
   `packages/core/src`) on the same seeded inputs, and fails on any bit-level
