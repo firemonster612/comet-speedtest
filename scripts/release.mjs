@@ -39,7 +39,7 @@ function releaseNotes() {
 }
 
 // Plain x.y.z only: a prerelease would publish under npm's `latest` tag.
-const VERSION = /^\d+\.\d+\.\d+$/;
+export const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
 function setVersion(version) {
   if (!VERSION.test(version ?? "")) {

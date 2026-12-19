@@ -8,7 +8,7 @@ import {
   FORMAL_TEST_PATH,
   hashFileSha256,
 } from "./formal-sync-config.mjs";
-import { latestRelease, publishedPackages } from "./release.mjs";
+import { latestRelease, publishedPackages, VERSION } from "./release.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const baselines = JSON.parse(
@@ -350,10 +350,16 @@ function checkReleaseVersion() {
     return;
   }
   const [version] = versions;
+  if (!VERSION.test(version)) {
+    violations.push(
+      `Published packages are at ${version}; releases use plain x.y.z versions. Run "node scripts/release.mjs set-version <x.y.z>".`,
+    );
+    return;
+  }
   const release = latestRelease();
   if (release?.version !== version) {
     violations.push(
-      `CHANGELOG.md's newest release is ${release?.version ?? "missing"} but the published packages are at ${version}. Add a "## ${version} - YYYY-MM-DD" section.`,
+      `CHANGELOG.md's newest release is ${release?.version ?? "missing"} but the published packages are at ${version}. Rename "## Unreleased" to "## ${version} - YYYY-MM-DD" (or add that section).`,
     );
   } else if (!release.notes) {
     violations.push(`CHANGELOG.md's "## ${version}" section is empty.`);

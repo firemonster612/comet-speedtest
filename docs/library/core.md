@@ -44,9 +44,12 @@ Add `@comet-speedtest/config` too when you want `loadAndNormalizeConfig`,
 ### Bundler and SSR setup
 
 - **Bundlers (Vite, Webpack, esbuild, Parcel):** works out of the box with zero
-  worker configuration. Production builds emit standard static module workers
-  (compatible with strict `worker-src 'self'` CSP), and pre-bundled dev servers
-  fall back automatically to bundled inline workers.
+  worker configuration. Bundlers that emit
+  `new URL("./worker.js", import.meta.url)` workers as files (Vite, Webpack 5,
+  Parcel) produce static module workers, compatible with a strict
+  `worker-src 'self'` CSP. Where the worker files aren't emitted (plain esbuild,
+  pre-bundled dev servers), core falls back to inline Blob workers, which a CSP
+  must allow with `worker-src 'self' blob:`.
 - **Next.js / SSR:** call `createSpeedTest`, `engine.run()`, or `useSpeedTest`
   in client-only code.
 

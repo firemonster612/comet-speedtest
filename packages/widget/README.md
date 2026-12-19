@@ -30,16 +30,33 @@ was normalized with, so the widget can test against another origin. The
 config's `brand`, `content` and `theme` sections style the widget; the props of
 the same names override only the keys they set.
 
-The widget tests `config.targets`. It doesn't pick between `targetProfiles`: to
-honor them, pass the config that `selectConfiguredTarget(config)` from
-`@comet-speedtest/core` returns.
+The widget tests `config.targets`. It doesn't pick between `targetProfiles`; to
+honor them, select a profile first and pass the resulting config:
+
+```ts
+import { selectConfiguredTarget } from "@comet-speedtest/core";
+
+const { config: selected } = await selectConfiguredTarget(config, { signal });
+// <SpeedTestWidget config={selected} />
+```
 
 To try it locally before you have endpoints, install `@comet-speedtest/production`
-as a devDependency and add `cometMockEndpoints()` from
-`@comet-speedtest/production/vite-mock` to your Vite plugins. The dev server then
-answers `/speedtest/download/large.bin`, `/speedtest/upload` and
-`/speedtest/latency`, or the target paths in `public/comet.config.json` if you
-have one. Point your config's targets at those paths, as the example below does.
+as a devDependency and enable its Vite plugin in a mock mode, so a normal
+`vite` dev server still talks to your real endpoints:
+
+```ts
+// vite.config.ts
+import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), ...(mode === "mock" ? [cometMockEndpoints()] : [])],
+}));
+```
+
+Run it with `vite --mode mock`. The dev server then answers
+`/speedtest/download/large.bin`, `/speedtest/upload` and `/speedtest/latency`,
+or the target paths in `public/comet.config.json` if you have one. Point your
+config's targets at those paths, as the example below does.
 
 Update the widget by bumping the package version.
 

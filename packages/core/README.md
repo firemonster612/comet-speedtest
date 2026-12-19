@@ -18,7 +18,7 @@ Add `@comet-speedtest/config` too only if you want `loadAndNormalizeConfig`, `va
 
 ### Bundler, SSR, and protocol setup
 
-- **Bundlers (Vite, Webpack, esbuild, Parcel):** works out of the box with zero worker configuration. Production builds emit standard static module workers (compatible with strict `worker-src 'self'` CSP), and pre-bundled dev servers transparently fall back to bundled inline workers.
+- **Bundlers (Vite, Webpack, esbuild, Parcel):** works out of the box with zero worker configuration. Bundlers that emit `new URL("./worker.js", import.meta.url)` workers as files (Vite, Webpack 5, Parcel) produce static module workers, compatible with a strict `worker-src 'self'` CSP. Where the worker files aren't emitted (plain esbuild, pre-bundled dev servers), core falls back to inline Blob workers, which a CSP must allow with `worker-src 'self' blob:`.
 - **Next.js / SSR:** call `createSpeedTest`, `engine.run()`, or `useSpeedTest` in client-only code (`"use client"` / event handlers / browser effects).
 - **HTTP/2 and HTTP/1.1:** serve endpoints over **HTTPS with HTTP/2** (recommended): browsers only stream a `fetch` upload body over HTTP/2 or later. HTTP/1.1 is supported automatically via `xhr-chunked` fallback (`test.upload.transport: "auto"`, `allowFallback: true`). Set `test.upload.transport: "xhr-chunked"` to always upload with XHR, or `transport: "fetch-stream"` with `allowFallback: false` to disallow fallback.
 
