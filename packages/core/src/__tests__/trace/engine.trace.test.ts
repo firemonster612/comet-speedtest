@@ -189,7 +189,11 @@ class EngineRecorder implements DeterministicPhaseAdapter {
           this.trace.push({
             k: "returned",
             r,
-            p: outcome.ok ? "ok" : "fail",
+            p: outcome.ok
+              ? "complete"
+              : outcome.error.code === "aborted"
+                ? "aborted"
+                : "error",
             ps: [
               ...(completed?.idleLatency ? ["idle-latency"] : []),
               ...(completed?.download ? ["download"] : []),
@@ -452,6 +456,24 @@ const scenarios: Record<string, [Caps, Scenario]> = {
       await rec.ok("download");
       rec.call(["download"]);
       await settle();
+      await rec.ok("download");
+    },
+  ],
+  "stop the run started from the result listener": [
+    {},
+    async (rec) => {
+      let rerun = true;
+      rec.engine.on("result", () => {
+        if (rerun) {
+          rerun = false;
+          rec.call(["download"]);
+        }
+      });
+      rec.call(["download"]);
+      await settle();
+      await rec.ok("download");
+      // The engine must already track the second run, or stop() misses it.
+      rec.stop();
       await rec.ok("download");
     },
   ],

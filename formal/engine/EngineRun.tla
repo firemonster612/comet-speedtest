@@ -299,8 +299,8 @@ Finish(r) ==
 Return(r) ==
   /\ pc[r] = "settled"
   /\ pc' = [pc EXCEPT ![r] = "returned"]
-  /\ out' = <<[Obs("returned", r, IF outc[r] = "complete" THEN "ok" ELSE "fail")
-               EXCEPT !.ps = partial[r]]>>
+  \* run() resolves with the settled outcome: complete, aborted or error.
+  /\ out' = <<[Obs("returned", r, outc[r]) EXCEPT !.ps = partial[r]]>>
   /\ sel' = [sel EXCEPT ![r] = {}]
   /\ entered' = [entered EXCEPT ![r] = {}]
   /\ cur' = [cur EXCEPT ![r] = ""]

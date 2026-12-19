@@ -151,6 +151,18 @@
       "change": "A stop() during upload fails the run before phase-complete, even when the adapter succeeded.",
       "patch": "patches/abort-check-before-upload-complete.patch",
       "scenario": "stopped upload adapter that still succeeds"
+    },
+    {
+      "kind": "mutation",
+      "change": "settleRun releases the engine's controller after publishing, so stop() misses a run started from the result listener.",
+      "patch": "patches/controller-released-after-publish.patch",
+      "scenario": "stop the run started from the result listener"
+    },
+    {
+      "kind": "mutation",
+      "change": "A stopped run's outcome is reported as a failure, not aborted.",
+      "patch": "patches/stopped-run-reported-as-failure.patch",
+      "scenario": "stop from the finalize listener"
     }
   ]
 }
