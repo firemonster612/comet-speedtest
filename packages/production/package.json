@@ -1,6 +1,6 @@
 {
   "name": "@comet-speedtest/production",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Deployable Comet production speed test app commands and static bundle.",
   "keywords": [
     "browser",

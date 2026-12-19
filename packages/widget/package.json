@@ -1,6 +1,6 @@
 {
   "name": "@comet-speedtest/widget",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Comet's speed test UI as a React component, with prebuilt CSS scoped to the widget.",
   "keywords": [
     "internet-speed-test",
