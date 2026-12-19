@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`useSpeedTest`: a kept `start` runs the current engine.** `start` used to
+  capture the engine of the render it came from, so a `start` kept across a
+  config change (in a timer, say) ran the replaced engine, which nothing
+  listened to. It now reads the current engine when called, and `start` keeps
+  its identity across renders, like `stop`. Found by the hook's formal check.
+
 ## 0.4.1 - 2026-12-19
 
 ### Changed

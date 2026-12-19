@@ -1,0 +1,23 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index 32a757c..8fcc86a 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -145,9 +145,6 @@ export function useSpeedTest(
+       if (activeRunRef.current) {
+         return null;
+       }
+-      // Read the slot at call time, so a `start` kept from an earlier render
+-      // still runs the engine this hook shows, not one it has replaced.
+-      const { engine } = slotRef.current!;
+       const activeRun: ActiveRun = { engine, stopRequested: false };
+       activeRunRef.current = activeRun;
+       setResult(null);
+@@ -218,7 +215,7 @@ export function useSpeedTest(
+         }
+       }
+     },
+-    [],
++    [engine],
+   );
+ 
+   const stop = useCallback(() => {

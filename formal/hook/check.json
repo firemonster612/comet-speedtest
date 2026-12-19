@@ -111,6 +111,12 @@
       "scenario": "unmount stops the run"
     },
     {
+      "kind": "regression",
+      "change": "start was useCallback([engine]), so a start kept from an earlier render ran the replaced engine, which no effect listened to, and its result reached the view next to the new engine's state.",
+      "patch": "patches/start-uses-render-engine.patch",
+      "scenario": "a start() kept from before a config change runs the new engine"
+    },
+    {
       "kind": "mutation",
       "change": "Effect cleanup does not release activeRunRef.",
       "patch": "patches/cleanup-keeps-ownership.patch",

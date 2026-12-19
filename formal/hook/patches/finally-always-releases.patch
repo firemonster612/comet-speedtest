@@ -12,4 +12,4 @@ index fd7e46b..40c1959 100644
 +        activeRunRef.current = null;
        }
      },
-     [engine],
+     [],
