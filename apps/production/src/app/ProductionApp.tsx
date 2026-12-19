@@ -154,13 +154,10 @@ function ProductionSpeedTest({
 
   return (
     <SpeedTestWidget
-      brand={config.brand}
       colorScheme={colorScheme}
       config={config}
-      content={config.content}
       onResult={handleResult}
       onStart={() => setSubmission(null)}
-      theme={config.theme}
     >
       {failure && failure.runId !== dismissedWarningRunId ? (
         <Notice

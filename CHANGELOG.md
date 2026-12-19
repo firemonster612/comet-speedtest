@@ -30,7 +30,8 @@
 ### Changed
 
 - The widget takes `brand`, `content` and `theme` from its `config`; the props of
-  the same names override only the keys they set.
+  the same names override only the keys they set (`theme.light` and `theme.dark`
+  key by key).
 - `--source` and `--core` projects run `comet-speedtest check` as part of
   `check`, so an invalid `public/comet.config.json` fails it.
 - `comet-speedtest dev --mock` re-reads `public/comet.config.json` on every
@@ -80,6 +81,8 @@
 - Mock endpoints end an upload the browser aborts quietly, instead of a Vite
   "Internal server error: aborted" overlay after every run.
 - `create-app --source` no longer copies an orphaned `public/fonts/OFL.txt`.
+- `comet-speedtest` accepts the `--` that `pnpm dev:mock -- --port 5000`
+  forwards.
 - The release workflow checks the tag and changelog notes before the full check,
   writes the release notes before publishing, publishes create-app last, fails
   clearly on an empty `NPM_TOKEN`, and retries transient network errors while

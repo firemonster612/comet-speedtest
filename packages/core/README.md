@@ -272,7 +272,7 @@ export function SpeedTest() {
   `selectTarget`, `TargetSelectionError`, `RunActiveError`, `RuntimeConfigError`,
   the result and config types, `createResultRecord`, `compareAgainstPlan`,
   `scoreConnectionQuality`, and `gradeBufferbloat`.
-- `@comet-speedtest/core/react` exports `useSpeedTest` and `UseSpeedTestResult`.
+- `@comet-speedtest/core/react` exports `useSpeedTest`, `UseSpeedTestOptions` and `UseSpeedTestResult`.
 - `@comet-speedtest/core/diagnostics` exports lower-level helpers such as
   capability detection, latency aggregation, percentile math, and throughput
   windowing.

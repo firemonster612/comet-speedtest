@@ -46,7 +46,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
   const callbacksRef = useRef({ onError, onResult, onStart });
   const rootRef = useRef<HTMLElement | null>(null);
   const controller = useSpeedTest(props.config);
-  const theme = withDefined(controller.config.theme, props.theme);
+  const theme = mergeTheme(controller.config.theme, props.theme);
   const content = withDefined(controller.config.content, props.content);
   const brand = withDefined(controller.config.brand, props.brand);
   const themeRoot = useThemeRoot(theme, props.colorScheme ?? theme.colorScheme);
@@ -247,6 +247,18 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
       </PortalContainer>
     </section>
   );
+}
+
+/** Like {@link withDefined}, but merges the light and dark palettes key by key. */
+function mergeTheme<T extends RuntimeTheme>(
+  base: T,
+  overrides: RuntimeTheme | undefined,
+): T {
+  return {
+    ...withDefined(base, overrides),
+    light: withDefined(base.light ?? {}, overrides?.light),
+    dark: withDefined(base.dark ?? {}, overrides?.dark),
+  };
 }
 
 /** `base` with the keys `overrides` sets; a key set to `undefined` keeps the base value. */

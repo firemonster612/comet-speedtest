@@ -83,6 +83,10 @@ function parseArgs(args) {
       helpRequested = true;
       continue;
     }
+    // `pnpm dev:mock -- --port 5000` forwards the separator itself.
+    if (arg === "--") {
+      continue;
+    }
     if (!arg.startsWith("-") && command === "help") {
       command = arg;
       continue;

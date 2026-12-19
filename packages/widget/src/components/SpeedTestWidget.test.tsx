@@ -40,10 +40,13 @@ describe("SpeedTestWidget", () => {
       brand: { name: "Host" },
       // A host compiled without exactOptionalPropertyTypes can pass `undefined`.
       content: { title: undefined as unknown as string, subtitle: "Host subtitle" },
+      theme: { light: { accentColor: "#ee2200" } },
     });
 
     expect(widget.querySelector("h1")?.textContent).toBe("Acme Speed");
     expect(widget.querySelector(".ls-subtitle")?.textContent).toBe("Host subtitle");
     expect(widget.querySelector(".ls-brand")?.textContent).toBe("Host");
+    expect(widget.style.getPropertyValue("--accent")).toBe("#ee2200");
+    expect(widget.style.getPropertyValue("--primary")).toBe("#0055cc");
   });
 });
