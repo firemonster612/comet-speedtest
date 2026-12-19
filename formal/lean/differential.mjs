@@ -34,9 +34,13 @@ const { aggregateLatency } = await load("latency/latencyProbe.ts");
 const { gradeBufferbloat } = await load("results/bufferbloat.ts");
 
 const { values: args } = parseArgs({
-  options: { seed: { type: "string" }, cases: { type: "string", default: "400" } },
+  // A fixed default seed keeps `pnpm check` reproducible; pass --seed to explore.
+  options: {
+    seed: { type: "string", default: "1" },
+    cases: { type: "string", default: "400" },
+  },
 });
-const seed = args.seed === undefined ? Date.now() % 2 ** 31 : Number(args.seed);
+const seed = Number(args.seed);
 const casesPerKind = Number(args.cases);
 
 // mulberry32

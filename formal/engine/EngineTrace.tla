@@ -29,5 +29,9 @@ TraceNext ==
 
 TraceSpec == TraceInit /\ [][TraceNext]_<<vars, l>>
 
-TraceUnmatched == l <= Len(Trace)
+\* Violated (the trace is accepted) only when every event matched and no run is
+\* left unsettled: a run that hangs after the last recorded event is rejected.
+TraceUnmatched ==
+  \/ l <= Len(Trace)
+  \/ \E r \in Runs : pc[r] \notin {"idle", "rejected", "returned"}
 =============================================================================

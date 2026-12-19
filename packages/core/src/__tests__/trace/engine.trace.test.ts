@@ -1,6 +1,6 @@
 /**
  * Records traces of the real SpeedTestEngine for trace validation against
- * formal/engine/EngineTrace.tla. `pnpm formal` runs this file with
+ * formal/engine/EngineTrace.tla. `pnpm formal` and `pnpm formal:quick` run this file with
  * vitest.trace.config.ts and reads each scenario's trace from `task.meta`.
  *
  * Every line is an observation a caller of the public API can make: a run(),
@@ -293,6 +293,7 @@ const scenarios: Record<string, [Caps, Scenario]> = {
       await settle();
       rec.emit("idle-latency");
       await rec.ok("idle-latency");
+      rec.emit("idle-latency");
       rec.emit("download");
       await rec.ok("download");
       rec.emit("upload");
@@ -334,6 +335,8 @@ const scenarios: Record<string, [Caps, Scenario]> = {
       await rec.fail("upload");
       rec.call(["upload"]);
       await settle();
+      // Fails once, then succeeds: run 2 starts on fetch and falls back again.
+      await rec.fail("upload");
       await rec.ok("upload");
     },
   ],

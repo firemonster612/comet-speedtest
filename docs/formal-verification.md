@@ -42,7 +42,7 @@ callback. Each step records what it makes observable (dispatched events,
 
 ### Properties
 
-| Property                     | Rule                                                                                                            | Tools                 | Mutant TLC catches                                        | Witnesses                                          | Regressions caught            |
+| Property                     | Rule                                                                                                            | Tools                 | Spec mutant the checkers catch                            | Witnesses                                          | Regressions caught            |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------- | -------------------------------------------------- | ----------------------------- |
 | `SingleActiveRun`            | The engine never has two runs in flight; a concurrent `run()` is rejected                                       | TLA-ts, TLC, Apalache | `run()` skips the `RunActiveError` guard                  | `W_RejectedWhileRunning`                           |                               |
 | `OneTerminalPerRun`          | Each run settles once; every event comes from a live run, none after it settled or from a rejected call         | TLA-ts, TLC, Apalache | a late adapter result after settling is still handled     | `W_InvalidSelection`                               |                               |
@@ -56,6 +56,14 @@ callback. Each step records what it makes observable (dispatched events,
 | `PartialSound`               | A failed run's partial result keeps every completed phase and names no phase that did not start                 | TLA-ts, TLC, Apalache | a failure drops completed phases                          | `W_PartialAfterStop`                               |                               |
 | `EveryRunSettles`            | Every started run settles and its `run()` promise resolves; every rejection arrives (liveness)                  | TLA-ts, TLC           | `run()`'s promise may never resolve                       |                                                    |                               |
 | `StopEndsRun`                | `stop()` during a run ends it as `aborted` (liveness)                                                           | TLA-ts, TLC           | an adapter ignores the abort forever                      |                                                    |                               |
+
+Some of these properties restate a guard in the spec itself (`EmitOnlyWhileOpen`
+restates `Open`, `StickyFallback` restates `UploadTransport`,
+`StickyOnlyAfterRetryWorked` restates the `sticky` update, and part of
+`FallbackSound` restates `PhaseFail`'s guard). Model checking them only shows
+the spec is consistent; **what checks the code against them is trace
+validation** (below), which rejects an engine that forwards a finished phase's
+callback, starts a later run on the wrong transport, or falls back after a stop.
 
 The mutants live in [`formal/engine/check.json`](../formal/engine/check.json):
 each is a one-line change to the spec, and the runner checks that the model
@@ -75,10 +83,10 @@ phase.
   of fetch-stream support, xhr support and `allowFallback`. 408,498 distinct
   states, with action coverage: the runner fails if any action never fires.
 - **Inductive invariant** (`IndInv`, Apalache): three `run()` calls, every
-  capability combination. Apalache proves `Init ⇒ IndInv`,
-  `IndInv ∧ Next ⇒ IndInv'` and `IndInv ⇒ Safety`. So the safety properties hold
-  in every reachable state at any depth, not just within the model checker's
-  exploration. No action reads `out`, so the step check starts from `IndInv`
+  capability combination. Apalache proves `Init ⇒ IndInv` and
+  `IndInv ∧ Next ⇒ IndInv'`; `IndInv` includes the safety properties, so they
+  hold in every reachable state of the three-call model, without enumerating
+  the states. No action reads `out`, so the step check starts from `IndInv`
   with `out` empty: a state's successors don't depend on its `out`.
 - **Fairness**: the engine's own continuations eventually run (weak fairness),
   and an adapter call eventually settles. That last one is an assumption about
@@ -92,7 +100,7 @@ phase.
   nothing reads again; its adapter callbacks stay callable.
 
 TLAPS is not used. Apalache's inductive checks stand in for it: they prove the
-same three obligations by SMT for the stated constants, which covers every
+induction obligations by SMT for the stated constants, which covers every
 reachable state without hand-written proofs. Unlike TLAPS, they are bounded by
 those constants (three calls).
 
@@ -105,15 +113,22 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    drives the real engine (`createTestSpeedTest` with a scripted adapter) through
    16 scenarios. They include races: a stop during the fetch-stream upload, a
    stop from the `start` and finalize listeners, a run started from a `result`
-   listener, a `run()` during a run, late adapter callbacks, the upload
-   fallback, and every capability combination. The recorder only uses public
+   listener, a `run()` during a run, late adapter callbacks (including from a
+   finished idle-latency phase), the upload fallback, a failed xhr retry, and
+   4 of the 8 fetch/xhr/fallback capability combinations. The recorder only uses public
    observation points: the calls it makes, the events the engine dispatches,
    and how `run()` settles. It adds no instrumentation to product code.
 2. `scripts/formal-traces.mjs` saves each trace as NDJSON and turns it into a
    TLA+ module.
 3. [`EngineTrace.tla`](../formal/engine/EngineTrace.tla) accepts a trace when
    some behaviour of `EngineRun` produces exactly those observations in that
-   order. TLA-ts checks every trace.
+   order **and leaves no run unsettled at the end**, so a run that hangs after
+   its last observation is rejected. TLA-ts checks every trace.
+
+Trace validation checks the recorded behaviours only. It covers liveness just
+for the recorded runs (each must end settled); it cannot show that every
+possible run settles, which the model checks under the fairness assumption
+above.
 
 A trace the spec rejects means the code did something the spec does not allow,
 or the spec is wrong. Either way the check fails.

@@ -236,31 +236,35 @@ async function tlcFull(check, tlc) {
   );
   // The last coverage report lists each action as "<Name line ...>: distinct:total".
   const report = output.slice(output.lastIndexOf("The coverage statistics"));
-  for (const [, action, distinct] of report.matchAll(
-    /^<(\w+) line [^>]*>: (\d+):\d+$/gm,
-  )) {
-    if (action !== "Init") {
-      record(
-        check.name,
-        "coverage",
-        action,
-        "fires",
-        distinct === "0" ? "dead" : "fires",
-      );
-    }
+  const actions = [...report.matchAll(/^<(\w+) line [^>]*>: (\d+):\d+$/gm)].filter(
+    ([, action]) => action !== "Init",
+  );
+  // No rows means TLC's report format changed, not that every action fired.
+  if (actions.length === 0) {
+    record(check.name, "coverage", "coverage report", "parsed", "missing", output);
+  }
+  for (const [, action, distinct] of actions) {
+    record(
+      check.name,
+      "coverage",
+      action,
+      "fires",
+      distinct === "0" ? "dead" : "fires",
+    );
   }
 }
 
 /**
- * Init => IndInv, IndInv /\ Next => IndInv', IndInv => Safety, under the
- * spec's ConstInit bounds. The last two start from IndInvStart, IndInv with
- * the observation variable emptied (see the spec for why that is sound).
+ * Init => IndInv and IndInv /\ Next => IndInv', under the spec's ConstInit
+ * bounds. IndInv includes Safety, so the two together make Safety hold in every
+ * reachable state of that bounded model. The step check starts from
+ * IndInvStart, IndInv with the observation variable emptied (see the spec for
+ * why that is sound).
  */
 async function apalache(check, bin) {
   const steps = [
     ["Init => IndInv", "Init", "IndInv", "0"],
     ["IndInv /\\ Next => IndInv'", "IndInvStart", "IndInv", "1"],
-    ["IndInv => Safety", "IndInvStart", "Safety", "0"],
   ];
   await Promise.all(
     steps.map(async ([name, init, inv, length]) => {

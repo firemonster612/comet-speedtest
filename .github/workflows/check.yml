@@ -37,9 +37,13 @@ jobs:
             formal/lean/.lake
           key: lean-${{ runner.os }}-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.toml', 'formal/lean/lake-manifest.json', 'formal/lean/**/*.lean') }}
           restore-keys: lean-${{ runner.os }}-
-      - name: Install elan (Lean toolchain manager)
+      - name: Install elan (Lean toolchain manager, pinned)
         run: |
-          [ -x "$HOME/.elan/bin/elan" ] || curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL -o elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+            echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan.tar.gz" | sha256sum -c -
+            tar -xzf elan.tar.gz && ./elan-init -y --default-toolchain none && rm elan.tar.gz elan-init
+          fi
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: pnpm check
 
@@ -73,8 +77,12 @@ jobs:
             formal/lean/.lake
           key: lean-${{ runner.os }}-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.toml', 'formal/lean/lake-manifest.json', 'formal/lean/**/*.lean') }}
           restore-keys: lean-${{ runner.os }}-
-      - name: Install elan (Lean toolchain manager)
+      - name: Install elan (Lean toolchain manager, pinned)
         run: |
-          [ -x "$HOME/.elan/bin/elan" ] || curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL -o elan.tar.gz https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz
+            echo "797beeb1244d07a6887942f85b32b5c03339c5a69adbb24ffa6ca747eb6bd5e4  elan.tar.gz" | sha256sum -c -
+            tar -xzf elan.tar.gz && ./elan-init -y --default-toolchain none && rm elan.tar.gz elan-init
+          fi
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: pnpm formal

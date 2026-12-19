@@ -6,6 +6,7 @@
     "packages/core/src/engine/runHelpers.ts",
     "packages/core/src/engine/phases.ts",
     "packages/core/src/engine/eventBus.ts",
+    "packages/core/src/config/selection.ts",
     "packages/core/src/transport/registry.ts"
   ],
   "traces": {

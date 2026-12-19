@@ -6,7 +6,7 @@ differential test that ties the Lean model to the shipped TypeScript.
 
 ```sh
 node formal/lean/run.mjs              # toolchain check, lake build, audit, differential test
-node formal/lean/run.mjs --seed 123   # replay a differential run (the seed is printed)
+node formal/lean/run.mjs --seed 123   # differential run on another seed (default 1, printed)
 ```
 
 Needs [elan](https://github.com/leanprover/elan) and Node ≥ 22.7. The runner
