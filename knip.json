@@ -5,6 +5,7 @@
     ".": {
       "entry": [
         "examples/nginx/upload-discard-server.mjs",
+        "formal/lean/*.mjs",
         "scripts/*.mjs",
         "vitest-react-setup.ts",
         "workspace-vite-aliases.ts"

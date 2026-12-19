@@ -2,7 +2,8 @@
 //
 //   pnpm formal:quick  TLA-ts, no Java (part of `pnpm check`): the model, each
 //                      spec mutant (must fail), each reachability witness (must
-//                      be reached), and trace validation of the real code.
+//                      be reached), and trace validation of the real code; plus
+//                      each runner check (formal/lean: proofs, refuted mutants).
 //   pnpm formal        all of that, plus TLC at the larger bounds with action
 //                      coverage, Apalache inductive invariants, and regression
 //                      patches (the patched code's trace must be rejected).
@@ -102,20 +103,35 @@ function tlaTs(dir, spec, cfg) {
 }
 
 function loadChecks() {
-  return formalChecks(root).map(({ name, dir, config }) => {
-    const spec = readFileSync(join(dir, `${config.spec}.tla`), "utf8");
-    const cfg = readFileSync(join(dir, `${config.spec}.cfg`), "utf8");
-    return {
-      ...config,
-      name,
-      dir,
-      source: spec,
-      cfg,
-      // The model's CONSTANTS block, reused for mutant and witness configs.
-      constants: cfg.slice(0, cfg.indexOf("SPECIFICATION")),
-      witnesses: [...spec.matchAll(/^(W_\w+) ==/gm)].map((match) => match[1]),
-    };
-  });
+  return formalChecks(root)
+    .filter(({ config }) => config.spec)
+    .map(({ name, dir, config }) => {
+      const spec = readFileSync(join(dir, `${config.spec}.tla`), "utf8");
+      const cfg = readFileSync(join(dir, `${config.spec}.cfg`), "utf8");
+      return {
+        ...config,
+        name,
+        dir,
+        source: spec,
+        cfg,
+        // The model's CONSTANTS block, reused for mutant and witness configs.
+        constants: cfg.slice(0, cfg.indexOf("SPECIFICATION")),
+        witnesses: [...spec.matchAll(/^(W_\w+) ==/gm)].map((match) => match[1]),
+      };
+    });
+}
+
+/** Checks with their own runner (formal/lean): it proves, refutes its mutants, and exits 0. */
+async function runnerCheck({ name, dir, config }) {
+  const { code, output } = await exec(process.execPath, [config.runner], dir);
+  record(
+    name,
+    "proofs (runner)",
+    config.runner,
+    "pass",
+    code === 0 ? "pass" : "fail",
+    output,
+  );
 }
 
 async function modelCheck(check) {
@@ -291,8 +307,11 @@ async function regression(check, { bug, patch, scenario }) {
 
 const checks = loadChecks();
 const tools = quick ? null : await jvmTools();
-await Promise.all(
-  checks.flatMap((check) => [
+await Promise.all([
+  ...formalChecks(root)
+    .filter(({ config }) => config.runner)
+    .map((check) => runnerCheck(check)),
+  ...checks.flatMap((check) => [
     modelCheck(check),
     traceValidation(check),
     ...check.mutants.map((item) => mutant(check, item)),
@@ -305,11 +324,11 @@ await Promise.all(
         ]
       : []),
   ]),
-);
+]);
 
 const stages = Map.groupBy(results, (row) => `${row.check}\t${row.stage}`);
 console.log(
-  `\nFormal checks (${quick ? "quick: TLA-ts" : "full: TLA-ts, TLC, Apalache"})\n`,
+  `\nFormal checks (${quick ? "quick: TLA-ts, Lean" : "full: TLA-ts, TLC, Apalache, Lean"})\n`,
 );
 console.log("check     stage                   passed");
 for (const [key, rows] of stages) {

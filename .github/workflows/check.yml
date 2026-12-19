@@ -30,6 +30,17 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - run: pnpm exec playwright install --with-deps chromium firefox
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            formal/lean/.lake
+          key: lean-${{ runner.os }}-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.toml', 'formal/lean/lake-manifest.json', 'formal/lean/**/*.lean') }}
+          restore-keys: lean-${{ runner.os }}-
+      - name: Install elan (Lean toolchain manager)
+        run: |
+          [ -x "$HOME/.elan/bin/elan" ] || curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: pnpm check
 
   # `pnpm check` above runs the quick TLA-ts checks. This job adds TLC at the
@@ -55,4 +66,15 @@ jobs:
         with:
           path: ~/.cache/comet-formal
           key: formal-tools-${{ hashFiles('formal/tools.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            formal/lean/.lake
+          key: lean-${{ runner.os }}-${{ hashFiles('formal/lean/lean-toolchain', 'formal/lean/lakefile.toml', 'formal/lean/lake-manifest.json', 'formal/lean/**/*.lean') }}
+          restore-keys: lean-${{ runner.os }}-
+      - name: Install elan (Lean toolchain manager)
+        run: |
+          [ -x "$HOME/.elan/bin/elan" ] || curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: pnpm formal

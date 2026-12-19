@@ -11,11 +11,12 @@ ordinary unit tests.
 | [`formal/engine/`](../formal/engine/) | `SpeedTestEngine` run lifecycle            | Model checked, inductive, trace validated |
 | Worker pool                           | `workers/workerPool.ts`, `createWorker.ts` | Pending                                   |
 | React hook                            | `react/useSpeedTest.ts`                    | Pending                                   |
+| [`formal/lean/`](../formal/lean/)     | sampling, latency and bufferbloat math     | Proved in Lean 4, mutants refuted         |
 
 ## Commands
 
 ```sh
-pnpm formal:quick   # TLA-ts only, no Java; part of `pnpm check`
+pnpm formal:quick   # TLA-ts and Lean, no Java; part of `pnpm check`
 pnpm formal         # everything; needs Java 17+ (CI's `formal` job)
 node scripts/formal-tools.mjs   # fetch TLC and Apalache ahead of time
 ```
@@ -167,4 +168,35 @@ fails when a covered file changes. Review the spec against the change, run
 
 ## Lean 4 (sampling math)
 
-To be written by the Lean track.
+[`formal/lean/`](../formal/lean/) proves, in Lean 4 (pinned in
+`formal/lean/lean-toolchain`, no Mathlib), 15 guarantees about the pure math in
+`sampling/percentile.ts`, `sampling/steadyState.ts`, `sampling/windows.ts`,
+`sampling/sampleCollector.ts`, `latency/latencyProbe.ts` and
+`results/bufferbloat.ts`: for example, a percentile stays within the data's
+range and is monotone in `p`; the final speed uses exactly the first measured
+(non-warmup) windows; min ≤ median ≤ p95 ≤ max; jitter and added latency are
+never negative; more added latency never earns a better grade. The full
+theorem table is in [`formal/lean/README.md`](../formal/lean/README.md).
+
+- **What is proved:** each TS function is transcribed once in Lean and proved
+  over exact rationals (`Rat`), for every input; no bounds. Every guarantee
+  has a broken copy of its function (off-by-one, missing filter, flipped
+  comparison) with a kernel-checked counterexample, and an audit fails unless
+  all proofs use only Lean's standard axioms (no `sorry`).
+- **The link to the TypeScript is a test, not a proof:** the same transcription
+  runs over IEEE doubles (with V8's `Math.log`/`exp`) and is compared bit for
+  bit with the real TS on seeded inputs covering empty arrays, NaN, ±Infinity,
+  -0, subnormals and partial windows.
+- **Not proved:** the TypeScript itself; floating-point rounding, NaN and
+  Infinity behaviour (the proofs are over rationals); that `buildWindows`
+  partitions the samples; the quality of the steady-state estimate.
+- **Correction found while proving:** "adding a sample above the result can't
+  lower a percentile" is false for interpolated percentiles
+  (`percentile([0, 10], 25) = 2.5`, adding `3` gives `1.5`); the kept theorem is
+  the true version (a new sample ≥ every existing sample never lowers it).
+
+`pnpm formal:quick` runs `formal/lean/run.mjs` (toolchain check, `lake build`
+of the proofs and mutant refutations, the audit, the differential test). It
+needs [elan](https://github.com/leanprover/elan); the runner fails with the
+install command when it is missing, and elan fetches the pinned toolchain on
+first use (about 3 GB on disk). A warm run takes about 3 s.

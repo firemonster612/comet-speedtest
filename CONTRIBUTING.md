@@ -20,8 +20,15 @@ pnpm exec playwright install --with-deps chromium firefox
 The second command installs the browsers `pnpm check` runs the browser tests in.
 Without it, the browser tests fail with a missing-executable error.
 
-`pnpm check` runs the quick formal checks with TLA-ts, which needs no Java. The
-full `pnpm formal` (TLC and Apalache, also run in CI) needs Java 17 or newer on
+`pnpm check` runs the quick formal checks: TLA-ts, which needs no Java, and the
+Lean proofs, which need [elan](https://github.com/leanprover/elan):
+
+```sh
+curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+```
+
+elan fetches the pinned Lean toolchain on first use (about 3 GB). The full
+`pnpm formal` (TLC and Apalache, also run in CI) needs Java 17 or newer on
 `PATH`; it downloads the pinned checkers on first use.
 
 ## Local Development
@@ -32,7 +39,7 @@ pnpm dev:prod        # production app
 pnpm build          # bundle all the packages into their respective `dist` folders
 pnpm test:packages  # pack the publishable packages and build a project from each create-app mode
 pnpm check          # format check, lint, dead code (knip), guardrails, typecheck, unit tests, quick formal checks, build, browser tests, pnpm test:packages
-pnpm formal         # every formal check: TLA-ts, TLC, Apalache, regressions (needs Java)
+pnpm formal         # every formal check: TLA-ts, TLC, Apalache, Lean, regressions (needs Java)
 ```
 
 Vite and Vitest read workspace source through `workspace-vite-aliases.ts`.

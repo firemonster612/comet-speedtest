@@ -1,5 +1,4 @@
 {
-  "formalTest": "formal/lean/run.mjs",
   "coveredFiles": {
     "packages/core/src/sampling/percentile.ts": "cfdc4b90293fe6f66e91ced1c2773ab68f69ac3f23397971875d59c99d10ba34",
     "packages/core/src/sampling/steadyState.ts": "c40c70e34c8d77380f0fdf5f374247669bd01ee7e642538586cbf05aa84d5d87",
