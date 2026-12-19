@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/workers/workerPool.ts b/packages/core/src/workers/workerPool.ts
+index 4b20077..4406cb1 100644
+--- a/packages/core/src/workers/workerPool.ts
++++ b/packages/core/src/workers/workerPool.ts
+@@ -25,8 +25,6 @@ export class WorkerPool {
+     for (const managed of this.workers) {
+       // Messages already queued from this worker are dropped, not delivered to a
+       // phase that has finished.
+-      managed.worker.onmessage = null;
+-      managed.worker.onerror = null;
+       managed.worker.postMessage({ type: "stop", reason } satisfies WorkerCommand);
+       setTimeout(() => managed.worker.terminate(), 0);
+     }

@@ -6,5 +6,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.trace.test.ts"],
+    // A patched copy of the code may leave a promise rejection unhandled; that
+    // is behaviour under test, and trace validation judges it, not the runner.
+    dangerouslyIgnoreUnhandledErrors: true,
   },
 });

@@ -1,0 +1,136 @@
+{
+  "spec": "WorkerPool",
+  "covers": [
+    "packages/core/src/workers/workerPool.ts",
+    "packages/core/src/workers/createWorker.ts"
+  ],
+  "traces": {
+    "recorder": "src/__tests__/trace/pool.trace.test.ts",
+    "traceSpec": "PoolTrace",
+    "dataModule": "PoolTraceData",
+    "defaults": {
+      "i": 0,
+      "w": "",
+      "x": "",
+      "ps": []
+    }
+  },
+  "mutants": [
+    {
+      "property": "NoEventAfterStop",
+      "change": "stop() leaves the handlers attached",
+      "find": "  /\\ att' = [w \\in Workers |-> IF w \\in posted THEN FALSE ELSE att[w]]",
+      "replace": "  /\\ att' = att"
+    },
+    {
+      "property": "NoCommandAfterStop",
+      "change": "retry attaches a fallback that arrives after stop()",
+      "find": "  /\\ IF ~InPool(i)",
+      "replace": "  /\\ IF FALSE"
+    },
+    {
+      "property": "StoppedPoolKeepsNoWorker",
+      "change": "stop() schedules no terminate()",
+      "find": "  /\\ tp' = [w \\in Workers |-> tp[w] \\/ w \\in posted]",
+      "replace": "  /\\ tp' = tp"
+    },
+    {
+      "property": "OneWorkerPerSlot",
+      "change": "retry does not terminate the failed worker",
+      "find": "          /\\ life' = [life EXCEPT ![w] = \"dead\"]",
+      "replace": "          /\\ life' = life"
+    },
+    {
+      "property": "FailureHandled",
+      "change": "a worker that already sent a message is replaced on error",
+      "find": "     ELSE IF w[2] = \"P\" /\\ hasFb[i] /\\ ~got[w]",
+      "replace": "     ELSE IF w[2] = \"P\" /\\ hasFb[i]"
+    },
+    {
+      "property": "FailureHandled",
+      "change": "a failure after the first message is marked reported but never reported",
+      "find": "          /\\ reported' = [reported EXCEPT ![w] = @ + 1]\n          /\\ out' = <<Obs(\"error\", i, w[2], \"\"), Obs(\"report\", i, \"\", \"\")>>",
+      "replace": "          /\\ reported' = reported\n          /\\ out' = <<Obs(\"error\", i, w[2], \"\")>>"
+    },
+    {
+      "property": "PreferInlineSticky",
+      "change": "calling the fallback does not set preferInline",
+      "find": "          /\\ preferInline' = TRUE",
+      "replace": "          /\\ preferInline' = preferInline"
+    },
+    {
+      "property": "StoppedPoolLeavesNoLiveWorker",
+      "change": "stop()'s terminate timers may never fire",
+      "find": "  /\\ \\A w \\in Workers : WF_vars(TimerTerminate(w))",
+      "replace": "  /\\ TRUE"
+    },
+    {
+      "property": "ReplacementResolves",
+      "change": "the fallback promise may never settle",
+      "find": "  /\\ \\A i \\in SlotIds : WF_vars(FallbackMake(i) \\/ FallbackSettle(i) \\/ RetryResume(i))",
+      "replace": "  /\\ TRUE"
+    }
+  ],
+  "codePatches": [
+    {
+      "kind": "regression",
+      "change": "#11 (50457ec): a fallback worker that arrives after the pool stopped was attached and given the start command, and never terminated.",
+      "patch": "patches/fallback-after-stop-attached.patch",
+      "scenario": "a fallback that arrives after stop is terminated"
+    },
+    {
+      "kind": "mutation",
+      "change": "stop() leaves onmessage and onerror attached, so queued messages reach onEvent.",
+      "patch": "patches/stop-keeps-handlers.patch",
+      "scenario": "messages and errors queued after stop are dropped"
+    },
+    {
+      "kind": "mutation",
+      "change": "stop() never terminates the workers.",
+      "patch": "patches/stop-never-terminates.patch",
+      "scenario": "workers start, deliver and stop"
+    },
+    {
+      "kind": "mutation",
+      "change": "A worker is replaced on error even after its first message.",
+      "patch": "patches/retry-after-first-message.patch",
+      "scenario": "an error after the first message is reported, not retried"
+    },
+    {
+      "kind": "mutation",
+      "change": "retry does not terminate the failed worker.",
+      "patch": "patches/failed-worker-not-terminated.patch",
+      "scenario": "a load failure swaps in the inline fallback"
+    },
+    {
+      "kind": "mutation",
+      "change": "The fallback worker is attached with the fallback again, so its error is retried.",
+      "patch": "patches/fallback-retried-again.patch",
+      "scenario": "the fallback worker's error is reported"
+    },
+    {
+      "kind": "mutation",
+      "change": "A fallback that yields no worker drops the original error instead of reporting it.",
+      "patch": "patches/missing-fallback-not-reported.patch",
+      "scenario": "without inline workers a load failure is reported"
+    },
+    {
+      "kind": "mutation",
+      "change": "Calling the fallback does not set preferInline, so later slots retry the URL worker.",
+      "patch": "patches/fallback-not-sticky.patch",
+      "scenario": "after a fallback, later slots start inline"
+    },
+    {
+      "kind": "mutation",
+      "change": "retry does not catch a fallback that throws (the inline sources fail to load, or CSP blocks blob: workers), so the failure is never reported.",
+      "patch": "patches/fallback-rejection-not-caught.patch",
+      "scenario": "a throwing inline fallback is reported like a missing one"
+    },
+    {
+      "kind": "mutation",
+      "change": "The fallback sets preferInline only once it settles, so a slot created meanwhile still starts on the URL worker.",
+      "patch": "patches/prefer-inline-set-on-settlement.patch",
+      "scenario": "a slot created while the fallback is pending starts inline"
+    }
+  ]
+}

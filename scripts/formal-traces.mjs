@@ -92,6 +92,12 @@ function tlaValue(value) {
   if (typeof value === "boolean") {
     return value ? "TRUE" : "FALSE";
   }
+  if (typeof value === "object" && value !== null) {
+    const fields = Object.entries(value).map(
+      ([key, item]) => `${key} |-> ${tlaValue(item)}`,
+    );
+    return `[${fields.join(", ")}]`;
+  }
   return String(value);
 }
 

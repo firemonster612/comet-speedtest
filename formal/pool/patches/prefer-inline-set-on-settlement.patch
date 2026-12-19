@@ -1,0 +1,17 @@
+diff --git a/packages/core/src/workers/createWorker.ts b/packages/core/src/workers/createWorker.ts
+index 926cceb..53ad675 100644
+--- a/packages/core/src/workers/createWorker.ts
++++ b/packages/core/src/workers/createWorker.ts
+@@ -30,9 +30,10 @@ export async function createWorker(
+   }
+   return {
+     worker: createUrlWorker(kind, name),
+-    fallback: () => {
++    fallback: async () => {
++      const worker = await createInlineWorker(kind, name);
+       preferInline = true;
+-      return createInlineWorker(kind, name);
++      return worker;
+     },
+   };
+ }

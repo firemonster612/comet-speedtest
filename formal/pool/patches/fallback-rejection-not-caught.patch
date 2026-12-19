@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/workers/workerPool.ts b/packages/core/src/workers/workerPool.ts
+index 4b20077..a8fd43a 100644
+--- a/packages/core/src/workers/workerPool.ts
++++ b/packages/core/src/workers/workerPool.ts
+@@ -69,7 +69,7 @@ export class WorkerPool {
+     failed.onmessage = null;
+     failed.onerror = null;
+     failed.terminate();
+-    const retryWorker = await fallback().catch(() => null);
++    const retryWorker = await fallback();
+     if (!this.workers.includes(managed)) {
+       retryWorker?.terminate();
+       return;

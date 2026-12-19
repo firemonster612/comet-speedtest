@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/workers/workerPool.ts b/packages/core/src/workers/workerPool.ts
+index 4b20077..edf003f 100644
+--- a/packages/core/src/workers/workerPool.ts
++++ b/packages/core/src/workers/workerPool.ts
+@@ -75,7 +75,6 @@ export class WorkerPool {
+       return;
+     }
+     if (!retryWorker) {
+-      this.reportError(managed.id, message);
+       return;
+     }
+     managed.worker = retryWorker;

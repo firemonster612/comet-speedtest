@@ -1,0 +1,6 @@
+{
+  "coveredFiles": {
+    "packages/core/src/workers/workerPool.ts": "27a21ce75d646709f5d8255981571d760075438bf42f870ab8e2ac7ebeee40dc",
+    "packages/core/src/workers/createWorker.ts": "29dcc532d2ee99f900652e870b8c249e5a63c2783315cee58f91e6facc2400e1"
+  }
+}

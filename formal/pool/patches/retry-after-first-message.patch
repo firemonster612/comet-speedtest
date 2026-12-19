@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/workers/workerPool.ts b/packages/core/src/workers/workerPool.ts
+index 4b20077..3507fb9 100644
+--- a/packages/core/src/workers/workerPool.ts
++++ b/packages/core/src/workers/workerPool.ts
+@@ -49,7 +49,7 @@ export class WorkerPool {
+       this.onEvent(message.data);
+     };
+     worker.onerror = (event) => {
+-      if (!receivedMessage && fallback) {
++      if (fallback) {
+         void this.retry(managed, command, fallback, event.message);
+       } else {
+         this.reportError(managed.id, event.message);
