@@ -201,85 +201,115 @@ worker with an inline fallback, or the inline worker directly once
 `preferInline` is set, and `WorkerPool` (`workers/workerPool.ts`) starting
 them, swapping a worker that fails before its first message for the fallback,
 and stopping. A slot is one `pool.start()` call, with a primary worker and at
-most one fallback worker. Each action is one synchronous slice: a call from
-`runWorkerPhase`, a worker message or error, the fallback promise settling, or
-one of `stop()`'s terminate timers firing.
+most one fallback worker. Each action is one synchronous slice: a step of
+`createWorker` (it awaits the inline worker's Blob URL), a pool call from
+`runWorkerPhase`, a worker message or error, a step of the fallback (making the
+inline worker, its promise settling, `retry` resuming), or one of `stop()`'s
+terminate timers firing. The environment decides what the inline path does for
+the whole phase: it makes a worker, yields `null` (no built sources, no Blob
+URLs), or throws (the sources chunk fails to load, or CSP forbids `blob:`
+workers).
 
 ### Properties
 
-| Property                        | Rule                                                                                                                                                                                      | Tools                 | Spec mutant the checkers catch                        | Witnesses                                                      | Regressions caught      |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------------- | -------------------------------------------------------------- | ----------------------- |
-| `NoEventAfterStop`              | After `stop()`, nothing reaches `onEvent`: no message, no error report                                                                                                                    | TLA-ts, TLC, Apalache | `stop()` leaves the handlers attached                 | `W_QueuedMessageDropped`                                       |                         |
-| `NoCommandAfterStop`            | After `stop()`, no worker gets the start command                                                                                                                                          | TLA-ts, TLC, Apalache | retry attaches a fallback that arrives after `stop()` | `W_StopDuringPendingFallback`, `W_FallbackAfterStopTerminated` | #11 fallback after stop |
-| `StoppedPoolKeepsNoWorker`      | After `stop()`, no worker has handlers attached and every live one has `terminate()` scheduled                                                                                            | TLA-ts, TLC, Apalache | `stop()` schedules no `terminate()`                   |                                                                | #11 fallback after stop |
-| `OneWorkerPerSlot`              | A slot never has two live workers                                                                                                                                                         | TLA-ts, TLC, Apalache | retry does not terminate the failed worker            | `W_FallbackRuns`                                               |                         |
-| `FailureHandled`                | A worker is replaced only when it fails before its first message and has a fallback, once per slot; any other failure of a running worker is reported; one is dropped only after `stop()` | TLA-ts, TLC, Apalache | a worker that already sent a message is replaced      | `W_ErrorAfterMessageReported`, `W_NoInlineReported`            |                         |
-| `PreferInlineSticky`            | Once a fallback was needed, `preferInline` stays set and later slots use the inline worker directly                                                                                       | TLA-ts, TLC, Apalache | calling the fallback does not set `preferInline`      | `W_StickyInlineSlot`                                           |                         |
-| `StoppedPoolLeavesNoLiveWorker` | A stopped pool ends with no live worker (liveness)                                                                                                                                        | TLA-ts, TLC           | `stop()`'s timers may never fire                      |                                                                |                         |
-| `ReplacementResolves`           | A replaced worker's slot ends with its fallback running, an error reported, or the pool stopped (liveness)                                                                                | TLA-ts, TLC           | the fallback promise may never settle                 |                                                                |                         |
+| Property                        | Rule                                                                                                                                                                                                                                                                            | Tools                 | Spec mutant the checkers catch                                                                 | Witnesses                                                                      | Regressions caught      |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------- |
+| `NoEventAfterStop`              | After `stop()`, nothing reaches `onEvent`: no message, no error report                                                                                                                                                                                                          | TLA-ts, TLC, Apalache | `stop()` leaves the handlers attached                                                          | `W_QueuedMessageDropped`, `W_ErrorDroppedAfterStop`                            |                         |
+| `NoCommandAfterStop`            | After `stop()`, no worker gets the start command                                                                                                                                                                                                                                | TLA-ts, TLC, Apalache | retry attaches a fallback that arrives after `stop()`                                          | `W_StopDuringPendingFallback`, `W_FallbackAfterStopTerminated`                 | #11 fallback after stop |
+| `StoppedPoolKeepsNoWorker`      | After `stop()`, no worker has handlers attached, and every live one has `terminate()` scheduled or is a fallback worker `retry` has yet to resume for                                                                                                                           | TLA-ts, TLC, Apalache | `stop()` schedules no `terminate()`                                                            |                                                                                | #11 fallback after stop |
+| `OneWorkerPerSlot`              | A slot never has two live workers                                                                                                                                                                                                                                               | TLA-ts, TLC, Apalache | retry does not terminate the failed worker                                                     | `W_FallbackRuns`                                                               |                         |
+| `FailureHandled`                | Every failure of a running worker is replaced or reported, exactly once: replaced only before its first message and with a fallback, and then reported if the replacement yields no worker while the pool runs; dropped only after `stop()`; nothing reported without a failure | TLA-ts, TLC, Apalache | a worker that already sent a message is replaced; a failure marked reported but never reported | `W_ErrorAfterMessageReported`, `W_NoInlineReported`, `W_FallbackThrewReported` |                         |
+| `PreferInlineSticky`            | Once a fallback was needed, `preferInline` stays set and later slots use the inline worker directly                                                                                                                                                                             | TLA-ts, TLC, Apalache | calling the fallback does not set `preferInline`                                               | `W_StickyInlineSlot`, `W_CreateDuringPendingFallback`, `W_CreateRejected`      |                         |
+| `StoppedPoolLeavesNoLiveWorker` | A stopped pool ends with no live worker (liveness)                                                                                                                                                                                                                              | TLA-ts, TLC           | `stop()`'s timers may never fire                                                               |                                                                                |                         |
+| `ReplacementResolves`           | A replaced worker's slot ends with its fallback running, an error reported, or the pool stopped (liveness)                                                                                                                                                                      | TLA-ts, TLC           | the fallback may never settle                                                                  |                                                                                |                         |
 
-`NoEventAfterStop`, `NoCommandAfterStop` and `PreferInlineSticky` follow
-closely from guards in the spec (`stop()` detaching handlers, retry's pool
-check, the fallback setting `preferInline`). Model checking shows the spec is
+`NoEventAfterStop`, `NoCommandAfterStop`, `PreferInlineSticky` and the
+replacement rule in `FailureHandled` follow closely from guards in the spec
+(`stop()` detaching handlers, retry's pool check, the fallback setting
+`preferInline`, retry's first-message check). Model checking shows the spec is
 consistent with them; trace validation and the code patches below are what
-hold the code to them.
+hold the code to them. `W_StickyInlineSlot` needs an earlier fallback in the
+same phase, so it is reached through `Err`, not through `preferInline` being
+set at the start.
 
 ### Bounds, fairness and assumptions
 
-- **Quick model** (`WorkerPool.cfg`, TLA-ts in `pnpm check`): two slots, inline
-  workers available or not, `preferInline` set at the start or not. 4,316
-  distinct states.
-- **CI model** (`WorkerPoolFull.cfg`, TLC): three slots, same choices. 147,317
-  distinct states, with action coverage.
+- **Quick model** (`WorkerPool.cfg`, TLA-ts in `pnpm check`): two slots, the
+  inline path making a worker, yielding `null` or throwing, `preferInline` set
+  at the start or not. 7,476 distinct states, about 1 s.
+- **CI model** (`WorkerPoolFull.cfg`, TLC): three slots, same choices. 253,785
+  distinct states, with action coverage, about 19 s on 32 workers.
 - **Inductive invariant** (`IndInv`, Apalache): three slots, every choice.
   `Init ⇒ IndInv` and `IndInv ∧ Next ⇒ IndInv'`, starting the step from
   `IndInvStart` (`out` empty), as for the engine.
-- **Fairness**: the fallback promise settles and `stop()`'s timers fire
-  eventually. Worker messages and errors are never assumed.
+- **Fairness**: `createWorker` finishes, the fallback settles and `retry`
+  resumes, and `stop()`'s timers fire, eventually. Worker messages and errors
+  are never assumed.
 - **Assumptions**, from `runWorkerPhase`: slots are created and started in
   order, each created slot is started before anything else is created or the
-  pool stops, and `stop()` is called once, after every start. A worker posts
-  and fails only after `start()` attached it, and fails at most once. A
-  `/.vite/deps/` module URL acts like `preferInline` set from the start.
+  pool stops, and `stop()` is called once, after every start or after
+  `createWorker` rejects. A worker posts and fails only after `start()`
+  attached it, only while it is not terminated, and at most once. Because a
+  terminated worker sends nothing, the two lines in `retry` that detach the
+  failed worker's handlers (`failed.onmessage = null`, `failed.onerror = null`)
+  are untested: removing them changes no trace. A `/.vite/deps/` module URL
+  acts like `preferInline` set from the start; that branch of `createWorker`
+  has no code mutation, since the recorder cannot load the module from such a
+  URL.
 
 ### Trace validation
 
 [`pool.trace.test.ts`](../packages/core/src/__tests__/trace/pool.trace.test.ts)
-drives the real `createWorker` and `WorkerPool` through 13 scenarios: a load
-failure swapped for the inline fallback, a fallback that arrives after
-`stop()`, no inline workers (the fallback yields nothing), an error after the
-first message, the fallback worker's own error, messages and errors queued
-after `stop()`, `preferInline` from this phase or an earlier one, and two slots
-racing `stop()`. Each scenario gets fresh modules (`preferInline` and the Blob
-URL cache are module state), a `Worker` stand-in that logs what is done to it,
-and inline worker sources that exist or not. The recorder logs the calls a
-phase makes, the environment's inputs (worker messages and errors, the
-fallback being called and settling, `stop()`'s timers), and the pool's
-responses (posts, terminations, deliveries, reports). [`PoolTrace.tla`](../formal/pool/PoolTrace.tla)
-accepts a trace only if the pool was stopped and nothing is left pending or
-alive at the end.
+drives the real `createWorker` and `WorkerPool` through 17 scenarios. They
+cover a load failure swapped for the inline fallback, and a fallback that
+arrives after `stop()`. The inline path is exercised missing (the fallback
+yields nothing) and throwing (CSP), which also makes a later `createWorker`
+reject. They also cover an error after the first message, the fallback
+worker's own error, and messages and errors queued after `stop()`.
+`preferInline` comes from this phase, from an earlier one, or is set while a
+slot is created during a pending fallback. Two slots race `stop()`. Each
+scenario gets fresh modules (`preferInline` and the Blob URL cache are module
+state), a `Worker` stand-in that logs what is done to it and throws for
+`blob:` URLs when CSP is simulated, and inline worker sources that exist or
+not. The recorder logs:
+
+- the calls a phase makes;
+- the environment's inputs: worker messages and errors, the fallback being
+  called and settling (including when it throws), and `stop()`'s timers;
+- quiet points, where nothing is left pending, which pin down internal steps
+  such as `retry` resuming after `stop()`;
+- the code's responses: workers created, posts, terminations, deliveries,
+  reports.
+
+[`PoolTrace.tla`](../formal/pool/PoolTrace.tla) accepts a trace only if the
+pool was stopped and nothing is left pending or alive at the end.
 
 ### Code patches
 
-| Patch                                 | Kind       | Bug                                                                                                                             | Rejected traces | Named scenario                                            |
-| ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------------------------------------------------- |
-| `fallback-after-stop-attached.patch`  | regression | #11 (50457ec): a fallback worker that arrived after the pool stopped was attached, given the start command and never terminated | 3/13            | a fallback that arrives after stop is terminated          |
-| `stop-keeps-handlers.patch`           | mutation   | `stop()` leaves `onmessage`/`onerror` attached                                                                                  | 1/13            | messages and errors queued after stop are dropped         |
-| `stop-never-terminates.patch`         | mutation   | `stop()` never terminates the workers                                                                                           | 12/13           | workers start, deliver and stop                           |
-| `retry-after-first-message.patch`     | mutation   | a worker is replaced on error even after its first message                                                                      | 1/13            | an error after the first message is reported, not retried |
-| `failed-worker-not-terminated.patch`  | mutation   | retry does not terminate the failed worker                                                                                      | 8/13            | a load failure swaps in the inline fallback               |
-| `fallback-retried-again.patch`        | mutation   | the fallback worker is attached with the fallback again                                                                         | 1/13            | the fallback worker's error is reported                   |
-| `missing-fallback-not-reported.patch` | mutation   | a fallback that yields no worker drops the original error                                                                       | 2/13            | without inline workers a load failure is reported         |
-| `fallback-not-sticky.patch`           | mutation   | calling the fallback does not set `preferInline`                                                                                | 2/13            | after a fallback, later slots start inline                |
+| Patch                                   | Kind       | Bug                                                                                                                             | Rejected traces | Named scenario                                             |
+| --------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------- |
+| `fallback-after-stop-attached.patch`    | regression | #11 (50457ec): a fallback worker that arrived after the pool stopped was attached, given the start command and never terminated | 3/17            | a fallback that arrives after stop is terminated           |
+| `stop-keeps-handlers.patch`             | mutation   | `stop()` leaves `onmessage`/`onerror` attached                                                                                  | 1/17            | messages and errors queued after stop are dropped          |
+| `stop-never-terminates.patch`           | mutation   | `stop()` never terminates the workers                                                                                           | 15/17           | workers start, deliver and stop                            |
+| `retry-after-first-message.patch`       | mutation   | a worker is replaced on error even after its first message                                                                      | 1/17            | an error after the first message is reported, not retried  |
+| `failed-worker-not-terminated.patch`    | mutation   | retry does not terminate the failed worker                                                                                      | 11/17           | a load failure swaps in the inline fallback                |
+| `fallback-retried-again.patch`          | mutation   | the fallback worker is attached with the fallback again                                                                         | 1/17            | the fallback worker's error is reported                    |
+| `missing-fallback-not-reported.patch`   | mutation   | a fallback that yields no worker drops the original error                                                                       | 4/17            | without inline workers a load failure is reported          |
+| `fallback-not-sticky.patch`             | mutation   | calling the fallback does not set `preferInline`                                                                                | 5/17            | after a fallback, later slots start inline                 |
+| `fallback-rejection-not-caught.patch`   | mutation   | retry does not catch a fallback that throws, so the failure is never reported                                                   | 2/17            | a throwing inline fallback is reported like a missing one  |
+| `prefer-inline-set-on-settlement.patch` | mutation   | the fallback sets `preferInline` only once it settles                                                                           | 3/17            | a slot created while the fallback is pending starts inline |
 
 ### What isn't proved
 
 - That the TypeScript refines the spec in general: trace validation checks the
-  13 recorded scenarios against a `Worker` stand-in, not real browser workers.
+  17 recorded scenarios against a `Worker` stand-in, not real browser workers.
 - `runWorkerPhase` itself: the order of create and start calls is an assumption
   taken from it, not checked.
 - The real Blob URL path (`inlineBlobUrl`, the dynamic import) beyond whether
-  it yields a worker; worker scripts and their messages' contents.
+  it makes a worker, yields `null` or throws; worker scripts and their
+  messages' contents.
+- The `/.vite/deps/` branch of `createWorker`, and the handler detaching in
+  `retry` (see the assumptions above).
 - Several pools sharing `preferInline` at once: the model has one pool, with
   `preferInline` possibly already set by an earlier one.
 

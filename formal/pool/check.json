@@ -47,6 +47,12 @@
       "replace": "     ELSE IF w[2] = \"P\" /\\ hasFb[i]"
     },
     {
+      "property": "FailureHandled",
+      "change": "a failure after the first message is marked reported but never reported",
+      "find": "          /\\ reported' = [reported EXCEPT ![w] = @ + 1]\n          /\\ out' = <<Obs(\"error\", i, w[2], \"\"), Obs(\"report\", i, \"\", \"\")>>",
+      "replace": "          /\\ reported' = reported\n          /\\ out' = <<Obs(\"error\", i, w[2], \"\")>>"
+    },
+    {
       "property": "PreferInlineSticky",
       "change": "calling the fallback does not set preferInline",
       "find": "          /\\ preferInline' = TRUE",
@@ -61,7 +67,7 @@
     {
       "property": "ReplacementResolves",
       "change": "the fallback promise may never settle",
-      "find": "  /\\ \\A i \\in SlotIds : WF_vars(FallbackSettles(i))",
+      "find": "  /\\ \\A i \\in SlotIds : WF_vars(FallbackMake(i) \\/ FallbackSettle(i) \\/ RetryResume(i))",
       "replace": "  /\\ TRUE"
     }
   ],
@@ -113,6 +119,18 @@
       "change": "Calling the fallback does not set preferInline, so later slots retry the URL worker.",
       "patch": "patches/fallback-not-sticky.patch",
       "scenario": "after a fallback, later slots start inline"
+    },
+    {
+      "kind": "mutation",
+      "change": "retry does not catch a fallback that throws (the inline sources fail to load, or CSP blocks blob: workers), so the failure is never reported.",
+      "patch": "patches/fallback-rejection-not-caught.patch",
+      "scenario": "a throwing inline fallback is reported like a missing one"
+    },
+    {
+      "kind": "mutation",
+      "change": "The fallback sets preferInline only once it settles, so a slot created meanwhile still starts on the URL worker.",
+      "patch": "patches/prefer-inline-set-on-settlement.patch",
+      "scenario": "a slot created while the fallback is pending starts inline"
     }
   ]
 }

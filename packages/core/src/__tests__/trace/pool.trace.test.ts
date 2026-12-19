@@ -6,11 +6,12 @@
  *
  * Each scenario gets fresh modules (createWorker's `preferInline` and Blob URL
  * cache are module state), a `Worker` stand-in that logs what the pool does to
- * it, and inline worker sources that exist or not (built package or not).
- * Lines are the calls a phase makes (create, start, stop), the environment's
- * inputs (worker messages and errors, the fallback being called and settling,
- * stop's timers terminating workers), and what the pool does (posting,
- * terminating, delivering to onEvent, reporting errors).
+ * it, and an inline path that works, is missing (no built sources), or throws
+ * (CSP forbids blob: workers). Lines are the calls a phase makes (create,
+ * start, stop), the environment's inputs (worker messages and errors, the
+ * fallback being called and settling, stop's timers terminating workers, and
+ * the points where nothing is left pending), and what the code does (creating workers, posting, terminating, delivering to
+ * onEvent, reporting errors).
  */
 import { afterEach, describe, it, vi } from "vitest";
 
@@ -19,6 +20,8 @@ import type { WorkerPool } from "../../workers/workerPool";
 import type { WorkerCommand, WorkerEvent } from "../../workers/workerProtocol";
 
 type Role = "P" | "F";
+/** What the inline path does: make a worker, yield null, or throw. */
+type Inline = "ok" | "none" | "throws";
 
 interface TraceLine {
   k: string;
@@ -48,14 +51,19 @@ class FakeWorker {
   readonly w: Role;
 
   constructor(url: string | URL, options: { name: string }) {
+    const blob = String(url).startsWith("blob:");
+    if (blob && recorder.inline === "throws") {
+      throw new DOMException("blob: workers are blocked by CSP", "SecurityError");
+    }
     this.i = Number(options.name.slice(1));
-    this.w = recorder.creating ? "P" : "F";
+    // A slot's first worker is its primary; a second one is the fallback.
+    this.w = recorder.workers.has(`${this.i}P`) ? "F" : "P";
     recorder.workers.set(`${this.i}${this.w}`, this);
     recorder.log({
       k: "new",
       i: this.i,
       w: this.w,
-      x: String(url).startsWith("blob:") ? "blob" : "url",
+      x: blob ? "blob" : "url",
     });
   }
 
@@ -76,16 +84,16 @@ class FakeWorker {
 class PoolRecorder {
   readonly trace: TraceLine[] = [];
   readonly workers = new Map<string, FakeWorker>();
-  creating = false;
   stopPosts: { i: number; w: Role }[] | null = null;
   private logging = false;
   private readonly handles = new Map<number, WorkerHandle>();
+  private created = 0;
   private readonly fallbacks: Promise<unknown>[] = [];
   private createWorker!: (kind: typeof KIND, name: string) => Promise<WorkerHandle>;
   private pool!: WorkerPool;
 
   constructor(
-    private readonly inline: boolean,
+    readonly inline: Inline,
     private readonly prefer: boolean,
   ) {}
 
@@ -93,9 +101,8 @@ class PoolRecorder {
   async setup(): Promise<void> {
     vi.resetModules();
     vi.doMock("../../workers/inlineWorkerSources", () => ({
-      INLINE_WORKER_SOURCES: this.inline
-        ? { [KIND]: "self.onmessage = () => {};" }
-        : {},
+      INLINE_WORKER_SOURCES:
+        this.inline === "none" ? {} : { [KIND]: "self.onmessage = () => {};" },
     }));
     vi.stubGlobal("Worker", FakeWorker);
     ({ createWorker: this.createWorker } = await import("../../workers/createWorker"));
@@ -105,7 +112,7 @@ class PoolRecorder {
       this.log(event.type === "error" ? { k: "report", i } : { k: "deliver", i });
     });
     if (this.prefer) {
-      await (await this.createWorker(KIND, "s0")).fallback?.();
+      await (await this.createWorker(KIND, "s0")).fallback?.().catch(() => null);
     }
     this.logging = true;
   }
@@ -117,12 +124,15 @@ class PoolRecorder {
   }
 
   async create(i: number): Promise<void> {
+    this.created += 1;
     this.log({ k: "create", i });
-    this.creating = true;
-    const handle = await this.createWorker(KIND, `s${i}`);
-    this.creating = false;
-    this.handles.set(i, handle);
-    this.log({ k: "handle", i, x: handle.fallback ? "fallback" : "no-fallback" });
+    try {
+      const handle = await this.createWorker(KIND, `s${i}`);
+      this.handles.set(i, handle);
+      this.log({ k: "handle", i, x: handle.fallback ? "fallback" : "no-fallback" });
+    } catch {
+      this.log({ k: "create-threw", i });
+    }
   }
 
   start(i: number): void {
@@ -139,10 +149,16 @@ class PoolRecorder {
       fallback &&
         (() => {
           this.log({ k: "fallback-called", i });
-          const settled = fallback().then((worker) => {
-            this.log({ k: "fallback-settled", i, x: worker ? "worker" : "null" });
-            return worker;
-          });
+          const settled = fallback().then(
+            (worker) => {
+              this.log({ k: "fallback-settled", i, x: worker ? "worker" : "null" });
+              return worker;
+            },
+            (error: unknown) => {
+              this.log({ k: "fallback-settled", i, x: "threw" });
+              throw error;
+            },
+          );
           this.fallbacks.push(settled);
           return settled;
         }),
@@ -172,15 +188,19 @@ class PoolRecorder {
     this.stopPosts = null;
   }
 
-  /** Wait for pending fallbacks, then for retries and terminate timers. */
+  /** Wait for pending fallbacks, then for retries and terminate timers; log the quiet point. */
   async settle(): Promise<void> {
     await Promise.allSettled(this.fallbacks);
     await settle();
+    this.log({ k: "quiet" });
   }
 
-  finish(): [{ constants: Record<string, number | boolean[]> }, ...TraceLine[]] {
+  finish(): [
+    { constants: Record<string, number | boolean[] | string[]> },
+    ...TraceLine[],
+  ] {
     const constants = {
-      Slots: this.handles.size,
+      Slots: this.created,
       InlineChoices: [this.inline],
       PreferChoices: [this.prefer],
     };
@@ -197,7 +217,7 @@ async function startSlots(rec: PoolRecorder, count: number): Promise<void> {
   }
 }
 
-const scenarios: Record<string, [{ inline?: boolean; prefer?: boolean }, Scenario]> = {
+const scenarios: Record<string, [{ inline?: Inline; prefer?: boolean }, Scenario]> = {
   "workers start, deliver and stop": [
     {},
     async (rec) => {
@@ -226,7 +246,7 @@ const scenarios: Record<string, [{ inline?: boolean; prefer?: boolean }, Scenari
     },
   ],
   "without inline workers a load failure is reported": [
-    { inline: false },
+    { inline: "none" },
     async (rec) => {
       await startSlots(rec, 1);
       rec.error(1, "P");
@@ -235,7 +255,7 @@ const scenarios: Record<string, [{ inline?: boolean; prefer?: boolean }, Scenari
     },
   ],
   "without inline workers, stop during the pending fallback": [
-    { inline: false },
+    { inline: "none" },
     async (rec) => {
       await startSlots(rec, 1);
       rec.error(1, "P");
@@ -283,6 +303,43 @@ const scenarios: Record<string, [{ inline?: boolean; prefer?: boolean }, Scenari
       rec.stop();
     },
   ],
+  "a slot created while the fallback is pending starts inline": [
+    {},
+    async (rec) => {
+      await startSlots(rec, 1);
+      rec.error(1, "P");
+      await rec.create(2);
+      rec.start(2);
+      await rec.settle();
+      rec.stop();
+    },
+  ],
+  "a throwing inline fallback is reported like a missing one": [
+    { inline: "throws" },
+    async (rec) => {
+      await startSlots(rec, 1);
+      rec.error(1, "P");
+      await rec.settle();
+      rec.stop();
+    },
+  ],
+  "after a throwing fallback, createWorker rejects": [
+    { inline: "throws" },
+    async (rec) => {
+      await startSlots(rec, 1);
+      rec.error(1, "P");
+      await rec.settle();
+      await rec.create(2);
+      rec.stop();
+    },
+  ],
+  "an earlier fallback with a throwing inline path makes createWorker reject": [
+    { inline: "throws", prefer: true },
+    async (rec) => {
+      await rec.create(1);
+      rec.stop();
+    },
+  ],
   "an earlier fallback makes every slot inline": [
     { prefer: true },
     async (rec) => {
@@ -293,7 +350,7 @@ const scenarios: Record<string, [{ inline?: boolean; prefer?: boolean }, Scenari
     },
   ],
   "an earlier fallback without inline workers keeps the URL worker": [
-    { inline: false, prefer: true },
+    { inline: "none", prefer: true },
     async (rec) => {
       await startSlots(rec, 1);
       rec.error(1, "P");
@@ -325,7 +382,7 @@ afterEach(() => {
 });
 
 describe("worker pool traces", () => {
-  for (const [name, [{ inline = true, prefer = false }, scenario]] of Object.entries(
+  for (const [name, [{ inline = "ok", prefer = false }, scenario]] of Object.entries(
     scenarios,
   )) {
     it(name, async ({ task }) => {
