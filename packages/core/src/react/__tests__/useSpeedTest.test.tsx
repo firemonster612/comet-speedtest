@@ -1,9 +1,9 @@
-// @vitest-environment jsdom
-import { normalizeConfig } from "@comet-speedtest/config";
 import { act, Activity, StrictMode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
+// @vitest-environment jsdom
+import { normalizeConfig } from "../../config";
 import type { SpeedTestOptions } from "../../index";
 import { useSpeedTest } from "../../react";
 import type {

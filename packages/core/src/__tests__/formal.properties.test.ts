@@ -1,13 +1,12 @@
-import { normalizeConfig } from "@comet-speedtest/config";
 import { describe, expect, it } from "vitest";
 
+import { normalizeConfig, type SpeedTestRunPhase } from "../config";
 import { aggregateLatency } from "../latency/latencyProbe";
 import { gradeBufferbloat } from "../results/bufferbloat";
 import type {
   BufferbloatGrade,
   LatencySample,
   SpeedTestEvent,
-  SpeedTestRunPhase,
 } from "../results/resultTypes";
 import { MeasurementRun } from "../sampling/measurementRun";
 import { percentile } from "../sampling/percentile";

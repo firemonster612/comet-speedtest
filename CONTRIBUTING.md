@@ -32,6 +32,12 @@ pnpm check          # format check, lint, dead code (knip), guardrails, typechec
 
 Vite and Vitest read workspace source through `workspace-vite-aliases.ts`.
 
+The published packages live in `packages/`: `core` (engine and runtime config),
+`widget` (React UI), `mock` (loopback endpoints for `dev:mock`), `production`
+(the `comet-speedtest` CLI and bundled app) and `create-app`. Inside core,
+`src/config` is the lowest layer: the guardrails stop it importing the rest of
+core.
+
 ## Pull Requests
 
 Before opening a pull request:

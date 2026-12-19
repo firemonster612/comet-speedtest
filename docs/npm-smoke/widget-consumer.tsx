@@ -1,5 +1,4 @@
-import { normalizeConfig } from "@comet-speedtest/config";
-import type { SpeedTestResult } from "@comet-speedtest/core";
+import { normalizeConfig, type SpeedTestResult } from "@comet-speedtest/core";
 import {
   type ColorScheme,
   SpeedTestWidget,

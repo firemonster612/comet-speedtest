@@ -1,6 +1,6 @@
-import { normalizeConfig } from "@comet-speedtest/config";
 import { describe, expect, it } from "vitest";
 
+import { normalizeConfig } from "../../config";
 import type { SpeedSample } from "../../results/resultTypes";
 import { MeasurementRun } from "../measurementRun";
 import { percentile } from "../percentile";

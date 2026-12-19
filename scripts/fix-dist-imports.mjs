@@ -59,6 +59,9 @@ function withJsExtension(importer, specifier) {
   if (extname(specifier) !== "") {
     return specifier;
   }
-  const target = resolve(dirname(importer), `${specifier}.js`);
-  return existsSync(target) ? `${specifier}.js` : specifier;
+  const target = resolve(dirname(importer), specifier);
+  if (existsSync(`${target}.js`)) {
+    return `${specifier}.js`;
+  }
+  return existsSync(resolve(target, "index.js")) ? `${specifier}/index.js` : specifier;
 }

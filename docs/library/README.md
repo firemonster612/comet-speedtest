@@ -1,8 +1,8 @@
 # Comet Library
 
-Comet is a browser speed test library in three installable packages: core and
-config below, and the optional React widget. This page explains what each one
-is for and points you to the right guide for what you are building.
+Comet is a browser speed test library: `@comet-speedtest/core`, plus the
+optional React widget and local mock endpoints. This page explains what core
+does and points you to the right guide for what you are building.
 
 - **`@comet-speedtest/core`** runs the test. It owns target reachability, idle
   latency, download, upload, latency under load, bufferbloat grading, and run
@@ -13,20 +13,21 @@ is for and points you to the right guide for what you are building.
   `gradeBufferbloat` for direct bufferbloat grading. A separate
   `@comet-speedtest/core/testing` entry point provides deterministic test
   helpers.
-- **`@comet-speedtest/config`** owns the JSON config that drives a run. It
-  provides defaults, validation, normalization, `/comet.config.json` loading,
-  target profiles, phase selection, result submission settings, and config export.
-  It is the input the production app reads and the same shape a custom client
-  hands to core.
+- **The runtime config**, also in `@comet-speedtest/core`, is the JSON that
+  drives a run. Core provides its defaults, validation, normalization,
+  `/comet.config.json` loading, target profiles, phase selection, result
+  submission settings, config export, and JSON Schema
+  (`@comet-speedtest/core/schema.json`). It is the input the production app
+  reads and the same shape a custom client hands to `createSpeedTest`.
 
-You bring the configuration and the UI. The packages do the measurement and the
-config plumbing.
+You bring the configuration and the UI. Core does the measurement and the config
+plumbing.
 
 To use Comet's own UI in your React app instead of building one, install
 **`@comet-speedtest/widget`** with its peers:
 
 ```sh
-pnpm add @comet-speedtest/widget @comet-speedtest/core @comet-speedtest/config
+pnpm add @comet-speedtest/widget @comet-speedtest/core
 ```
 
 `SpeedTestWidget` takes a config (raw or
@@ -35,12 +36,17 @@ with prebuilt CSS scoped to the widget. It needs no Tailwind and adds no global
 styles. Its [README](../../packages/widget/README.md) covers props, theming, the
 slot for your own panel, and stable test hooks.
 
+To try a UI before your endpoints exist, add **`@comet-speedtest/mock`** as a
+dev dependency: its Vite plugin serves loopback endpoints from the dev server
+([README](../../packages/mock/README.md)).
+
 ## Package docs
 
-The package READMEs (`packages/core/README.md`, `packages/config/README.md`,
-[`packages/widget/README.md`](../../packages/widget/README.md)) are short npm
-quick references; the widget's is its full guide. The two files here are the
-full guides for core and config:
+The package READMEs ([`packages/core/README.md`](../../packages/core/README.md),
+[`packages/widget/README.md`](../../packages/widget/README.md),
+[`packages/mock/README.md`](../../packages/mock/README.md)) are short npm quick
+references; the widget's and the mock's are their full guides. The two files here
+are the full guides for core's engine and its runtime config:
 
 - [`core.md`](./core.md) covers running a test, events, outcomes, result records,
   plan comparison, quality scoring, diagnostics, and testing.
@@ -51,7 +57,7 @@ full guides for core and config:
 ## Reference integration
 
 The production app in [`apps/production`](../../apps/production) is the canonical
-example. It is a deployable speed test that uses both packages together, so when
+example. It is a deployable speed test built on core and the widget, so when
 a doc says "the production app does this", you can read the actual integration.
 Treat it as the worked reference for custom clients.
 
@@ -102,10 +108,10 @@ caller's job: `selectConfiguredTarget` picks one and rebuilds the config around
 its endpoints. The production app does the same.
 
 ```ts
-import { loadAndNormalizeConfig } from "@comet-speedtest/config";
 import {
   createResultRecord,
   createSpeedTest,
+  loadAndNormalizeConfig,
   selectConfiguredTarget,
 } from "@comet-speedtest/core";
 

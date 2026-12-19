@@ -1,4 +1,4 @@
-import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
+import { cometMockEndpoints } from "@comet-speedtest/mock";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";

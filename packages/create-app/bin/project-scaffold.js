@@ -105,11 +105,11 @@ dist-app/
 }
 
 async function writeRuntimeConfig(root, mode, brandName, endpoints, result) {
-  const { config: configVersion } = JSON.parse(
+  const { core: coreVersion } = JSON.parse(
     await readFile(resolve(templatesRoot, "versions.json"), "utf8"),
   );
   const config = {
-    $schema: `https://unpkg.com/@comet-speedtest/config@${configVersion}/dist/comet.config.schema.json`,
+    $schema: `https://unpkg.com/@comet-speedtest/core@${coreVersion}/dist/comet.config.schema.json`,
     ...(mode === "core"
       ? {}
       : {

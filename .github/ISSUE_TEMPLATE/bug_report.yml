@@ -38,7 +38,7 @@ body:
     id: package
     attributes:
       label: Package or app
-      placeholder: "@comet-speedtest/core, @comet-speedtest/config, apps/production, apps/playground"
+      placeholder: "@comet-speedtest/core, @comet-speedtest/widget, @comet-speedtest/mock, apps/production, apps/playground"
   - type: input
     id: environment
     attributes:

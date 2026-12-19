@@ -10,17 +10,18 @@
         "workspace-vite-aliases.ts"
       ]
     },
-    "packages/config": {
-      "entry": ["scripts/*.mjs", "src/jsonSchema.ts"]
-    },
     "packages/core": {
       "entry": [
         "scripts/*.mjs",
+        "src/config/jsonSchema.ts",
         "src/download/fetchStreamDownloadWorker.ts",
         "src/upload/fetchStreamUploadWorker.ts",
         "src/upload/xhrChunkedUploadWorker.ts",
         "src/latency/loadedLatencyWorker.ts"
       ]
+    },
+    "packages/mock": {
+      "entry": ["test/*.js"]
     },
     "packages/production": {
       "entry": ["bin/*.js", "scripts/*.mjs", "test/*.js"]

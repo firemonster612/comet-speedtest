@@ -1,4 +1,4 @@
-import { normalizeConfig, type RuntimeConfig } from "@comet-speedtest/config";
+import { normalizeConfig, type RuntimeConfig } from "@comet-speedtest/core";
 
 import type { Tab } from "./PlaygroundConfigBench";
 

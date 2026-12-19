@@ -1,13 +1,13 @@
-# @comet-speedtest/config
+# Runtime config
 
-`@comet-speedtest/config` owns the JSON-compatible runtime config that drives a
+`@comet-speedtest/core` owns the JSON-compatible runtime config that drives a
 Comet speed test. It is the input the production app reads from a deployment file,
-and the same shape custom clients pass to `@comet-speedtest/core`. The package
-provides the defaults, the validation, the normalization, the file loading, and
-the export helpers so you do not have to hand-roll any of it.
+and the same shape custom clients pass to `createSpeedTest`. Core provides the
+defaults, the validation, the normalization, the file loading, and the export
+helpers so you do not have to hand-roll any of it.
 
-This is the full guide. The npm README at `packages/config/README.md` is a
-shorter version of the same material.
+This is the full guide. The "Runtime config" section of
+`packages/core/README.md` is a shorter version of the same material.
 
 ## Mental model
 
@@ -58,11 +58,12 @@ allowed.
 ## Install
 
 ```sh
-pnpm add @comet-speedtest/config
+pnpm add @comet-speedtest/core
 ```
 
-The package also exports a Draft-07 JSON Schema at
-`@comet-speedtest/config/schema.json` (generated during build at
+Every helper on this page is a root export of `@comet-speedtest/core`. The
+package also exports a Draft-07 JSON Schema at
+`@comet-speedtest/core/schema.json` (generated during build at
 `dist/comet.config.schema.json`) for `$schema` autocomplete and inline validation
 in `comet.config.json`.
 
@@ -71,7 +72,7 @@ in `comet.config.json`.
 The only required fields are the download and upload targets:
 
 ```ts
-import { normalizeConfig } from "@comet-speedtest/config";
+import { normalizeConfig } from "@comet-speedtest/core";
 
 const config = normalizeConfig({
   targets: {
@@ -93,7 +94,7 @@ These are two different operations and you will use both.
 whether a config is usable and what is wrong with it:
 
 ```ts
-import { validateConfig } from "@comet-speedtest/config";
+import { validateConfig } from "@comet-speedtest/core";
 
 const validation = validateConfig(untrustedInput);
 
@@ -115,7 +116,7 @@ file, a form - and you want to report problems without crashing.
 shape. It **throws** a `RuntimeConfigError` if a known section is malformed:
 
 ```ts
-import { normalizeConfig, RuntimeConfigError } from "@comet-speedtest/config";
+import { normalizeConfig, RuntimeConfigError } from "@comet-speedtest/core";
 
 try {
   const config = normalizeConfig(input, { source: "comet.config.json" });
@@ -188,7 +189,7 @@ The production app and most custom clients keep their config in a file served at
 `RuntimeConfig` and does not normalize:
 
 ```ts
-import { loadRuntimeConfig } from "@comet-speedtest/config";
+import { loadRuntimeConfig } from "@comet-speedtest/core";
 
 const runtime = await loadRuntimeConfig({ url: "/comet.config.json" });
 ```
@@ -197,7 +198,7 @@ const runtime = await loadRuntimeConfig({ url: "/comet.config.json" });
 shape ready for `createSpeedTest`:
 
 ```ts
-import { loadAndNormalizeConfig } from "@comet-speedtest/config";
+import { loadAndNormalizeConfig } from "@comet-speedtest/core";
 
 const config = await loadAndNormalizeConfig({ url: "/comet.config.json" });
 console.log(config.targets.download); // absolute URL
@@ -243,7 +244,7 @@ The endpoints your config points at must behave a specific way:
   aborts HTTP/2 streaming uploads. It must also answer the reachability probe:
   a `HEAD` (or `GET`, matching `test.latency.method`) with any quick response.
   A `403` or `405` still counts as reachable, but the browser logs it as a
-  console error. The bundled discard server and `dev --mock` reply `204`.
+  console error. The bundled discard server and `@comet-speedtest/mock` reply `204`.
 - **latency** responds quickly to a `HEAD` or `GET`. The run measures round-trip
   time. If you omit it, the download URL is used.
 
@@ -425,7 +426,7 @@ The library does not need them to run a test, but they are part of the same file
 
 ```json
 {
-  "$schema": "https://unpkg.com/@comet-speedtest/config/dist/comet.config.schema.json",
+  "$schema": "https://unpkg.com/@comet-speedtest/core/dist/comet.config.schema.json",
   "brand": {
     "name": "Acme Speed",
     "logoUrl": "/brand/logo.svg",
@@ -470,7 +471,7 @@ loaded latency, and submits a stripped result record to a same-origin API.
 indentation and a trailing newline, ready to write as `comet.config.json`:
 
 ```ts
-import { exportConfig } from "@comet-speedtest/config";
+import { exportConfig } from "@comet-speedtest/core";
 
 const json = exportConfig(config);
 // write `json` to comet.config.json

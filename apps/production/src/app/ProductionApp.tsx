@@ -1,10 +1,8 @@
 import {
   type ColorScheme,
+  createResultRecord,
   type NormalizedSpeedTestConfig,
   RuntimeConfigError,
-} from "@comet-speedtest/config";
-import {
-  createResultRecord,
   selectConfiguredTarget,
   type SpeedTestResult,
   type TargetProfileSummary,

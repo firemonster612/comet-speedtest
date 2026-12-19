@@ -6,13 +6,13 @@ Comet separates measurement from UI: `@comet-speedtest/core` handles multi-worke
 
 ## Pick your path
 
-| Goal                                               | Start with                                                                                                             |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Branded speed test site, config-only (no app code) | `pnpm create @comet-speedtest/app my-speedtest` (Deployable)                                                           |
-| Branded speed test site with an editable app shell | `pnpm create @comet-speedtest/app my-speedtest --source`                                                               |
-| Comet's UI in your own React app                   | `pnpm add @comet-speedtest/widget @comet-speedtest/core @comet-speedtest/config` ([README](packages/widget/README.md)) |
-| Custom React client                                | `pnpm add @comet-speedtest/core` (`@comet-speedtest/core/react`)                                                       |
-| Custom vanilla / Vue / Svelte client               | `pnpm add @comet-speedtest/core`                                                                                       |
+| Goal                                               | Start with                                                                                     |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Branded speed test site, config-only (no app code) | `pnpm create @comet-speedtest/app my-speedtest` (Deployable)                                   |
+| Branded speed test site with an editable app shell | `pnpm create @comet-speedtest/app my-speedtest --source`                                       |
+| Comet's UI in your own React app                   | `pnpm add @comet-speedtest/widget @comet-speedtest/core` ([README](packages/widget/README.md)) |
+| Custom React client                                | `pnpm add @comet-speedtest/core` (`@comet-speedtest/core/react`)                               |
+| Custom vanilla / Vue / Svelte client               | `pnpm add @comet-speedtest/core`                                                               |
 
 ## Quick start: deployable app
 
@@ -22,7 +22,7 @@ cd my-speedtest
 pnpm dev:mock   # run locally against built-in loopback endpoints
 ```
 
-Edit `public/comet.config.json` to change branding, theme, copy, endpoints, target profiles, and result submission without rebuilding the app. Reference the bundled JSON Schema (`@comet-speedtest/config/schema.json`) for editor autocomplete. See [A realistic /comet.config.json](docs/library/config.md#a-realistic-cometconfigjson) for a full example.
+Edit `public/comet.config.json` to change branding, theme, copy, endpoints, target profiles, and result submission without rebuilding the app. Reference the bundled JSON Schema (`@comet-speedtest/core/schema.json`) for editor autocomplete. See [A realistic /comet.config.json](docs/library/config.md#a-realistic-cometconfigjson) for a full example.
 
 Once `public/comet.config.json` points at your real endpoints:
 
@@ -34,7 +34,7 @@ pnpm preview    # preview dist/ locally
 
 ## Quick start: library
 
-Install `@comet-speedtest/core` (add `@comet-speedtest/config` only if you load or validate `comet.config.json` yourself):
+Install `@comet-speedtest/core`. It also loads and validates `comet.config.json`. Add `@comet-speedtest/mock` as a dev dependency to try your UI against local loopback endpoints:
 
 ```sh
 pnpm add @comet-speedtest/core
@@ -112,13 +112,13 @@ See [examples/nginx](examples/nginx) for a ready-to-adapt HTTPS + HTTP/2 NGINX c
 
 ## Packages
 
-| Package                       | Role                                                                                                            | Docs                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `@comet-speedtest/core`       | Speed test engine, React hook (`/react`), diagnostics (`/diagnostics`), deterministic test adapter (`/testing`) | [README](packages/core/README.md) · [Guide](docs/library/core.md)     |
-| `@comet-speedtest/config`     | Runtime config validation, normalization, export, and JSON Schema                                               | [README](packages/config/README.md) · [Guide](docs/library/config.md) |
-| `@comet-speedtest/widget`     | `SpeedTestWidget` React component with prebuilt, scoped CSS (no Tailwind needed)                                | [README](packages/widget/README.md)                                   |
-| `@comet-speedtest/production` | `comet-speedtest` CLI (`dev`, `dev --mock`, `check`, `build`, `preview`) and bundled app                        | [README](packages/production/README.md)                               |
-| `@comet-speedtest/create-app` | Project scaffolding CLI (`deployable`, `source`, `core`)                                                        | [README](packages/create-app/README.md)                               |
+| Package                       | Role                                                                                                                                                                                        | Docs                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `@comet-speedtest/core`       | Speed test engine, runtime config (JSON Schema at `/schema.json`, editor fields at `/fields`), React hook (`/react`), diagnostics (`/diagnostics`), deterministic test adapter (`/testing`) | [README](packages/core/README.md) · [Guide](docs/library/core.md) · [Config guide](docs/library/config.md) |
+| `@comet-speedtest/mock`       | Local loopback speed test endpoints: Vite plugin and Node request handler                                                                                                                   | [README](packages/mock/README.md)                                                                          |
+| `@comet-speedtest/widget`     | `SpeedTestWidget` React component with prebuilt, scoped CSS (no Tailwind needed)                                                                                                            | [README](packages/widget/README.md)                                                                        |
+| `@comet-speedtest/production` | `comet-speedtest` CLI (`dev`, `dev --mock`, `check`, `build`, `preview`) and bundled app                                                                                                    | [README](packages/production/README.md)                                                                    |
+| `@comet-speedtest/create-app` | Project scaffolding CLI (`deployable`, `source`, `core`)                                                                                                                                    | [README](packages/create-app/README.md)                                                                    |
 
 Internal workspace packages (not published): `apps/production` (deployable app source, and the app shell `--source` projects start from) and `apps/playground` (live config workbench).
 

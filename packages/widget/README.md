@@ -5,12 +5,11 @@ production app renders, with prebuilt CSS that styles only the widget. No
 Tailwind, path alias, or global CSS needed.
 
 ```sh
-pnpm add @comet-speedtest/widget @comet-speedtest/core @comet-speedtest/config
+pnpm add @comet-speedtest/widget @comet-speedtest/core
 ```
 
-`react` and `react-dom` 19, `@comet-speedtest/core` and `@comet-speedtest/config`
-are peer dependencies, so the widget shares one engine and config package with
-your own code. Base UI, lucide and the other UI libraries come with the widget.
+`react` and `react-dom` 19 and `@comet-speedtest/core` are peer dependencies, so
+the widget shares one engine with your own code. Base UI, lucide and the other UI libraries come with the widget.
 
 ## Usage
 
@@ -24,7 +23,7 @@ import "@comet-speedtest/widget/styles.css";
 ```
 
 `config` is a `SpeedTestConfig`: a raw runtime config, or one already normalized
-with `normalizeConfig` / `loadAndNormalizeConfig` from `@comet-speedtest/config`.
+with `normalizeConfig` / `loadAndNormalizeConfig` from `@comet-speedtest/core`.
 Relative targets in a normalized config stay resolved against the `baseUrl` it
 was normalized with, so the widget can test against another origin. The
 config's `brand`, `content` and `theme` sections style the widget; the props of
@@ -40,13 +39,13 @@ const { config: selected } = await selectConfiguredTarget(config, { signal });
 // <SpeedTestWidget config={selected} />
 ```
 
-To try it locally before you have endpoints, install `@comet-speedtest/production`
+To try it locally before you have endpoints, install `@comet-speedtest/mock`
 as a devDependency and enable its Vite plugin in a mock mode, so a normal
 `vite` dev server still talks to your real endpoints:
 
 ```ts
 // vite.config.ts
-import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
+import { cometMockEndpoints } from "@comet-speedtest/mock";
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === "mock" ? [cometMockEndpoints()] : [])],
@@ -129,7 +128,7 @@ Content in the slot inherits these tokens, so a panel can use them:
 passes it down. `ThemeToggle` is a matching control:
 
 ```tsx
-import { normalizeConfig } from "@comet-speedtest/config";
+import { normalizeConfig } from "@comet-speedtest/core";
 import {
   type ColorScheme,
   SpeedTestWidget,

@@ -1,6 +1,6 @@
-import type { NormalizedLatencyConfig } from "@comet-speedtest/config";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { NormalizedLatencyConfig } from "../../config";
 import type { LatencySample } from "../../results/resultTypes";
 import {
   aggregateLatency,

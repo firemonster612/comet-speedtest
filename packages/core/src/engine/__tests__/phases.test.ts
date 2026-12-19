@@ -1,6 +1,6 @@
-import { normalizeConfig } from "@comet-speedtest/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { normalizeConfig } from "../../config";
 import type { WorkerCommand, WorkerEvent } from "../../workers/workerProtocol";
 import { runWorkerPhase } from "../phases";
 

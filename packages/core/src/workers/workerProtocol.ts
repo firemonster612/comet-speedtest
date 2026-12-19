@@ -1,5 +1,4 @@
-import type { LatencyMethod } from "@comet-speedtest/config";
-
+import type { LatencyMethod } from "../config";
 import type { ThroughputPhase } from "../results/resultTypes";
 
 interface DownloadWorkerJob {

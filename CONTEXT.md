@@ -5,7 +5,7 @@ Comet is a browser-first speed test toolkit with two deliverables: a core librar
 ## Domain Vocabulary
 
 - **Speed test run**: one user-initiated measurement from start through completion, failure, or abort. A run owns its engine instance, subscriptions, abort controller, samples, partial result, and final result.
-- **Runtime config**: JSON-compatible deployment input loaded by apps or provided by library callers. It covers brand, theme, content, targets, target profiles, target selection, test knobs, and result submission.
+- **Runtime config**: JSON-compatible deployment input loaded by apps or provided by library callers, owned by `@comet-speedtest/core`. It covers brand, theme, content, targets, target profiles, target selection, test knobs, and result submission.
 - **Target profile**: a named set of download, upload, and optional latency endpoints. Production can choose a profile before the speed test run begins.
 - **Measurement phase**: one selected part of a speed test run: idle latency, download, upload, or finalize. Download and upload phases may also collect loaded latency.
 - **Transport**: the browser mechanism used for a throughput phase, such as fetch response streaming, fetch upload streaming, or XHR upload progress.
@@ -15,6 +15,7 @@ Comet is a browser-first speed test toolkit with two deliverables: a core librar
 - **Deployable configured app**: a small generated project that owns `public/comet.config.json` and brand assets while delegating app serving and builds to `@comet-speedtest/production`.
 - **Source app**: a generated standalone Vite app that owns the app shell (the production app source) and renders `SpeedTestWidget` from `@comet-speedtest/widget`. The user owns the shell; the widget updates by version bump.
 - **Widget**: `SpeedTestWidget` in `@comet-speedtest/widget`, the published first-party UI. Its CSS is scoped to its root and its theme lives on that root.
+- **Mock endpoints**: local loopback download, upload, and latency endpoints from `@comet-speedtest/mock` that serve the project's runtime config with local targets and result submission disabled. Every generated project's `dev:mock` uses them.
 - **Playground**: the engineering console for tuning runtime config, endpoints, theme, sampling, latency, throughput, and diagnostics.
 
 ## Architectural Vocabulary

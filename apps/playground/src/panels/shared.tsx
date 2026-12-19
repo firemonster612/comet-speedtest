@@ -1,5 +1,5 @@
-import type { RuntimeConfig } from "@comet-speedtest/config";
-import { type TestFieldSpec, testFieldDefault } from "@comet-speedtest/config/fields";
+import type { RuntimeConfig } from "@comet-speedtest/core";
+import { type TestFieldSpec, testFieldDefault } from "@comet-speedtest/core/fields";
 import {
   type KeyboardEvent,
   type ReactNode,

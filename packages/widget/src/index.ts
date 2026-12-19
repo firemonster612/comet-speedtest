@@ -1,4 +1,4 @@
-export type { ColorScheme } from "@comet-speedtest/config";
+export type { ColorScheme } from "@comet-speedtest/core";
 export {
   SpeedTestWidget,
   type SpeedTestWidgetProps,

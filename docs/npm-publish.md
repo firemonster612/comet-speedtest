@@ -48,7 +48,8 @@ The tag starts `.github/workflows/release.yml`, which:
 The workflow publishes with the `NPM_TOKEN` repository secret: an npm granular
 access token with read and write access to the `@comet-speedtest` scope. Give it
 access to the whole scope, not just the existing packages, so it can create new
-ones: 0.4.0 publishes `@comet-speedtest/widget` for the first time.
+ones: 0.4.0 publishes `@comet-speedtest/widget` and `@comet-speedtest/mock` for
+the first time.
 
 ```sh
 gh secret set NPM_TOKEN
@@ -65,17 +66,19 @@ workflow; versions already on npm are skipped.
 checks what users install rather than the workspace source:
 
 1. Packs every published package from a clean `dist`. Each `prepack` builds what
-   it ships, and config, core and widget fail the pack if any `main`, `types` or
+   it ships, and core, widget, mock and production fail the pack if any `main`, `types` or
    `exports` target is missing (`scripts/check-package-entries.mjs`). The widget
    build also fails if its `styles.css` has a rule outside
    `@scope (.comet) to (.ls-slot > *)`.
-2. Installs the config, core and widget tarballs into a consumer project,
+2. Installs the core and widget tarballs into a consumer project,
    type-checks `docs/npm-smoke/consumer.ts` and `widget-consumer.tsx` with
    `NodeNext` resolution and `skipLibCheck` off, imports every JS `exports` entry
    in Node, checks the widget stylesheet and its font ship, and checks the
    declaration maps.
 3. Runs the packed `create-comet-speedtest-app` in every mode, installs each
    generated project, and runs its `check` (and `build` for the deployable one).
+   Source and core projects must import `@comet-speedtest/mock` and must not
+   install `@comet-speedtest/production`.
    Then empties `targets.upload` and checks that `check` fails.
 
 Every scratch project overrides the `@comet-speedtest/*` packages with the local

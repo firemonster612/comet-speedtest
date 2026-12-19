@@ -1,10 +1,6 @@
-import {
-  normalizeConfig,
-  type RuntimeConfig,
-  RuntimeConfigError,
-} from "@comet-speedtest/config";
 import { describe, expect, it, vi } from "vitest";
 
+import { normalizeConfig, type RuntimeConfig, RuntimeConfigError } from "../config";
 import { aggregateLatency } from "../diagnostics";
 import { assertTargetsReachable } from "../engine/runHelpers";
 import { createSpeedTest } from "../index";

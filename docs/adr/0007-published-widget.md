@@ -3,7 +3,9 @@
 ## Status
 
 Accepted. Supersedes the "keep first-party UI private" decision of
-[ADR 0006](0006-create-app-distribution.md).
+[ADR 0006](0006-create-app-distribution.md). Amended by
+[ADR 0008](0008-package-layout.md): with config folded into core, the widget's
+peers are `react`, `react-dom` and `@comet-speedtest/core`.
 
 ## Context
 

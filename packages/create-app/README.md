@@ -59,8 +59,8 @@ those endpoints over **HTTPS with HTTP/2** (recommended; HTTP/1.1 works as a
 fallback via `xhr-chunked` but is not recommended). Every mode includes a
 `dev:mock` script to exercise the UI locally against loopback endpoints before
 deploying (`comet-speedtest dev --mock` in deployable projects, Vite with
-`cometMockEndpoints` in source and core projects). `check` and `build` never contact
-the endpoints. Unless you pass `--nginx` or enter your own URLs, the config holds
+`cometMockEndpoints` from `@comet-speedtest/mock` in source and core projects).
+`check` and `build` never contact the endpoints. Unless you pass `--nginx` or enter your own URLs, the config holds
 placeholder same-origin paths. The generated README lists the next steps and
 links the
 [endpoint contract](https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/config.md#targets)

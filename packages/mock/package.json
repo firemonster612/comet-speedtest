@@ -1,0 +1,43 @@
+{
+  "name": "@comet-speedtest/mock",
+  "version": "0.3.1",
+  "description": "Local loopback speed test endpoints for Comet: a Vite plugin and a Node request handler.",
+  "keywords": [
+    "mock",
+    "speed-test",
+    "vite-plugin"
+  ],
+  "homepage": "https://github.com/firemonster612/comet-speedtest/tree/main/packages/mock#readme",
+  "bugs": {
+    "url": "https://github.com/firemonster612/comet-speedtest/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/firemonster612/comet-speedtest.git",
+    "directory": "packages/mock"
+  },
+  "files": [
+    "README.md",
+    "LICENSE",
+    "src/*.d.ts",
+    "src/*.js"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "prepack": "node ../../scripts/check-package-entries.mjs",
+    "test": "node --test test/*.test.js",
+    "typecheck": "node --check src/endpoints.js && node --check src/index.js"
+  }
+}

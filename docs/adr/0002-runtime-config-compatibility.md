@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. Since [ADR 0008](0008-package-layout.md) the runtime config lives in
+`@comet-speedtest/core` (`packages/core/src/config`); the decision is unchanged.
 
 ## Context
 

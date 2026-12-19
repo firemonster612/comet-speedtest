@@ -2,8 +2,7 @@ import {
   isNormalizedConfig,
   normalizeConfig,
   type NormalizedSpeedTestConfig,
-} from "@comet-speedtest/config";
-
+} from "../config";
 import type { SpeedTestConfig } from "../results/resultTypes";
 
 export function resolveEngineConfig(

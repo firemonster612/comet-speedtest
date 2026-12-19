@@ -224,14 +224,9 @@ function checkLayerImports(sourceFiles) {
     }
     for (const match of content.matchAll(importPattern)) {
       const specifier = match[1];
-      if (
-        rel.startsWith("packages/config/src/") &&
-        (specifier.startsWith("@comet-speedtest/core") ||
-          specifier.startsWith("@comet-speedtest/widget") ||
-          specifier.includes("/apps/"))
-      ) {
+      if (rel.startsWith("packages/core/src/config/") && !specifier.startsWith("./")) {
         violations.push(
-          `${rel}: packages/config cannot import "${specifier}". Config is the lowest layer.`,
+          `${rel}: core's config module cannot import "${specifier}". Config is the lowest layer; import only its own modules.`,
         );
       }
       if (
@@ -262,7 +257,7 @@ function checkLayerImports(sourceFiles) {
       }
       if (
         (rel.startsWith("apps/") || rel.startsWith("packages/widget/src/")) &&
-        /packages\/(?:core|config|widget)\/src\//.test(specifier)
+        /packages\/(?:core|widget)\/src\//.test(specifier)
       ) {
         violations.push(
           `${rel}: do not import "${specifier}" by path; import the "@comet-speedtest/*" package.`,

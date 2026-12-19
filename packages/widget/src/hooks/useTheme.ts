@@ -1,4 +1,4 @@
-import type { ColorScheme, RuntimeTheme } from "@comet-speedtest/config";
+import type { ColorScheme, RuntimeTheme } from "@comet-speedtest/core";
 import { type RefCallback, useCallback, useSyncExternalStore } from "react";
 
 import { applyTheme } from "../theme/applyTheme";

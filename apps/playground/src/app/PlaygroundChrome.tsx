@@ -1,4 +1,4 @@
-import type { ColorScheme, normalizeConfig } from "@comet-speedtest/config";
+import type { ColorScheme, normalizeConfig } from "@comet-speedtest/core";
 import { SpeedTestWidget } from "@comet-speedtest/widget";
 import { ErrorNotice } from "@comet-speedtest/widget/src/components/ErrorNotice";
 import {

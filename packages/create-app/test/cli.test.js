@@ -8,10 +8,10 @@ import { after, before, describe, test } from "node:test";
 
 // Requires dist-templates; the package test script builds them first.
 const cliPath = resolve(import.meta.dirname, "../bin/create-comet-speedtest-app.js");
-const configVersion = JSON.parse(
-  await readFile(resolve(import.meta.dirname, "../../config/package.json"), "utf8"),
+const coreVersion = JSON.parse(
+  await readFile(resolve(import.meta.dirname, "../../core/package.json"), "utf8"),
 ).version;
-const expectedSchemaUrl = `https://unpkg.com/@comet-speedtest/config@${configVersion}/dist/comet.config.schema.json`;
+const expectedSchemaUrl = `https://unpkg.com/@comet-speedtest/core@${coreVersion}/dist/comet.config.schema.json`;
 const endpointContractUrl =
   "https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/config.md#targets";
 
@@ -192,6 +192,10 @@ describe("modes and flags", () => {
       await readFile(join(workDir, "core-app/package.json"), "utf8"),
     );
     assert.equal(pkg.scripts["dev:mock"], "vite --mode mock --host 127.0.0.1");
+    for (const deps of [pkg.dependencies, pkg.devDependencies]) {
+      assert.equal("@comet-speedtest/production" in deps, false);
+    }
+    assert.equal("@comet-speedtest/mock" in pkg.devDependencies, true);
     assert.equal("oxlint-tsgolint" in pkg.devDependencies, false);
   });
 
@@ -221,6 +225,10 @@ describe("modes and flags", () => {
       assert.equal(tailwind in pkg.devDependencies, false);
     }
     assert.equal(pkg.scripts["dev:mock"], "vite --mode mock --host 127.0.0.1");
+    for (const deps of [pkg.dependencies, pkg.devDependencies]) {
+      assert.equal("@comet-speedtest/production" in deps, false);
+    }
+    assert.equal("@comet-speedtest/mock" in pkg.devDependencies, true);
     assert.equal("test" in pkg.scripts, false);
     assert.equal("vitest" in pkg.devDependencies, false);
     assert.equal("oxlint-tsgolint" in pkg.devDependencies, false);

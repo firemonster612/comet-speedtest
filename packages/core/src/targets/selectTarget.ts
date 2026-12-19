@@ -1,8 +1,4 @@
-import {
-  type NormalizedSpeedTestConfig,
-  normalizeConfigWithTargets,
-} from "@comet-speedtest/config";
-
+import { type NormalizedSpeedTestConfig, normalizeConfigWithTargets } from "../config";
 import { discardResponseBody } from "../latency/latencyProbe";
 import { composeAbortSignal } from "../shared/abortSignals";
 import type {

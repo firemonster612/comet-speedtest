@@ -2,13 +2,13 @@
   "formalTest": "packages/core/src/__tests__/formal.properties.test.ts",
   "coveredFiles": {
     "packages/core/src/sampling/percentile.ts": "cfdc4b90293fe6f66e91ced1c2773ab68f69ac3f23397971875d59c99d10ba34",
-    "packages/core/src/sampling/sampleCollector.ts": "f03dedf12fe11cd3ef122d34ed11a6ef6f2a67a796ccb46eef975bee493c2469",
+    "packages/core/src/sampling/sampleCollector.ts": "27e464e92b84ab78d43d9c38cb1e0f1a3f4f5a4a3208960b41d0ab2013a8cf8b",
     "packages/core/src/sampling/steadyState.ts": "c40c70e34c8d77380f0fdf5f374247669bd01ee7e642538586cbf05aa84d5d87",
-    "packages/core/src/sampling/windows.ts": "11b7ccdb8ad4b315c6ce1070c3788ddb6174b4048c2934c36e494c3f93724a03",
-    "packages/core/src/sampling/measurementRun.ts": "20970a7b3362b25622617b633e50030255f5ef5a1256dcd76373ba0219a9a5ff",
-    "packages/core/src/latency/latencyProbe.ts": "37eb5c8c167bb6d74a3a833f1a381e73178e75d89dd2409b56b5be543b99905a",
+    "packages/core/src/sampling/windows.ts": "e32ecb741b99b2ecd0a77f6db34a68b5d7216bc017416559ff02f9a676d60d7c",
+    "packages/core/src/sampling/measurementRun.ts": "d7fe64adb50e0ce1e921d51fe98148d1148fb2b70138d8816e1f40fc8128d02a",
+    "packages/core/src/latency/latencyProbe.ts": "254308618991a7c19ae62cabe6c42450eefce7de6335d6de1c6b950eecd785de",
     "packages/core/src/results/bufferbloat.ts": "94c093927b98f9c9ebb50cb7b5990eba6088732ea29a4ad9c21a3e104482a28e",
-    "packages/core/src/engine/SpeedTestEngine.ts": "53f84547cf859fa5e16c584d4a7b98800745ac435a05a10194c5f59a5ee3c642",
-    "packages/core/src/engine/phases.ts": "57c6531cdbb7fdbc33e33d9bdf0d09b69aab9094a37bdeaf58eb9d75db4a14cf"
+    "packages/core/src/engine/SpeedTestEngine.ts": "f3b3501c4ceb5710579b61201a1e38a03e67446fb48b2a62fa7e28cc711a4a5c",
+    "packages/core/src/engine/phases.ts": "46fa8a78f5460a2093eb34841b2138dd6f8fcee6d3fbafc5a1ebb7536663d94c"
   }
 }

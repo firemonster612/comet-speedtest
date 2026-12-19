@@ -1,9 +1,9 @@
-import type {
-  ColorScheme,
-  RuntimeConfig,
-  RuntimeThemePalette,
-} from "@comet-speedtest/config";
-import { defaultRuntimeConfig } from "@comet-speedtest/config";
+import {
+  type ColorScheme,
+  defaultRuntimeConfig,
+  type RuntimeConfig,
+  type RuntimeThemePalette,
+} from "@comet-speedtest/core";
 import { Moon, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 

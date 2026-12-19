@@ -1,4 +1,4 @@
-import { exportConfig, type RuntimeConfig } from "@comet-speedtest/config";
+import { exportConfig, type RuntimeConfig } from "@comet-speedtest/core";
 import {
   Alert,
   AlertAction,

@@ -37,9 +37,9 @@ activities.
 pnpm add @comet-speedtest/core
 ```
 
-Add `@comet-speedtest/config` too when you want `loadAndNormalizeConfig`,
-`validateConfig`, or the JSON Schema for `comet.config.json`. See
-`docs/library/config.md` for that package.
+Core also loads, validates and normalizes `comet.config.json`
+(`loadAndNormalizeConfig`, `validateConfig`, and the JSON Schema at
+`@comet-speedtest/core/schema.json`). See [`config.md`](./config.md).
 
 ### Bundler and SSR setup
 
@@ -106,7 +106,7 @@ if (outcome.ok) {
 ```
 
 `createSpeedTest` accepts either a `RuntimeConfig` (the loosely-typed JSON shape
-from `@comet-speedtest/config`) or a `NormalizedSpeedTestConfig` (the fully
+of `comet.config.json`) or a `NormalizedSpeedTestConfig` (the fully
 defaulted, frozen shape). If you pass a `RuntimeConfig`, the engine normalizes it
 for you. The only required target fields are `targets.download` and
 `targets.upload`; `targets.latency` defaults to the download target.

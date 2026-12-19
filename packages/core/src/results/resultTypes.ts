@@ -4,12 +4,7 @@ import type {
   RuntimeTestSelectionConfig,
   SamplingMethod,
   SpeedTestRunPhase,
-} from "@comet-speedtest/config";
-
-export type {
-  RuntimeTestSelectionConfig,
-  SpeedTestRunPhase,
-} from "@comet-speedtest/config";
+} from "../config";
 
 export type SpeedTestPhase = "idle-latency" | "download" | "upload" | "finalize";
 export type ThroughputPhase = "download" | "upload";

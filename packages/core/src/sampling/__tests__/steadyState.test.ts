@@ -1,6 +1,6 @@
-import { normalizeConfig } from "@comet-speedtest/config";
 import { describe, expect, it } from "vitest";
 
+import { normalizeConfig } from "../../config";
 import type { SpeedSample, SpeedWindow } from "../../results/resultTypes";
 import { estimateSteadyState } from "../steadyState";
 import { buildWindows, finalBitsPerSecond } from "../windows";

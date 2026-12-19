@@ -2,8 +2,7 @@ import {
   normalizeTestSelection,
   type NormalizedSpeedTestConfig,
   type NormalizedTestSelectionConfig,
-} from "@comet-speedtest/config";
-
+} from "../config";
 import { probeReachability } from "../latency/latencyProbe";
 import { gradeBufferbloat } from "../results/bufferbloat";
 import type {

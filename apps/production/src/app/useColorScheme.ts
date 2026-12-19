@@ -1,4 +1,4 @@
-import type { ColorScheme } from "@comet-speedtest/config";
+import type { ColorScheme } from "@comet-speedtest/core";
 import { useState } from "react";
 
 const STORAGE_KEY = "comet:color-scheme";

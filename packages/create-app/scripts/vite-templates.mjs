@@ -21,7 +21,6 @@ export async function createSourceTemplate(
     type: "module",
     scripts: viteScripts(),
     dependencies: {
-      "@comet-speedtest/config": `^${versions.config}`,
       "@comet-speedtest/core": `^${versions.core}`,
       "@comet-speedtest/widget": `^${versions.widget}`,
       "lucide-react": catalogVersion("lucide-react"),
@@ -29,7 +28,7 @@ export async function createSourceTemplate(
       "react-dom": catalogVersion("react-dom"),
     },
     devDependencies: {
-      "@comet-speedtest/production": `^${versions.production}`,
+      "@comet-speedtest/mock": `^${versions.mock}`,
       "@types/node": catalogVersion("@types/node"),
       "@types/react": catalogVersion("@types/react"),
       "@types/react-dom": catalogVersion("@types/react-dom"),
@@ -45,7 +44,7 @@ export async function createSourceTemplate(
     jsx: "react-jsx",
     oxfmtConfig,
     oxlintPlugins: ["typescript", "react"],
-    viteConfig: `import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
+    viteConfig: `import { cometMockEndpoints } from "@comet-speedtest/mock";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -64,8 +63,8 @@ Source Comet speed test app.
 This project owns the app shell around the speed test: page layout, loading and
 error states, the theme toggle, and result submission. The speed test itself is
 \`SpeedTestWidget\` from \`@comet-speedtest/widget\`, so you get widget fixes by
-bumping its version. \`@comet-speedtest/core\` and \`@comet-speedtest/config\`
-handle measurement and runtime config.
+bumping its version. \`@comet-speedtest/core\` handles measurement and runtime
+config.
 
 ## Commands
 
@@ -94,6 +93,8 @@ __RUN_SCRIPT__ preview
   Tailwind or anything else only if you want it.
 - \`public/comet.config.json\` controls branding, endpoint URLs, target
   selection, and result submission at runtime.
+- \`scripts/check-config.mjs\` validates it with \`validateConfig\` from
+  \`@comet-speedtest/core\`; \`check\` runs it first.
 - \`public/logo.svg\` and \`public/favicon.svg\` are the default brand assets.
 - \`deploy/nginx\` is present when you chose the NGINX examples during creation.
 
@@ -137,8 +138,7 @@ export async function createCoreTemplate(
   );
   await writeFile(
     resolve(root, "src/main.ts"),
-    `import { loadAndNormalizeConfig } from "@comet-speedtest/config";
-import { createSpeedTest } from "@comet-speedtest/core";
+    `import { createSpeedTest, loadAndNormalizeConfig } from "@comet-speedtest/core";
 
 const start = document.querySelector<HTMLButtonElement>("#start");
 const output = document.querySelector<HTMLPreElement>("#output");
@@ -172,11 +172,10 @@ start?.addEventListener("click", async () => {
     type: "module",
     scripts: viteScripts(),
     dependencies: {
-      "@comet-speedtest/config": `^${versions.config}`,
       "@comet-speedtest/core": `^${versions.core}`,
     },
     devDependencies: {
-      "@comet-speedtest/production": `^${versions.production}`,
+      "@comet-speedtest/mock": `^${versions.mock}`,
       "@types/node": catalogVersion("@types/node"),
       oxfmt: catalogVersion("oxfmt"),
       oxlint: catalogVersion("oxlint"),
@@ -188,7 +187,7 @@ start?.addEventListener("click", async () => {
   await writeCommonFrontendFiles(root, {
     oxfmtConfig,
     oxlintPlugins: ["typescript"],
-    viteConfig: `import { cometMockEndpoints } from "@comet-speedtest/production/vite-mock";
+    viteConfig: `import { cometMockEndpoints } from "@comet-speedtest/mock";
 import { defineConfig } from "vite";
 
 export default defineConfig(({ mode }) => ({
@@ -202,7 +201,7 @@ export default defineConfig(({ mode }) => ({
     `# COMET_PROJECT_NAME
 
 Minimal Comet core-library example. This project is for building your own speed
-test UI with \`@comet-speedtest/core\` and \`@comet-speedtest/config\`.
+test UI with \`@comet-speedtest/core\`.
 
 ## Commands
 
@@ -227,6 +226,8 @@ __RUN_SCRIPT__ preview
   creates a speed test, listens for progress events, and prints the final
   outcome.
 - \`public/comet.config.json\` controls endpoint URLs and test settings at runtime.
+- \`scripts/check-config.mjs\` validates it with \`validateConfig\` from
+  \`@comet-speedtest/core\`; \`check\` runs it first.
 - \`deploy/nginx\` is present when you chose the NGINX examples during creation.
 
 ${endpointSetupSection}
@@ -253,7 +254,7 @@ export async function writeJson(path, value) {
 
 function viteScripts() {
   const checkSteps = [
-    "comet-speedtest check",
+    "node scripts/check-config.mjs",
     "__RUN_SCRIPT__ fmt:check",
     "__RUN_SCRIPT__ lint",
     "__RUN_SCRIPT__ typecheck",
@@ -302,6 +303,30 @@ async function writeCommonFrontendFiles(
     include: ["src", "vite.config.ts", "oxlint.config.ts"],
   });
   await writeFile(resolve(root, "vite.config.ts"), viteConfig);
+  await mkdir(resolve(root, "scripts"), { recursive: true });
+  await writeFile(
+    resolve(root, "scripts/check-config.mjs"),
+    `// \`check\` runs this first: it validates public/comet.config.json without
+// contacting the endpoints.
+import { readFile } from "node:fs/promises";
+
+import { validateConfig } from "@comet-speedtest/core";
+
+const configPath = "public/comet.config.json";
+const result = validateConfig(JSON.parse(await readFile(configPath, "utf8")));
+if (!result.ok) {
+  for (const issue of result.issues) {
+    console.error(\`\${issue.path}: \${issue.message}\`);
+  }
+  console.error(\`\${configPath} is invalid.\`);
+  process.exit(1);
+}
+for (const field of result.unknownFields) {
+  console.warn(\`Unknown config field: \${field}\`);
+}
+console.log(\`\${configPath} is valid.\`);
+`,
+  );
   await writeFile(
     resolve(root, "oxlint.config.ts"),
     `import { defineConfig } from "oxlint";
