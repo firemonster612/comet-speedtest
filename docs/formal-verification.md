@@ -317,7 +317,7 @@ pool was stopped and nothing is left pending or alive at the end.
 
 [`HookRun.tla`](../formal/hook/HookRun.tla) models `useSpeedTest` in
 `react/useSpeedTest.ts` under React 19. The hook's state is its refs (the
-engine slot, `activeRunRef`, `lastRunRef`) and its view (`state`, `result`,
+engine slot, `activeRunRef`, `lastEngineRunRef`) and its view (`state`, `result`,
 `error`, `partial`, `samples`, `latencySamples`). The steps are what can happen
 between JavaScript tasks: the host renders with a new key, hides or shows an
 `<Activity>`, unmounts, or calls `start()` or `stop()`. The engine emits an
@@ -355,7 +355,8 @@ slot check in `Rerender`, `BusyStartIsNoop` restates the busy branch of
 `StartCall`, `SupersededNeverWrites` and `ViewFromOwner` restate the
 `isCurrentRun` guard on every run-owned listener and on `start()`'s result
 write, and `PhaseResetDropsPhase` restates the filter in the `phase-reset`
-listener. Model checking them only shows the spec is consistent. **Trace
+listener, and `ViewFollowsEngine` mostly restates `Setup` taking the slot's
+engine. Model checking them only shows the spec is consistent. **Trace
 validation is what checks the code against them**: it rejects a hook that
 creates an engine for an equal key, lets a superseded run write, or keeps a
 reset phase's samples (see the code patches below).
@@ -400,6 +401,10 @@ while hidden.
   values. `start()` is called only while the component is mounted and
   visible. Callers pass no `signal` and a valid phase selection. One mount per
   behaviour. A `start()` call's record is cleared once it has returned.
+  `start()` always acts on the current engine slot; the real `start` is
+  `useCallback([engine])`, so a `start` kept from an earlier render (in a timer,
+  say) still runs the old engine, which no effect listens to. That run is
+  outside the model.
 
 ### Trace validation
 
@@ -414,12 +419,13 @@ registered before the hook's) and `run()` settling, and the hook's outputs:
 `onStart` with its run id, what `start()` returns, and the rendered view after
 each `act()`. It adds no instrumentation to product code.
 
-The 14 scenarios include StrictMode's double mount with a mount-effect
+The 16 scenarios include StrictMode's double mount with a mount-effect
 `start()`, a `start()` during a run, a `stop()` while `start()` waits, a waiting
 `start()` superseded by a config change, a config change mid-run with the old
 run failing later, a run disposed by hiding that settles while hidden, an
-upload fallback's `phase-reset`, `baseUrl`, factory and config changes, and a
-hidden render with a new config. [`HookTrace.tla`](../formal/hook/HookTrace.tla)
+upload fallback's `phase-reset`, `baseUrl`, factory and config changes, a
+hidden render with a new config, an edited normalized config re-made on every
+render (#21), and a `start()` on a new engine while the old run still aborts. [`HookTrace.tla`](../formal/hook/HookTrace.tla)
 accepts a trace only if some behaviour of `HookRun` produces it and leaves no
 effect queued, no `start()` unreturned and no engine run unsettled.
 
@@ -429,30 +435,39 @@ Each patch in `formal/hook/patches/` breaks `useSpeedTest.ts` in a copy of
 `packages/core/src`. `pnpm formal` records every scenario from the patched
 copy and requires the spec to reject the named scenario's trace.
 
-| Patch                                    | Kind       | Bug                                                                                                                                                 | Rejected traces | Named scenario                                                                |
-| ---------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------- |
-| `superseded-result-error-write.patch`    | regression | #5 (f3b3b31): `result`/`error` listeners weren't tied to the run that owns the hook, so a stopped run's late error overwrote the next config's view | 5/14            | config change mid-run: the superseded run never writes                        |
-| `no-wait-for-disposed-run.patch`         | regression | #5 (f3b3b31): `start()` didn't wait for a run the effect cleanup stopped, so a StrictMode mount-effect `start()` hit `RunActiveError`               | 4/14            | StrictMode mount-effect start waits for the disposed run                      |
-| `cleanup-keeps-run-going.patch`          | mutation   | Effect cleanup does not stop the run it owned                                                                                                       | 8/14            | unmount stops the run                                                         |
-| `cleanup-keeps-ownership.patch`          | mutation   | Effect cleanup does not release `activeRunRef`                                                                                                      | 8/14            | start waits for a run disposed by hide and show                               |
-| `waiting-run-ignores-supersession.patch` | mutation   | A superseded waiting run still starts the engine                                                                                                    | 1/14            | a superseded waiting start returns null                                       |
-| `finally-always-releases.patch`          | mutation   | `start()`'s `finally` releases `activeRunRef` even when another run owns it                                                                         | 3/14            | start waits for a run disposed by hide and show                               |
-| `stop-request-dropped.patch`             | mutation   | A `stop()` made while the run waited is dropped                                                                                                     | 1/14            | stop() while the run waits for the engine                                     |
-| `superseded-run-writes.patch`            | mutation   | Every run-owned listener writes, superseded or not                                                                                                  | 5/14            | config change mid-run: the superseded run never writes                        |
-| `phase-reset-keeps-latency.patch`        | mutation   | `phase-reset` keeps the phase's latency samples                                                                                                     | 1/14            | upload fallback drops the reset phase's samples                               |
-| `effect-skips-state-sync.patch`          | mutation   | Effect setup does not sync `state` from the engine                                                                                                  | 4/14            | a run disposed by hide settles while hidden                                   |
-| `view-kept-for-new-engine.patch`         | mutation   | A new engine keeps the previous engine's `result`, `error` and samples                                                                              | 2/14            | equal configs keep the engine; baseUrl, factory and config changes replace it |
-| `signature-ignores-base-url.patch`       | mutation   | The engine slot ignores a `baseUrl` change                                                                                                          | 1/14            | equal configs keep the engine; baseUrl, factory and config changes replace it |
+| Patch                                    | Kind       | Bug                                                                                                                                                                               | Rejected traces | Named scenario                                                                |
+| ---------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------- |
+| `superseded-result-error-write.patch`    | regression | #5 (f3b3b31): `result`/`error` listeners weren't tied to the run that owns the hook, so a stopped run's late error overwrote the next config's view                               | 6/16            | config change mid-run: the superseded run never writes                        |
+| `no-wait-for-disposed-run.patch`         | regression | #5 (f3b3b31): `start()` didn't wait for a run the effect cleanup stopped, so a StrictMode mount-effect `start()` hit `RunActiveError`                                             | 4/16            | StrictMode mount-effect start waits for the disposed run                      |
+| `cleanup-keeps-run-going.patch`          | mutation   | Effect cleanup does not stop the run it owned                                                                                                                                     | 9/16            | unmount stops the run                                                         |
+| `cleanup-keeps-ownership.patch`          | mutation   | Effect cleanup does not release `activeRunRef`                                                                                                                                    | 9/16            | start waits for a run disposed by hide and show                               |
+| `waiting-run-ignores-supersession.patch` | mutation   | A superseded waiting run still starts the engine                                                                                                                                  | 1/16            | a superseded waiting start returns null                                       |
+| `finally-always-releases.patch`          | mutation   | `start()`'s `finally` releases `activeRunRef` even when another run owns it                                                                                                       | 4/16            | start waits for a run disposed by hide and show                               |
+| `stop-request-dropped.patch`             | mutation   | A `stop()` made while the run waited is dropped                                                                                                                                   | 1/16            | stop() while the run waits for the engine                                     |
+| `superseded-run-writes.patch`            | mutation   | Every run-owned listener writes, superseded or not                                                                                                                                | 6/16            | config change mid-run: the superseded run never writes                        |
+| `phase-reset-keeps-latency.patch`        | mutation   | `phase-reset` keeps the phase's latency samples                                                                                                                                   | 1/16            | upload fallback drops the reset phase's samples                               |
+| `effect-skips-state-sync.patch`          | mutation   | Effect setup does not sync `state` from the engine                                                                                                                                | 5/16            | a run disposed by hide settles while hidden                                   |
+| `view-kept-for-new-engine.patch`         | mutation   | A new engine keeps the previous engine's `result`, `error` and samples                                                                                                            | 3/16            | equal configs keep the engine; baseUrl, factory and config changes replace it |
+| `signature-ignores-base-url.patch`       | mutation   | The engine slot ignores a `baseUrl` change                                                                                                                                        | 1/16            | equal configs keep the engine; baseUrl, factory and config changes replace it |
+| `signature-keeps-diagnostics.patch`      | regression | #21 (2663bdb): the engine key kept `diagnostics.normalizedAt`, so an edited copy of a normalized config re-made each render built a new engine every render and cancelled the run | 1/16            | an edited normalized copy re-made each render keeps its engine                |
+| `wait-on-any-engine.patch`               | mutation   | `start()` waits for any disposed run, not only one on its own engine                                                                                                              | 1/16            | start on a new engine while the old run is still aborting                     |
+| `busy-guard-removed.patch`               | mutation   | `start()` during a run starts another run instead of returning `null`                                                                                                             | 1/16            | start() during a run returns null                                             |
+| `outcome-write-unguarded.patch`          | mutation   | A run superseded while it waited for the engine still writes its outcome                                                                                                          | 9/16            | config change mid-run: the superseded run never writes                        |
+| `signature-ignores-factory.patch`        | mutation   | The engine slot ignores a `createEngine` change                                                                                                                                   | 1/16            | equal configs keep the engine; baseUrl, factory and config changes replace it |
 
 ### What isn't proved
 
 - That the TypeScript refines the spec in general. Trace validation checks the
-  14 recorded scenarios, not every execution.
+  16 recorded scenarios, not every execution.
 - The engine itself: the spec assumes the engine check's guarantees.
 - `options.signal`, an invalid phase selection, `window`, `phase-start` and
   `phase-complete` events, and sample values. Unit tests cover them.
 - Several mounts of one component, concurrent rendering beyond what
   StrictMode and `<Activity>` do, and `start()` during render or while hidden.
+- A `start` kept from an earlier render: it runs the old engine, which no
+  effect subscribes to, so `NoOrphanRun` and `ViewFromOwner` don't hold for it
+  (a recorded scenario shows the old engine's result in the view while `state`
+  is the new engine's `idle`).
 - `EveryStartReturns` beyond the quick bounds, and if an engine run never
   settles.
 

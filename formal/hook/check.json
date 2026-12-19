@@ -163,6 +163,36 @@
       "change": "The engine slot ignores a baseUrl change.",
       "patch": "patches/signature-ignores-base-url.patch",
       "scenario": "equal configs keep the engine; baseUrl, factory and config changes replace it"
+    },
+    {
+      "kind": "regression",
+      "change": "#21 (2663bdb): the engine key kept diagnostics.normalizedAt, so an edited copy of a normalized config re-made on each render built a new engine every render and cancelled the run.",
+      "patch": "patches/signature-keeps-diagnostics.patch",
+      "scenario": "an edited normalized copy re-made each render keeps its engine"
+    },
+    {
+      "kind": "mutation",
+      "change": "start() waits for any disposed run, not only one on its own engine, so a start on a new engine stalls behind the old engine's abort.",
+      "patch": "patches/wait-on-any-engine.patch",
+      "scenario": "start on a new engine while the old run is still aborting"
+    },
+    {
+      "kind": "mutation",
+      "change": "start() during a run starts another run instead of returning null.",
+      "patch": "patches/busy-guard-removed.patch",
+      "scenario": "start() during a run returns null"
+    },
+    {
+      "kind": "mutation",
+      "change": "A run that was superseded while it waited for the engine still writes its outcome.",
+      "patch": "patches/outcome-write-unguarded.patch",
+      "scenario": "config change mid-run: the superseded run never writes"
+    },
+    {
+      "kind": "mutation",
+      "change": "The engine slot ignores a createEngine change.",
+      "patch": "patches/signature-ignores-factory.patch",
+      "scenario": "equal configs keep the engine; baseUrl, factory and config changes replace it"
     }
   ]
 }

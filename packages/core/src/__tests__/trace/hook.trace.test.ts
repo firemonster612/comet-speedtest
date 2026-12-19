@@ -100,7 +100,13 @@ class ScriptedAdapter implements DeterministicPhaseAdapter {
   }
 }
 
-/** A config for each config id: "1", "2" normalized, "r1" a raw config. */
+/** Bumped on every host render, so an "e" config is a fresh copy each time. */
+let renderStamp = 0;
+
+/**
+ * A config for each config id: "1", "2" normalized, "r1" a raw config, "e1" an
+ * edited copy of a normalized config, re-made on every host render (#21).
+ */
 function configFor(id: string): SpeedTestConfig {
   const config = {
     targets: { download: `/download/${id}`, upload: `/upload/${id}` },
@@ -115,6 +121,13 @@ function configFor(id: string): SpeedTestConfig {
       selection: { phases: ["download", "upload"], loadedLatency: false },
     },
   } satisfies SpeedTestConfig;
+  if (id.startsWith("e")) {
+    const normalized = normalizeConfig(config);
+    return {
+      ...normalized,
+      diagnostics: { ...normalized.diagnostics, normalizedAt: String(renderStamp) },
+    };
+  }
   return id.startsWith("r") ? config : normalizeConfig(config);
 }
 
@@ -313,6 +326,7 @@ class HookRecorder {
   }
 
   async mount(label: string): Promise<void> {
+    renderStamp += 1;
     this.label = label;
     this.keys.add(label);
     this.mounted = true;
@@ -321,6 +335,7 @@ class HookRecorder {
   }
 
   async render(label: string): Promise<void> {
+    renderStamp += 1;
     this.label = label;
     this.keys.add(label);
     this.log({ k: "render", p: label });
@@ -464,6 +479,32 @@ const A = "1/-/f";
 const B = "2/-/f";
 
 const scenarios: Record<string, [Options, Scenario]> = {
+  "an edited normalized copy re-made each render keeps its engine": [
+    {},
+    async (rec) => {
+      await rec.mount("e1/-/f");
+      await rec.start();
+      await rec.sample(0);
+      await rec.render("e1/-/f");
+      await rec.ok(0);
+      await rec.ok(1);
+    },
+  ],
+  "start on a new engine while the old run is still aborting": [
+    {},
+    async (rec) => {
+      await rec.mount(A);
+      await rec.start();
+      await rec.sample(0);
+      await rec.render(B);
+      await rec.start();
+      await rec.sample(1);
+      await rec.fail(0);
+      await rec.ok(1);
+      await rec.fail(2);
+      await rec.fail(3);
+    },
+  ],
   "a run that completes, then one that fails": [
     {},
     async (rec) => {

@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..8f688ae 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -140,9 +140,6 @@ export function useSpeedTest(
+       options?: SpeedTestRunOptions,
+       onStart?: (runId: string) => void,
+     ): Promise<RunOutcome | null> => {
+-      if (activeRunRef.current) {
+-        return null;
+-      }
+       const activeRun: ActiveRun = { engine, stopRequested: false };
+       activeRunRef.current = activeRun;
+       setResult(null);
