@@ -138,8 +138,18 @@ normalizeConfig(input, { strict: true }); // unknown fields now throw
 The rule of thumb: validate when you want to inspect and report; normalize when
 you are ready to run and want defaults filled in.
 
-A normalized config is frozen. To change one, edit a copy and normalize that
-copy again (or call `normalizeConfigWithTargets` for new targets).
+A normalized config is frozen. To change one, normalize an edited copy without
+its `diagnostics` (which `strict: true` rejects as an unknown field), or call
+`normalizeConfigWithTargets` for new targets:
+
+```ts
+const { diagnostics, ...input } = config;
+const rebranded = normalizeConfig(
+  { ...input, brand: { name: "Acme" } },
+  { strict: true },
+);
+```
+
 `isNormalizedConfig(value)` is true only for an object `normalizeConfig`
 returned, so core and the React hook normalize an edited copy again instead of
 trusting the `configHash` it inherited.
