@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/workers/workerPool.ts b/packages/core/src/workers/workerPool.ts
+index 4b20077..88636d5 100644
+--- a/packages/core/src/workers/workerPool.ts
++++ b/packages/core/src/workers/workerPool.ts
+@@ -28,7 +28,6 @@ export class WorkerPool {
+       managed.worker.onmessage = null;
+       managed.worker.onerror = null;
+       managed.worker.postMessage({ type: "stop", reason } satisfies WorkerCommand);
+-      setTimeout(() => managed.worker.terminate(), 0);
+     }
+     this.workers.splice(0, this.workers.length);
+   }
