@@ -49,7 +49,9 @@ Add `@comet-speedtest/config` too when you want `loadAndNormalizeConfig`,
   Parcel) produce static module workers, compatible with a strict
   `worker-src 'self'` CSP. Where the worker files aren't emitted (plain esbuild,
   pre-bundled dev servers), core falls back to inline Blob workers, which a CSP
-  must allow with `worker-src 'self' blob:`.
+  must allow with `worker-src 'self' blob:`. With esbuild, bundle with
+  `--format=esm` and load the output as `<script type="module">`: its default
+  IIFE format drops the `import.meta.url` core needs to start workers.
 - **Next.js / SSR:** call `createSpeedTest`, `engine.run()`, or `useSpeedTest`
   in client-only code.
 

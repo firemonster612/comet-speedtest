@@ -83,9 +83,11 @@
 - `create-app --source` no longer copies an orphaned `public/fonts/OFL.txt`.
 - `comet-speedtest` accepts the `--` that `pnpm dev:mock -- --port 5000`
   forwards.
-- An edited copy of a normalized config (`{ ...config, targets }`) is normalized
-  again instead of trusted by its old `configHash`, so `createSpeedTest` and
-  `useSpeedTest` run its new targets rather than the original's.
+- An edited copy of a normalized config (`{ ...config, targets }`, frozen or
+  not) is normalized again instead of trusted by its old `configHash`, so
+  `createSpeedTest` and `useSpeedTest` run its new targets rather than the
+  original's. `isNormalizedConfig` (from `@comet-speedtest/config`) tells a
+  config `normalizeConfig` returned from a copy.
 - The release workflow checks the tag and changelog notes before the full check,
   writes the release notes before publishing, publishes create-app last, fails
   clearly on an empty `NPM_TOKEN`, and retries transient network errors while
