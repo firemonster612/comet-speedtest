@@ -15,11 +15,6 @@ export async function createSourceTemplate(
     resolve(workspaceRoot, "apps/production/index.html"),
     resolve(root, "index.html"),
   );
-  await cp(
-    resolve(workspaceRoot, "apps/production/public/fonts"),
-    resolve(root, "public/fonts"),
-    { recursive: true },
-  );
   await writeJson(resolve(root, "package.json"), {
     name: "__PROJECT_NAME__",
     private: true,
@@ -84,7 +79,8 @@ __RUN_SCRIPT__ preview
 
 - \`dev:mock\` starts Vite with isolated local loopback speed test endpoints.
 - \`dev\` starts Vite for local development.
-- \`check\` runs formatting, linting, typechecking, and a production build.
+- \`check\` validates \`public/comet.config.json\`, then runs formatting, linting,
+  typechecking, and a production build.
 - \`build\` creates the static production bundle in \`dist\`.
 - \`preview\` serves the built app locally.
 
@@ -220,7 +216,8 @@ __RUN_SCRIPT__ preview
 
 - \`dev:mock\` starts Vite with isolated local loopback speed test endpoints.
 - \`dev\` starts Vite for local development.
-- \`check\` runs formatting, linting, typechecking, and a production build.
+- \`check\` validates \`public/comet.config.json\`, then runs formatting, linting,
+  typechecking, and a production build.
 - \`build\` creates the static production bundle in \`dist\`.
 - \`preview\` serves the built app locally.
 
@@ -256,6 +253,7 @@ export async function writeJson(path, value) {
 
 function viteScripts() {
   const checkSteps = [
+    "comet-speedtest check",
     "__RUN_SCRIPT__ fmt:check",
     "__RUN_SCRIPT__ lint",
     "__RUN_SCRIPT__ typecheck",

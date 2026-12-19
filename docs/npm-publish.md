@@ -13,8 +13,9 @@ doesn't match.
    node scripts/release.mjs set-version 0.4.0
    ```
 
-   Add `## 0.4.0 - YYYY-MM-DD` to the top of `CHANGELOG.md`. Its body becomes
-   the GitHub release notes.
+   Rename `## Unreleased` in `CHANGELOG.md` to `## 0.4.0 - YYYY-MM-DD`. Its
+   body becomes the GitHub release notes, and the guardrails fail while it is
+   empty.
 
 2. Run `pnpm check`, open a PR, and merge it once CI passes.
 
@@ -28,24 +29,35 @@ doesn't match.
 
 The tag starts `.github/workflows/release.yml`, which:
 
-1. Runs the full `pnpm check` (the same workflow as PRs).
-2. Fails unless the tag equals `v<version>` of every published package and the
-   newest changelog release (`release.mjs verify-tag`).
-3. Publishes every package with `pnpm -r publish`, which goes in dependency
-   order and skips versions npm already has, so a rerun after a partial failure
-   is safe.
-4. Waits until every tarball downloads (`release.mjs wait-for-npm`). npm serves
+1. Fails fast unless the tag equals `v<version>` of every published package and
+   the newest changelog release, and that release has notes
+   (`release.mjs verify-tag`).
+2. Runs the full `pnpm check` (the same workflow as PRs).
+3. Writes the release notes from the changelog section, and fails if the
+   `NPM_TOKEN` secret is empty.
+4. Publishes every package except create-app with `pnpm -r publish`, which goes
+   in dependency order and skips versions npm already has, so a rerun after a
+   partial failure is safe. Then publishes create-app on its own, last: its
+   templates depend on the others, so it never goes live before them.
+5. Waits until every tarball downloads (`release.mjs wait-for-npm`). npm serves
    the new metadata minutes before the tarballs, so installing straight away can 404.
-5. Creates the GitHub release from the changelog section.
+6. Creates the GitHub release from the notes.
 
 ### One-time setup
 
-The workflow publishes with the `NPM_TOKEN` repository secret: an npm automation
-or granular token with publish rights on the `@comet-speedtest` scope.
+The workflow publishes with the `NPM_TOKEN` repository secret: an npm granular
+access token with read and write access to the `@comet-speedtest` scope. Give it
+access to the whole scope, not just the existing packages, so it can create new
+ones: 0.4.0 publishes `@comet-speedtest/widget` for the first time.
 
 ```sh
 gh secret set NPM_TOKEN
 ```
+
+npm's granular write tokens expire (90 days at most). When the token expires,
+the publish step fails with a 401 or 404. Create a new token with the same
+access on npmjs.com, run `gh secret set NPM_TOKEN` again, and rerun the failed
+workflow; versions already on npm are skipped.
 
 ## What `pnpm check` proves about the packages
 
@@ -55,7 +67,8 @@ checks what users install rather than the workspace source:
 1. Packs every published package from a clean `dist`. Each `prepack` builds what
    it ships, and config, core and widget fail the pack if any `main`, `types` or
    `exports` target is missing (`scripts/check-package-entries.mjs`). The widget
-   build also fails if its `styles.css` has a rule outside `@scope (.comet)`.
+   build also fails if its `styles.css` has a rule outside
+   `@scope (.comet) to (.ls-slot > *)`.
 2. Installs the config, core and widget tarballs into a consumer project,
    type-checks `docs/npm-smoke/consumer.ts` and `widget-consumer.tsx` with
    `NodeNext` resolution and `skipLibCheck` off, imports every JS `exports` entry
@@ -63,6 +76,7 @@ checks what users install rather than the workspace source:
    declaration maps.
 3. Runs the packed `create-comet-speedtest-app` in every mode, installs each
    generated project, and runs its `check` (and `build` for the deployable one).
+   Then empties `targets.upload` and checks that `check` fails.
 
 Every scratch project overrides the `@comet-speedtest/*` packages with the local
 tarballs, so nothing from the scope comes from the registry.
@@ -88,7 +102,8 @@ Only if CI is unavailable. pnpm 11 ignores tokens in a project `.npmrc` and
 pnpm config set "//registry.npmjs.org/:_authToken" <token>
 pnpm whoami
 pnpm check
-pnpm -r --filter "./packages/*" publish --access public
+pnpm -r --filter "./packages/*" --filter "!@comet-speedtest/create-app" publish --access public
+pnpm --filter @comet-speedtest/create-app publish --access public
 node scripts/release.mjs wait-for-npm
 ```
 

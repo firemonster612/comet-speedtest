@@ -7,7 +7,7 @@ allowBuilds:
   "@parcel/watcher": false
 
 catalog:
-  "@base-ui/react": 1.6.0
+  "@base-ui/react": ^1.6.0
   "@playwright/test": 1.61.0
   "@tailwindcss/cli": 4.3.1
   "@tailwindcss/vite": 4.3.1
@@ -15,15 +15,15 @@ catalog:
   "@types/react": 19.2.17
   "@types/react-dom": 19.2.3
   "@vitejs/plugin-react": 6.0.2
-  class-variance-authority: 0.7.1
-  clsx: 2.1.1
+  class-variance-authority: ^0.7.1
+  clsx: ^2.1.1
   jsdom: 29.1.1
-  lucide-react: 1.21.0
+  lucide-react: ^1.21.0
   oxfmt: 0.55.0
   oxlint: 1.70.0
   react: 19.2.7
   react-dom: 19.2.7
-  tailwind-merge: 3.6.0
+  tailwind-merge: ^3.6.0
   tailwindcss: 4.3.1
   typescript: 6.0.3
   vite: 8.0.16

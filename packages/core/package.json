@@ -67,7 +67,7 @@
     "typecheck": "tsc -b --pretty false && tsc -p tsconfig.test.json --pretty false"
   },
   "dependencies": {
-    "@comet-speedtest/config": "workspace:*"
+    "@comet-speedtest/config": "workspace:^"
   },
   "devDependencies": {
     "@types/react": "catalog:",

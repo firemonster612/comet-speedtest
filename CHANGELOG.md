@@ -1,5 +1,90 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `@comet-speedtest/widget`: Comet's speed test UI as one React component,
+  `SpeedTestWidget`, with prebuilt CSS scoped to the widget
+  (`@scope (.comet) to (.ls-slot > *)`): no Tailwind, path alias or global
+  styles needed. It also exports `ThemeToggle` and the `ColorScheme` type, and
+  ships TypeScript types for `@comet-speedtest/widget/styles.css`. Children
+  render in a slot below the results and keep their own styles. Stable
+  `data-comet` test hooks. See `packages/widget/README.md`.
+- `@comet-speedtest/production/vite-mock`: `cometMockEndpoints()`, a Vite plugin
+  serving the same mock endpoints as `comet-speedtest dev --mock`. It logs one
+  line at startup saying it serves the targets locally and disables result
+  submission.
+- `selectConfiguredTarget(config, { signal })` in `@comet-speedtest/core` applies
+  `targetProfiles` and `targetSelection` the way the production app does.
+- `useSpeedTest(config, { baseUrl, createEngine })`, and `start(options, onStart)`
+  calls `onStart` with the engine's run id once the run starts.
+- `@comet-speedtest/core` re-exports the config types and `RuntimeConfigError`.
+- `selectTarget` takes `method` (`"HEAD"` by default) for its latency probe.
+- create-app: `-y`/`--yes` accepts defaults for any prompt a flag doesn't set;
+  generated projects get a `.gitignore` and a `$schema` pinned to their config
+  version; every mode has a `dev:mock` script.
+- Releases run from `v*` tags (`.github/workflows/release.yml`), and `pnpm check`
+  keeps every published package at one version that matches this changelog.
+
+### Changed
+
+- The widget takes `brand`, `content` and `theme` from its `config`; the props of
+  the same names override only the keys they set.
+- `--source` and `--core` projects run `comet-speedtest check` as part of
+  `check`, so an invalid `public/comet.config.json` fails it.
+- `comet-speedtest dev --mock` re-reads `public/comet.config.json` on every
+  request and answers malformed JSON with a 500 naming the file.
+- Target selection probes with `test.latency.method`, so a deployment that sets
+  `"GET"` (because its CDN blocks `HEAD`) can use target profiles.
+- `@comet-speedtest/core` and `@comet-speedtest/production` depend on
+  `@comet-speedtest/config` with a caret range, and the widget's UI libraries are
+  caret ranges too, so hosts dedupe them.
+
+### Breaking
+
+- `@comet-speedtest/config` no longer exports the form-builder metadata. Import
+  it from `@comet-speedtest/config/fields`.
+- `content.loadedLatencyLabel`, `content.readyStatus` and `content.shareLabel`
+  are removed; they did nothing. Delete them from your config.
+- `@comet-speedtest/core/diagnostics` no longer re-exports `selectTarget`.
+  Import it from `@comet-speedtest/core`, or use `selectConfiguredTarget`.
+- A second concurrent `run()` rejects with `RunActiveError`
+  (`code: "run-active"`) instead of a plain object with code `"aborted"`. Code
+  that treated that `"aborted"` as a user stop should check for `"run-active"`.
+- `phase-complete` events are a per-phase union: narrow on `event.phase` before
+  reading the phase's result.
+- The bundled UI moved from the private `internal/ui` to
+  `@comet-speedtest/widget`. `CometThemeProvider` is gone: the widget themes its
+  own root. Pass `colorScheme` (and `theme`) to `SpeedTestWidget`, and
+  `ThemeToggle` is controlled (`value`, `onChange`).
+- `create-app --source` projects depend on `@comet-speedtest/widget` instead of
+  copying the UI into `src/comet-ui`. To migrate an older project, follow
+  "Migrating from a `--source` copy" in `packages/widget/README.md`.
+- The default `theme.fontFamily` starts with `"Comet Space Grotesk"` (was
+  `"Space Grotesk"`), the name the widget's `@font-face` uses. A custom
+  `fontFamily` that named `"Space Grotesk"` to get the bundled font should use
+  the new name.
+
+### Fixed
+
+- `{ workers: undefined }` and other `undefined` config fields keep their
+  defaults instead of running at 0 Mbps.
+- A forced `targetSelection.targetId` must name an existing profile.
+- `createSpeedTest` accepts a parsed config with `diagnostics: null` (it threw a
+  `TypeError`), and throws a `RuntimeConfigError` for a `null` config.
+- `selectConfiguredTarget` rejects for an already-aborted signal even when there
+  are no target profiles.
+- The widget's scoped reset beats host element rules (`button { … }`,
+  `h1 { … }`) for margin, padding, border, background, color and font.
+- Mock endpoints end an upload the browser aborts quietly, instead of a Vite
+  "Internal server error: aborted" overlay after every run.
+- `create-app --source` no longer copies an orphaned `public/fonts/OFL.txt`.
+- The release workflow checks the tag and changelog notes before the full check,
+  writes the release notes before publishing, publishes create-app last, fails
+  clearly on an empty `NPM_TOKEN`, and retries transient network errors while
+  waiting for npm.
+
 ## 0.3.1 - 2026-12-18
 
 ### Added

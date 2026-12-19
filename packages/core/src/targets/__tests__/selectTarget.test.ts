@@ -134,6 +134,10 @@ describe("selectTarget", () => {
 });
 
 describe("selectConfiguredTarget", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   const profiles = [
     {
       id: "nyc",
@@ -175,17 +179,46 @@ describe("selectConfiguredTarget", () => {
   });
 
   it("rejects with the abort reason when the caller aborts", async () => {
+    for (const targetProfiles of [profiles, []]) {
+      const config = normalizeConfig(
+        { targets: { download: "/d", upload: "/u" }, targetProfiles },
+        { baseUrl },
+      );
+      const controller = new AbortController();
+      const reason = new Error("caller aborted");
+      controller.abort(reason);
+
+      await expect(
+        selectConfiguredTarget(config, { signal: controller.signal }),
+      ).rejects.toBe(reason);
+    }
+  });
+
+  it("probes with the configured latency method and discards GET bodies", async () => {
+    const cancelled: string[] = [];
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const body = new ReadableStream({
+        cancel: () => void cancelled.push(String(input)),
+      });
+      return new Response(body, { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetch);
     const config = normalizeConfig(
-      { targets: { download: "/d", upload: "/u" }, targetProfiles: profiles },
+      {
+        targets: { download: "/d", upload: "/u" },
+        targetProfiles: profiles,
+        test: { latency: { method: "GET" } },
+      },
       { baseUrl },
     );
-    const controller = new AbortController();
-    const reason = new Error("caller aborted");
-    controller.abort(reason);
 
-    await expect(
-      selectConfiguredTarget(config, { signal: controller.signal }),
-    ).rejects.toBe(reason);
+    await selectConfiguredTarget(config);
+
+    expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET"]);
+    expect(cancelled.sort()).toEqual([
+      "https://speed.example.test/dal/d",
+      "https://speed.example.test/nyc/d",
+    ]);
   });
 });
 

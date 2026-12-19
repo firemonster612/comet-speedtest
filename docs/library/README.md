@@ -1,8 +1,8 @@
 # Comet Library
 
-Comet is a browser speed test split into two installable packages. This page
-explains what each one is for and points you to the right guide for what you are
-building.
+Comet is a browser speed test library in three installable packages: core and
+config below, and the optional React widget. This page explains what each one
+is for and points you to the right guide for what you are building.
 
 - **`@comet-speedtest/core`** runs the test. It owns target reachability, idle
   latency, download, upload, latency under load, bufferbloat grading, and run
@@ -23,7 +23,13 @@ You bring the configuration and the UI. The packages do the measurement and the
 config plumbing.
 
 To use Comet's own UI in your React app instead of building one, install
-**`@comet-speedtest/widget`**. `SpeedTestWidget` takes a config (raw or
+**`@comet-speedtest/widget`** with its peers:
+
+```sh
+pnpm add @comet-speedtest/widget @comet-speedtest/core @comet-speedtest/config
+```
+
+`SpeedTestWidget` takes a config (raw or
 normalized), a theme and a controlled color scheme, and renders the full test
 with prebuilt CSS scoped to the widget. It needs no Tailwind and adds no global
 styles. Its [README](../../packages/widget/README.md) covers props, theming, the
@@ -31,8 +37,10 @@ slot for your own panel, and stable test hooks.
 
 ## Package docs
 
-The package READMEs (`packages/core/README.md`, `packages/config/README.md`) are
-short npm quick references. The two files here are the full guides:
+The package READMEs (`packages/core/README.md`, `packages/config/README.md`,
+[`packages/widget/README.md`](../../packages/widget/README.md)) are short npm
+quick references; the widget's is its full guide. The two files here are the
+full guides for core and config:
 
 - [`core.md`](./core.md) covers running a test, events, outcomes, result records,
   plan comparison, quality scoring, diagnostics, and testing.

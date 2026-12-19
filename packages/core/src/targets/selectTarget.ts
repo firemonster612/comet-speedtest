@@ -3,6 +3,7 @@ import {
   normalizeConfigWithTargets,
 } from "@comet-speedtest/config";
 
+import { discardResponseBody } from "../latency/latencyProbe";
 import { composeAbortSignal } from "../shared/abortSignals";
 import type {
   TargetProfileSummary,
@@ -52,7 +53,7 @@ function validateProfile(profile: TargetProfile): void {
 
 async function measureLatency(
   profile: TargetProfile,
-  options: Required<Pick<TargetSelectionOptions, "fetch" | "now">> &
+  options: Required<Pick<TargetSelectionOptions, "fetch" | "now" | "method">> &
     Pick<TargetSelectionOptions, "signal" | "timeoutMs">,
 ): Promise<TargetSelectionCandidateDiagnostic> {
   const url = profile.targets.latency ?? profile.targets.download;
@@ -64,11 +65,12 @@ async function measureLatency(
   const startedAt = options.now();
   try {
     const response = await options.fetch(url, {
-      method: "HEAD",
+      method: options.method,
       cache: "no-store",
       signal: abort.signal,
     });
     const latencyMs = options.now() - startedAt;
+    discardResponseBody(response);
     return {
       id: profile.id,
       ...(profile.label ? { label: profile.label } : {}),
@@ -146,6 +148,7 @@ export async function selectTarget(
       measureLatency(profile, {
         fetch: fetcher,
         now: options.now ?? performance.now.bind(performance),
+        method: options.method ?? "HEAD",
         ...(options.signal ? { signal: options.signal } : {}),
         timeoutMs: options.timeoutMs ?? 2_500,
       }),
@@ -198,6 +201,7 @@ export async function selectConfiguredTarget(
   selectedTarget: TargetProfileSummary | null;
 }> {
   const { signal } = options;
+  signal?.throwIfAborted();
   if (config.targetProfiles.length === 0) {
     return { config, selectedTarget: null };
   }
@@ -209,6 +213,7 @@ export async function selectConfiguredTarget(
       : {}),
     ...(signal ? { signal } : {}),
     timeoutMs: config.test.latency.timeoutMs,
+    method: config.test.latency.method,
   }).finally(() => signal?.throwIfAborted());
   const { targets, ...selectedTarget } = selection.selected;
   return { config: normalizeConfigWithTargets(config, targets), selectedTarget };

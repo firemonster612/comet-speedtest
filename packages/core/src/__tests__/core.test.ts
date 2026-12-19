@@ -1,4 +1,8 @@
-import { normalizeConfig, type RuntimeConfig } from "@comet-speedtest/config";
+import {
+  normalizeConfig,
+  type RuntimeConfig,
+  RuntimeConfigError,
+} from "@comet-speedtest/config";
 import { describe, expect, it, vi } from "vitest";
 
 import { aggregateLatency } from "../diagnostics";
@@ -86,6 +90,12 @@ describe("@comet-speedtest/core engine integration", () => {
     const engine = createSpeedTest(parsed, { baseUrl: "https://speed.example.test/" });
 
     expect(engine.getConfig().targets.download).toBe("https://speed.example.test/d");
+  });
+
+  it("rejects a parsed null config with a RuntimeConfigError", () => {
+    const parsed = JSON.parse("null") as RuntimeConfig;
+
+    expect(() => createSpeedTest(parsed)).toThrow(RuntimeConfigError);
   });
 
   it("emits phase events and returns a complete synthetic result", async () => {

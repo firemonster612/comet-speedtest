@@ -10,6 +10,9 @@ export function cometMockEndpoints(options = {}) {
     },
     configureServer(server) {
       const projectRoot = root ?? server.config.root;
+      server.config.logger.info(
+        "Comet mock endpoints: speed test targets served locally; target profiles and result submission disabled.",
+      );
       server.middlewares.use((request, response, next) => {
         const url = new URL(request.url ?? "/", "http://localhost");
         handleMockRequest(request, response, url.pathname, projectRoot)

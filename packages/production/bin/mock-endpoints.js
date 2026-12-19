@@ -104,8 +104,13 @@ export async function handleMockRequest(request, response, pathname, root) {
   }
 
   if (isUpload && (method === "POST" || method === "PUT")) {
-    for await (const _chunk of request) {
-      // Drain upload stream completely before responding.
+    try {
+      for await (const _chunk of request) {
+        // Drain upload stream completely before responding.
+      }
+    } catch {
+      // The client aborted the upload (workers cancel in-flight POSTs): nobody to answer.
+      return true;
     }
     response.writeHead(204, { "cache-control": "no-store" });
     response.end();

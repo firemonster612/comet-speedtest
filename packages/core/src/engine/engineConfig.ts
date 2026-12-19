@@ -9,7 +9,8 @@ import type { SpeedTestConfig } from "../results/resultTypes";
 export function isNormalizedConfig(
   config: SpeedTestConfig,
 ): config is NormalizedSpeedTestConfig {
-  const { diagnostics } = config as { diagnostics?: unknown };
+  // `config` may be `null` parsed from JSON; normalizeConfig reports that.
+  const diagnostics = (config as { diagnostics?: unknown } | null)?.diagnostics;
   return (
     typeof diagnostics === "object" &&
     diagnostics !== null &&
