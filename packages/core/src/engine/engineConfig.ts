@@ -5,13 +5,18 @@ import {
 
 import type { SpeedTestConfig } from "../results/resultTypes";
 
-/** True for a config `normalizeConfig` already produced (it carries a hash). */
+/**
+ * True for a config `normalizeConfig` produced: it is frozen and carries a hash.
+ * An edited copy (`{ ...config, targets }`) keeps the old hash but isn't frozen,
+ * so it is normalized again instead of trusted.
+ */
 export function isNormalizedConfig(
   config: SpeedTestConfig,
 ): config is NormalizedSpeedTestConfig {
   // `config` may be `null` parsed from JSON; normalizeConfig reports that.
   const diagnostics = (config as { diagnostics?: unknown } | null)?.diagnostics;
   return (
+    Object.isFrozen(config) &&
     typeof diagnostics === "object" &&
     diagnostics !== null &&
     "configHash" in diagnostics

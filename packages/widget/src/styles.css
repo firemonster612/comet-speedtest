@@ -65,10 +65,8 @@
     color: inherit;
     font: inherit;
     letter-spacing: inherit;
-  }
-
-  a {
     text-decoration: inherit;
+    text-transform: inherit;
   }
 
   b,

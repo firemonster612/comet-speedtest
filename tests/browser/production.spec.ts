@@ -24,8 +24,8 @@ test("widget styles and host styles stay on their own side", async ({ page }) =>
   await page.addStyleTag({
     content: `
       :root { --primary: rgb(0, 255, 0); }
-      button { background: rgb(255, 0, 0); border: 4px solid orange; padding: 40px; }
-      h1 { margin: 60px; color: rgb(0, 128, 0); }
+      button { background: rgb(255, 0, 0); border: 4px solid orange; padding: 40px; text-transform: uppercase; }
+      h1 { margin: 60px; color: rgb(0, 128, 0); text-decoration: underline; }
       @layer utilities {
         .host-card { padding: 24px; border: 2px solid rgb(0, 0, 255); }
       }
@@ -65,6 +65,8 @@ test("widget styles and host styles stay on their own side", async ({ page }) =>
   expect(await style(".production-theme button", "padding-top")).toBe("0px");
   expect(await style(".ls-title", "margin-top")).toBe("0px");
   expect(await style(".ls-title", "color")).toBe("rgb(35, 27, 64)");
+  expect(await style(".ls-title", "text-decoration-line")).toBe("none");
+  expect(await style('[data-comet="action"]', "text-transform")).toBe("none");
 
   // Host content in the slot keeps host and browser styles and inherits tokens.
   expect(await style(".host-card", "padding-top")).toBe("24px");

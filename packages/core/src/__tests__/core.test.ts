@@ -92,6 +92,22 @@ describe("@comet-speedtest/core engine integration", () => {
     expect(engine.getConfig().targets.download).toBe("https://speed.example.test/d");
   });
 
+  it("re-normalizes an edited copy of a normalized config instead of trusting its hash", () => {
+    const baseUrl = "https://speed.example.test/";
+    const original = normalizeConfig(
+      { targets: { download: "/one", upload: "/u" } },
+      { baseUrl },
+    );
+    const edited = { ...original, targets: { ...original.targets, download: "/two" } };
+
+    const engine = createSpeedTest(edited, { baseUrl });
+
+    expect(engine.getConfig().targets.download).toBe("https://speed.example.test/two");
+    expect(engine.getConfig().diagnostics.configHash).not.toBe(
+      original.diagnostics.configHash,
+    );
+  });
+
   it("rejects a parsed null config with a RuntimeConfigError", () => {
     const parsed = JSON.parse("null") as RuntimeConfig;
 

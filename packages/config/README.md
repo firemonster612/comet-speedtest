@@ -29,6 +29,13 @@ Reference it in `public/comet.config.json` for autocomplete and inline validatio
 }
 ```
 
+### Entry points
+
+- `@comet-speedtest/config`: validation, normalization, export, types and defaults.
+- `@comet-speedtest/config/schema.json`: the JSON Schema above.
+- `@comet-speedtest/config/fields`: the `test` section's field specs
+  (`testSectionFields`, `testFieldDefault`), for building a config editor.
+
 ## Mental model
 
 There are two config shapes:

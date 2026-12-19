@@ -226,9 +226,7 @@ async function generatedOxfmtConfig() {
   const config = JSON.parse(
     await readFile(resolve(workspaceRoot, ".oxfmtrc.json"), "utf8"),
   );
-  config.ignorePatterns = [
-    ...new Set([...(config.ignorePatterns ?? []), "pnpm-workspace.yaml"]),
-  ];
+  config.ignorePatterns = ["dist", "node_modules", "pnpm-workspace.yaml"];
   return `${JSON.stringify(config, null, 2)}\n`;
 }
 
