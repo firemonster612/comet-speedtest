@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR 0008](0008-package-layout.md): the root interface also
+exports the runtime config helpers and types, and the config's JSON Schema and
+editor field specs are the `/schema.json` and `/fields` subpaths.
 
 ## Context
 

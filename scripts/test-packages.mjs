@@ -14,28 +14,28 @@ import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Verifies what users install: packs the publishable packages from a clean state,
-// compiles consumers against the packed config, core and widget, checks their
+// compiles consumers against the packed core and widget, checks their
 // declaration maps resolve, and builds a project from every create-app mode.
 
 const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const rootPackageManager = JSON.parse(
   await readFile(resolve(workspaceRoot, "package.json"), "utf8"),
 ).packageManager;
-const configVersion = JSON.parse(
-  await readFile(resolve(workspaceRoot, "packages/config/package.json"), "utf8"),
+const coreVersion = JSON.parse(
+  await readFile(resolve(workspaceRoot, "packages/core/package.json"), "utf8"),
 ).version;
 const packageNames = {
-  config: "@comet-speedtest/config",
   core: "@comet-speedtest/core",
   widget: "@comet-speedtest/widget",
+  mock: "@comet-speedtest/mock",
   production: "@comet-speedtest/production",
   createApp: "@comet-speedtest/create-app",
 };
 const internalDependencies = {
-  config: [],
-  core: ["config"],
-  widget: ["config", "core"],
-  production: ["config"],
+  core: [],
+  widget: ["core"],
+  mock: [],
+  production: ["core", "mock"],
   createApp: [],
 };
 // Source and core `check` scripts end with a build; the deployable one only
@@ -45,12 +45,11 @@ const createAppModes = [
   { name: "source", args: ["--source"], scripts: ["check"] },
   { name: "core", args: ["--core"], scripts: ["check"] },
 ];
-const libraryPackages = [packageNames.config, packageNames.core, packageNames.widget];
+const libraryPackages = [packageNames.core, packageNames.widget];
 const consumerEntryPoints = [
-  "@comet-speedtest/config",
-  "@comet-speedtest/config/fields",
   "@comet-speedtest/core",
   "@comet-speedtest/core/diagnostics",
+  "@comet-speedtest/core/fields",
   "@comet-speedtest/core/react",
   "@comet-speedtest/core/testing",
   "@comet-speedtest/widget",
@@ -60,7 +59,6 @@ const tempRoot = await mkdtemp(resolve(tmpdir(), "comet-package-smoke-"));
 try {
   // A clean checkout has no built artifacts, so packing must build them via prepack.
   for (const relativeDir of [
-    "packages/config/dist",
     "packages/core/dist",
     "packages/widget/dist",
     "packages/production/dist-app",
@@ -113,7 +111,6 @@ async function packPackages(tarballRoot) {
 
 async function checkConsumer(root, tarballs) {
   await writePackageJson(root, {
-    [packageNames.config]: `file:${tarballs.config}`,
     [packageNames.core]: `file:${tarballs.core}`,
     [packageNames.widget]: `file:${tarballs.widget}`,
     // The optional peer of @comet-speedtest/core/react, and the widget's peers.
@@ -144,7 +141,7 @@ async function checkConsumer(root, tarballs) {
   run("pnpm", ["exec", "tsc", "-p", resolve(root, "tsconfig.json")]);
   const imports = [
     ...consumerEntryPoints.map((entry) => `await import("${entry}");`),
-    `await import("@comet-speedtest/config/schema.json", { with: { type: "json" } });`,
+    `await import("@comet-speedtest/core/schema.json", { with: { type: "json" } });`,
     // The stylesheet export and the font it references both ship.
     `const css = new URL(import.meta.resolve("@comet-speedtest/widget/styles.css"));`,
     `const { readFileSync } = await import("node:fs");`,
@@ -196,12 +193,16 @@ async function checkGeneratedProject(createAppRunner, root, mode, tarballs) {
   await assertGeneratedFiles(root, mode.name);
   await installFromTarballs(root, tarballs);
   if (mode.name !== "deployable") {
+    // Only deployable projects need the bundled app; the others mock with Vite.
+    if (existsSync(resolve(root, "node_modules/@comet-speedtest/production"))) {
+      throw new Error(`${mode.name} project installed @comet-speedtest/production.`);
+    }
     run(
       "node",
       [
         "--input-type=module",
         "--eval",
-        'const mod = await import("@comet-speedtest/production/vite-mock"); if (typeof mod.cometMockEndpoints !== "function") throw new Error("Missing cometMockEndpoints export");',
+        'const mod = await import("@comet-speedtest/mock"); if (typeof mod.cometMockEndpoints !== "function") throw new Error("Missing cometMockEndpoints export");',
       ],
       root,
     );
@@ -236,7 +237,7 @@ async function assertGeneratedFiles(root, modeName) {
   const config = JSON.parse(
     await readFile(resolve(root, "public/comet.config.json"), "utf8"),
   );
-  const expectedSchema = `https://unpkg.com/@comet-speedtest/config@${configVersion}/dist/comet.config.schema.json`;
+  const expectedSchema = `https://unpkg.com/@comet-speedtest/core@${coreVersion}/dist/comet.config.schema.json`;
   if (config.$schema !== expectedSchema) {
     throw new Error(
       `${modeName} comet.config.json $schema mismatch: expected "${expectedSchema}", got "${config.$schema}".`,

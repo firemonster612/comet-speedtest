@@ -1,5 +1,5 @@
-import type { NormalizedSpeedTestConfig } from "@comet-speedtest/config";
 import type {
+  NormalizedSpeedTestConfig,
   PartialResult,
   SpeedSample,
   SpeedTestResult,

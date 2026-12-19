@@ -23,9 +23,10 @@ The package exposes commands, not React components:
 Projects provide runtime files in `public/`, especially
 `public/comet.config.json`.
 
-For your own Vite app, `cometMockEndpoints()` from
-`@comet-speedtest/production/vite-mock` is a Vite plugin that serves the same
-mock endpoints from the dev server, with result submission disabled.
+`--mock` serves the endpoints from
+[`@comet-speedtest/mock`](https://github.com/firemonster612/comet-speedtest/tree/main/packages/mock#readme).
+For your own Vite app, install that package and add its `cometMockEndpoints()`
+plugin.
 
 `dev` and `preview` serve static files by default. Pass `--mock` (`comet-speedtest dev --mock`)
 to exercise the UI locally against built-in loopback endpoints before standing up

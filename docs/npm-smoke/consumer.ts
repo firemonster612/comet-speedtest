@@ -1,10 +1,11 @@
-import { normalizeConfig, validateConfig } from "@comet-speedtest/config";
 import {
   createResultRecord,
   createSpeedTest,
   gradeBufferbloat,
+  normalizeConfig,
   selectTarget,
   type SpeedTestResult,
+  validateConfig,
 } from "@comet-speedtest/core";
 import { detectCapabilities } from "@comet-speedtest/core/diagnostics";
 import { type UseSpeedTestResult, useSpeedTest } from "@comet-speedtest/core/react";

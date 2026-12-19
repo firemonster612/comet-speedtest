@@ -25,17 +25,10 @@
   "files": [
     "README.md",
     "LICENSE",
-    "bin/**/*.d.ts",
     "bin/**/*.js",
     "dist-app/**/*"
   ],
   "type": "module",
-  "exports": {
-    "./vite-mock": {
-      "types": "./bin/vite-mock.d.ts",
-      "import": "./bin/vite-mock.js"
-    }
-  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
@@ -43,10 +36,11 @@
   "scripts": {
     "build": "node scripts/prepare-dist-app.mjs",
     "prepack": "pnpm --filter @comet-speedtest/production-app build && pnpm build && node ../../scripts/check-package-entries.mjs",
-    "test": "pnpm --filter @comet-speedtest/config build && node --test test/*.test.js",
-    "typecheck": "node --check bin/comet-speedtest.js && node --check bin/mock-endpoints.js && node --check bin/vite-mock.js && node --check scripts/prepare-dist-app.mjs"
+    "test": "pnpm --filter @comet-speedtest/core build && node --test test/*.test.js",
+    "typecheck": "node --check bin/comet-speedtest.js && node --check scripts/prepare-dist-app.mjs"
   },
   "dependencies": {
-    "@comet-speedtest/config": "workspace:^"
+    "@comet-speedtest/core": "workspace:^",
+    "@comet-speedtest/mock": "workspace:^"
   }
 }

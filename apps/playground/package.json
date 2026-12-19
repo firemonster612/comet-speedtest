@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
-    "@comet-speedtest/config": "workspace:*",
+    "@comet-speedtest/core": "workspace:*",
     "@comet-speedtest/widget": "workspace:*",
     "class-variance-authority": "catalog:",
     "lucide-react": "catalog:",
@@ -20,7 +20,7 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@comet-speedtest/production": "workspace:*",
+    "@comet-speedtest/mock": "workspace:*",
     "@vitejs/plugin-react": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",

@@ -1,8 +1,7 @@
 import type {
   NormalizedSpeedTestConfig,
   NormalizedTestSelectionConfig,
-} from "@comet-speedtest/config";
-
+} from "../config";
 import { runIdleLatency } from "../latency/latencyProbe";
 import type {
   CapabilityReport,

@@ -1,5 +1,4 @@
-import type { NormalizedSpeedTestConfig } from "@comet-speedtest/config";
-
+import type { NormalizedSpeedTestConfig } from "../config";
 import type {
   CapabilityReport,
   SpeedTestError,

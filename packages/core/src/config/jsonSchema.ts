@@ -173,7 +173,7 @@ export function buildRuntimeConfigJsonSchema(): JsonSchemaNode {
 
   return {
     $schema: "http://json-schema.org/draft-07/schema#",
-    $id: "https://unpkg.com/@comet-speedtest/config/dist/comet.config.schema.json",
+    $id: "https://unpkg.com/@comet-speedtest/core/dist/comet.config.schema.json",
     title: "Comet Speed Test Runtime Configuration",
     type: "object",
     additionalProperties: false,

@@ -1,8 +1,4 @@
-import type {
-  NormalizedSamplingConfig,
-  NormalizedSpeedTestConfig,
-} from "@comet-speedtest/config";
-
+import type { NormalizedSamplingConfig, NormalizedSpeedTestConfig } from "../config";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
   LatencyResult,

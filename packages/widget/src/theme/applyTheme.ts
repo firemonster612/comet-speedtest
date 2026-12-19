@@ -1,4 +1,4 @@
-import type { RuntimeTheme, RuntimeThemePalette } from "@comet-speedtest/config";
+import type { RuntimeTheme, RuntimeThemePalette } from "@comet-speedtest/core";
 
 import { defaultThemeTokens } from "./tokens";
 

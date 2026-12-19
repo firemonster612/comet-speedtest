@@ -1,4 +1,6 @@
-import { handleMockRequest } from "./mock-endpoints.js";
+import { handleMockRequest } from "./endpoints.js";
+
+export { handleMockRequest, readMockContext } from "./endpoints.js";
 
 export function cometMockEndpoints(options = {}) {
   let root = options.root;

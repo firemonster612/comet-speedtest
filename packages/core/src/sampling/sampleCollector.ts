@@ -1,5 +1,4 @@
-import type { NormalizedSamplingConfig } from "@comet-speedtest/config";
-
+import type { NormalizedSamplingConfig } from "../config";
 import type { SpeedSample, ThroughputPhase } from "../results/resultTypes";
 
 export interface ByteEvent {

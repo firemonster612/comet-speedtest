@@ -1,10 +1,11 @@
 {
   "name": "@comet-speedtest/core",
   "version": "0.3.1",
-  "description": "Browser-first speed-test engine, result records, diagnostics, and quality scoring.",
+  "description": "Browser-first speed-test engine, runtime config, result records, diagnostics, and quality scoring.",
   "keywords": [
     "browser",
     "bufferbloat",
+    "configuration",
     "internet-speed-test",
     "latency",
     "network",
@@ -28,6 +29,7 @@
     "dist/**/*.d.ts.map",
     "dist/**/*.js",
     "dist/**/*.js.map",
+    "dist/comet.config.schema.json",
     "!dist/**/__tests__/**",
     "src",
     "!src/**/__tests__/**",
@@ -47,10 +49,15 @@
       "types": "./dist/diagnostics.d.ts",
       "import": "./dist/diagnostics.js"
     },
+    "./fields": {
+      "types": "./dist/config/fields.d.ts",
+      "import": "./dist/config/fields.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
     },
+    "./schema.json": "./dist/comet.config.schema.json",
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
@@ -61,13 +68,10 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist && node scripts/bundle-inline-workers.mjs",
+    "build": "tsc -b && node ../../scripts/fix-dist-imports.mjs dist && node scripts/bundle-inline-workers.mjs && node scripts/generate-json-schema.mjs",
     "prepack": "pnpm build && node ../../scripts/check-package-entries.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b --pretty false && tsc -p tsconfig.test.json --pretty false"
-  },
-  "dependencies": {
-    "@comet-speedtest/config": "workspace:^"
   },
   "devDependencies": {
     "@types/react": "catalog:",

@@ -11,19 +11,19 @@
   ships TypeScript types for `@comet-speedtest/widget/styles.css`. Children
   render in a slot below the results and keep their own styles. Stable
   `data-comet` test hooks. See `packages/widget/README.md`.
-- `@comet-speedtest/production/vite-mock`: `cometMockEndpoints()`, a Vite plugin
-  serving the same mock endpoints as `comet-speedtest dev --mock`. It logs one
-  line at startup saying it serves the targets locally and disables result
-  submission.
+- `@comet-speedtest/mock`: local loopback speed test endpoints, with no runtime
+  dependencies. `cometMockEndpoints()` is a Vite plugin that serves them from the
+  dev server and logs one line at startup saying it serves the targets locally
+  and disables result submission. `comet-speedtest dev --mock` uses the same
+  handler. See `packages/mock/README.md`.
 - `selectConfiguredTarget(config, { signal })` in `@comet-speedtest/core` applies
   `targetProfiles` and `targetSelection` the way the production app does.
 - `useSpeedTest(config, { baseUrl, createEngine })`, and `start(options, onStart)`
   calls `onStart` with the engine's run id once the run starts.
-- `@comet-speedtest/core` re-exports the config types and `RuntimeConfigError`.
 - `selectTarget` takes `method` (`"HEAD"` by default) for its latency probe.
 - create-app: `-y`/`--yes` accepts defaults for any prompt a flag doesn't set;
-  generated projects get a `.gitignore` and a `$schema` pinned to their config
-  version; every mode has a `dev:mock` script.
+  generated projects get a `.gitignore` and a `$schema` pinned to their
+  `@comet-speedtest/core` version; every mode has a `dev:mock` script.
 - Releases run from `v*` tags (`.github/workflows/release.yml`), and `pnpm check`
   keeps every published package at one version that matches this changelog.
 
@@ -32,20 +32,35 @@
 - The widget takes `brand`, `content` and `theme` from its `config`; the props of
   the same names override only the keys they set (`theme.light` and `theme.dark`
   key by key).
-- `--source` and `--core` projects run `comet-speedtest check` as part of
-  `check`, so an invalid `public/comet.config.json` fails it.
-- `comet-speedtest dev --mock` re-reads `public/comet.config.json` on every
-  request and answers malformed JSON with a 500 naming the file.
+- `--source` and `--core` projects validate `public/comet.config.json` with
+  `validateConfig` (in a generated `scripts/check-config.mjs`) as part of
+  `check`, so an invalid config fails it.
+- The mock endpoints re-read `public/comet.config.json` on every request and
+  answer malformed JSON with a 500 naming the file.
 - Target selection probes with `test.latency.method`, so a deployment that sets
   `"GET"` (because its CDN blocks `HEAD`) can use target profiles.
-- `@comet-speedtest/core` and `@comet-speedtest/production` depend on
-  `@comet-speedtest/config` with a caret range, and the widget's UI libraries are
+- `@comet-speedtest/production` depends on `@comet-speedtest/core` and
+  `@comet-speedtest/mock` with caret ranges, and the widget's UI libraries are
   caret ranges too, so hosts dedupe them.
 
 ### Breaking
 
-- `@comet-speedtest/config` no longer exports the form-builder metadata. Import
-  it from `@comet-speedtest/config/fields`.
+- `@comet-speedtest/config` is now part of `@comet-speedtest/core`. Uninstall
+  it and change the import specifiers; every name is the same:
+
+  | Before                                | After                               |
+  | ------------------------------------- | ----------------------------------- |
+  | `@comet-speedtest/config`             | `@comet-speedtest/core`             |
+  | `@comet-speedtest/config/schema.json` | `@comet-speedtest/core/schema.json` |
+  | `@comet-speedtest/config/fields`      | `@comet-speedtest/core/fields`      |
+
+  The form-builder metadata (`testSectionFields`, `testFieldDefault`,
+  `TestFieldSpec`) is only on `@comet-speedtest/core/fields`. Point a
+  `comet.config.json` `$schema` at
+  `https://unpkg.com/@comet-speedtest/core/dist/comet.config.schema.json`. The
+  widget's peer dependencies are `react`, `react-dom` and
+  `@comet-speedtest/core`.
+
 - `content.loadedLatencyLabel`, `content.readyStatus` and `content.shareLabel`
   are removed; they did nothing. Delete them from your config.
 - `@comet-speedtest/core/diagnostics` no longer re-exports `selectTarget`.
@@ -86,7 +101,7 @@
 - An edited copy of a normalized config (`{ ...config, targets }`, frozen or
   not) is normalized again instead of trusted by its old `configHash`, so
   `createSpeedTest` and `useSpeedTest` run its new targets rather than the
-  original's. `isNormalizedConfig` (from `@comet-speedtest/config`) tells a
+  original's. `isNormalizedConfig` (from `@comet-speedtest/core`) tells a
   config `normalizeConfig` returned from a copy.
 - The release workflow checks the tag and changelog notes before the full check,
   writes the release notes before publishing, publishes create-app last, fails

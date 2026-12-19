@@ -1,4 +1,4 @@
-import type { LatencyMethod, RuntimeTargets } from "@comet-speedtest/config";
+import type { LatencyMethod, RuntimeTargets } from "../config";
 
 export type TargetSelectionStrategy = "lowest-latency" | "forced";
 

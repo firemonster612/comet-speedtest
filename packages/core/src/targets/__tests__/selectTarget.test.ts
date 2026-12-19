@@ -1,6 +1,6 @@
-import { normalizeConfig } from "@comet-speedtest/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { normalizeConfig } from "../../config";
 import {
   selectConfiguredTarget,
   selectTarget,

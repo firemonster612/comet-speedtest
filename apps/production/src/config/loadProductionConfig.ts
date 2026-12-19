@@ -1,4 +1,4 @@
-import { loadAndNormalizeConfig } from "@comet-speedtest/config";
+import { loadAndNormalizeConfig } from "@comet-speedtest/core";
 
 export async function loadProductionConfig(signal?: AbortSignal) {
   return loadAndNormalizeConfig({

@@ -11,7 +11,6 @@
     "typecheck": "tsc -b --pretty false"
   },
   "dependencies": {
-    "@comet-speedtest/config": "workspace:*",
     "@comet-speedtest/core": "workspace:*",
     "@comet-speedtest/widget": "workspace:*",
     "lucide-react": "catalog:",
@@ -19,7 +18,7 @@
     "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@comet-speedtest/production": "workspace:*",
+    "@comet-speedtest/mock": "workspace:*",
     "@vitejs/plugin-react": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

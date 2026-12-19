@@ -19,14 +19,7 @@ export function createSpeedTest(
 
 export type * from "./results/resultTypes";
 export { RunActiveError } from "./engine/lifecycle";
-export { RuntimeConfigError } from "@comet-speedtest/config";
-export type {
-  NormalizedSpeedTestConfig,
-  RuntimeConfig,
-  RuntimeTargetProfile,
-  RuntimeTargets,
-  RuntimeTargetSelectionConfig,
-} from "@comet-speedtest/config";
+export * from "./config";
 export { gradeBufferbloat } from "./results/bufferbloat";
 export { compareAgainstPlan } from "./plans/compareAgainstPlan";
 export type * from "./plans/planTypes";

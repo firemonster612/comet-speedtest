@@ -3,18 +3,20 @@
 Browser-first speed-test engine for custom clients. The package owns the run
 lifecycle: target reachability, idle latency, download throughput, upload
 throughput, latency under load, bufferbloat grading, diagnostics, and final
-scoring. You bring the config and the UI; the package does the measurement.
+scoring. It also owns the runtime config (`comet.config.json`): loading,
+validation, normalization, export, and its JSON Schema. You bring the config and
+the UI; the package does the measurement.
 
-This is the npm quick reference. The full guide lives in
-[`docs/library/core.md`](https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/core.md).
+This is the npm quick reference. The full guides live in
+[`docs/library/core.md`](https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/core.md)
+and
+[`docs/library/config.md`](https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/config.md).
 
 ## Install
 
 ```sh
 pnpm add @comet-speedtest/core
 ```
-
-Add `@comet-speedtest/config` too only if you want `loadAndNormalizeConfig`, `validateConfig`, or the JSON Schema for `comet.config.json`.
 
 ### Bundler, SSR, and protocol setup
 
@@ -68,15 +70,101 @@ if (outcome.ok) {
 }
 ```
 
-`createSpeedTest` accepts either a `RuntimeConfig`, the loose JSON shape from
-`@comet-speedtest/config`, or a `NormalizedSpeedTestConfig`, the fully defaulted
-shape. If you pass relative target URLs and your test endpoints are not
+`createSpeedTest` accepts either a `RuntimeConfig`, the loose JSON shape of
+`comet.config.json`, or a `NormalizedSpeedTestConfig`, the fully defaulted
+shape ([Runtime config](#runtime-config)). If you pass relative target URLs and your test endpoints are not
 same-origin, pass `baseUrl`:
 
 ```ts
 const engine = createSpeedTest(config, {
   baseUrl: "https://speed.example.com/",
 });
+```
+
+## Runtime config
+
+There are two config shapes:
+
+- **`RuntimeConfig`** is the raw, author-facing shape: what a person writes in
+  `comet.config.json`, what a config editor manipulates, and what
+  `validateConfig` checks. Most fields are optional, and URLs may be relative.
+- **`NormalizedSpeedTestConfig`** is the engine-facing shape `normalizeConfig`
+  returns. Defaults are filled, relative URLs are resolved, diagnostics are
+  recorded, and the object is deep-frozen.
+
+Passing a raw `RuntimeConfig` to `createSpeedTest` is the convenience path; the
+engine runs the same normalization. Normalize yourself when your app needs the
+config before a run: showing validation errors, checking final target URLs,
+reading the `configHash`, selecting a target profile, or exporting it back to
+JSON.
+
+`targets.download` and `targets.upload` are required. `targets.latency` is
+optional and defaults to the download target. Everything else has defaults.
+
+### Loading, validating, normalizing
+
+```ts
+import {
+  loadAndNormalizeConfig,
+  normalizeConfig,
+  RuntimeConfigError,
+  validateConfig,
+} from "@comet-speedtest/core";
+
+// Fetch /comet.config.json and normalize it, ready for createSpeedTest.
+const config = await loadAndNormalizeConfig({ url: "/comet.config.json" });
+
+// Untrusted input: validateConfig never throws.
+const validation = validateConfig(unknownInput);
+if (!validation.ok) {
+  for (const issue of validation.issues) {
+    console.error(`${issue.path}: ${issue.message}`);
+  }
+}
+
+// normalizeConfig throws RuntimeConfigError for a malformed known section.
+try {
+  normalizeConfig(runtimeConfig, { baseUrl: "https://speed.example.com/" });
+} catch (error) {
+  if (error instanceof RuntimeConfigError) {
+    console.error(error.message);
+  }
+}
+```
+
+- `loadRuntimeConfig` only fetches and parses; `loadAndNormalizeConfig` also
+  normalizes. Both default to `/comet.config.json` and accept an `AbortSignal`.
+- `validateConfig(input, { baseUrl })` also checks that every URL resolves
+  against `baseUrl` (default: `location.href` in a browser, `http://localhost/`
+  elsewhere). Pass the same base you will pass to `normalizeConfig`.
+- Unknown fields are warnings unless you pass `strict: true` to
+  `normalizeConfig`.
+- Relative URLs resolve against `baseUrl` or the current page, not the config
+  file.
+- `exportConfig(config)` serializes a runtime or normalized config back to JSON
+  text, without diagnostics, for `comet.config.json`.
+- `isNormalizedConfig(value)` tells a config `normalizeConfig` returned from a
+  copy.
+
+`test.selection` picks the phases a run measures, `targetProfiles` with
+`targetSelection` offer several endpoint sets (pick one with
+`selectConfiguredTarget`), and `result` configures where the production app
+submits results. The [config guide](https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/config.md)
+covers every field.
+
+### Editor autocomplete (JSON Schema)
+
+`@comet-speedtest/core/schema.json` is a Draft-07 JSON Schema for
+`comet.config.json`. Reference it for autocomplete and inline validation:
+
+```json
+{
+  "$schema": "https://unpkg.com/@comet-speedtest/core/dist/comet.config.schema.json",
+  "targets": {
+    "download": "/speedtest/download/large.bin",
+    "upload": "/speedtest/upload"
+  }
+}
 ```
 
 ## Events and cancellation
@@ -269,9 +357,16 @@ export function SpeedTest() {
 ## Entry points
 
 - `@comet-speedtest/core` exports `createSpeedTest`, `selectConfiguredTarget`,
-  `selectTarget`, `TargetSelectionError`, `RunActiveError`, `RuntimeConfigError`,
-  the result and config types, `createResultRecord`, `compareAgainstPlan`,
-  `scoreConnectionQuality`, and `gradeBufferbloat`.
+  `selectTarget`, `TargetSelectionError`, `RunActiveError`, the result and config
+  types, `createResultRecord`, `compareAgainstPlan`, `scoreConnectionQuality`,
+  `gradeBufferbloat`, and the config helpers: `loadRuntimeConfig`,
+  `loadAndNormalizeConfig`, `validateConfig`, `normalizeConfig`,
+  `normalizeConfigWithTargets`, `normalizeTestSelection`, `isNormalizedConfig`,
+  `exportConfig`, `defaultRuntimeConfig`, and `RuntimeConfigError`.
+- `@comet-speedtest/core/schema.json` is the JSON Schema for `comet.config.json`.
+- `@comet-speedtest/core/fields` exports the `test` section's field specs
+  (`testSectionFields`, `testFieldDefault`, `TestFieldSpec`), for building a
+  config editor.
 - `@comet-speedtest/core/react` exports `useSpeedTest`, `UseSpeedTestOptions` and `UseSpeedTestResult`.
 - `@comet-speedtest/core/diagnostics` exports lower-level helpers such as
   capability detection, latency aggregation, percentile math, and throughput

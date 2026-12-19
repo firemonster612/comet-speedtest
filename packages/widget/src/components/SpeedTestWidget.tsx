@@ -3,8 +3,6 @@ import type {
   RuntimeBrand,
   RuntimeContent,
   RuntimeTheme,
-} from "@comet-speedtest/config";
-import type {
   SpeedTestConfig,
   SpeedTestError,
   SpeedTestResult,

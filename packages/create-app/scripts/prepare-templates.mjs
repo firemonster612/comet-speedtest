@@ -19,8 +19,8 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const workspaceRoot = resolve(packageRoot, "../..");
 const outputRoot = resolve(packageRoot, "dist-templates");
 const versions = {
-  config: await packageVersion(resolve(workspaceRoot, "packages/config/package.json")),
   core: await packageVersion(resolve(workspaceRoot, "packages/core/package.json")),
+  mock: await packageVersion(resolve(workspaceRoot, "packages/mock/package.json")),
   production: await packageVersion(
     resolve(workspaceRoot, "packages/production/package.json"),
   ),
@@ -85,7 +85,7 @@ await createCoreTemplate(resolve(outputRoot, "core"), {
   oxfmtConfig,
 });
 await createNginxTemplate();
-await writeJson(resolve(outputRoot, "versions.json"), { config: versions.config });
+await writeJson(resolve(outputRoot, "versions.json"), { core: versions.core });
 formatTemplates();
 
 console.log(`Generated create-app templates in ${outputRoot}`);

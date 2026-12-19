@@ -1,6 +1,6 @@
-import type { NormalizedLatencyConfig } from "@comet-speedtest/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { NormalizedLatencyConfig } from "../../config";
 import { loadWorkerModule, settle } from "../../workers/__tests__/fakeWorkerScope";
 import { probeReachability, runIdleLatency } from "../latencyProbe";
 

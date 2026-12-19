@@ -1,5 +1,4 @@
-import type { NormalizedLatencyConfig } from "@comet-speedtest/config";
-
+import type { NormalizedLatencyConfig } from "../config";
 import type { LatencyResult, LatencySample } from "../results/resultTypes";
 import { percentileFromSorted, sortNumbersInPlace } from "../sampling/percentile";
 import { composeAbortSignal } from "../shared/abortSignals";

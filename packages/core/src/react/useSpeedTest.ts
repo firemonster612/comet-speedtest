@@ -1,9 +1,6 @@
-import {
-  isNormalizedConfig,
-  type NormalizedSpeedTestConfig,
-} from "@comet-speedtest/config";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { isNormalizedConfig, type NormalizedSpeedTestConfig } from "../config";
 import { createSpeedTest, type SpeedTestOptions } from "../index";
 import type {
   LatencySample,

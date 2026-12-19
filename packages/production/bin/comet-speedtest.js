@@ -5,9 +5,8 @@ import { createServer } from "node:http";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { validateConfig } from "@comet-speedtest/config";
-
-import { handleMockRequest, readMockContext } from "./mock-endpoints.js";
+import { validateConfig } from "@comet-speedtest/core";
+import { handleMockRequest, readMockContext } from "@comet-speedtest/mock";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bundledAppDir = resolve(packageRoot, "dist-app");

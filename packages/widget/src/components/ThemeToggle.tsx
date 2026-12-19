@@ -1,4 +1,4 @@
-import type { ColorScheme } from "@comet-speedtest/config";
+import type { ColorScheme } from "@comet-speedtest/core";
 import { Monitor, Moon, Sun } from "lucide-react";
 
 import { useEffectiveColorScheme } from "../hooks/useTheme";

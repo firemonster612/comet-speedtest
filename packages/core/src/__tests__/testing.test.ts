@@ -1,6 +1,6 @@
-import type { RuntimeConfig } from "@comet-speedtest/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { RuntimeConfig } from "../config";
 import type { LatencySample, RunOutcome } from "../results/resultTypes";
 import {
   createTestSpeedTest,

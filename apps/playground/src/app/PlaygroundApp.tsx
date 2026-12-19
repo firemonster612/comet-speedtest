@@ -4,7 +4,7 @@ import {
   normalizeConfig,
   validateConfig,
   type RuntimeConfig,
-} from "@comet-speedtest/config";
+} from "@comet-speedtest/core";
 import {
   Alert,
   AlertDescription,
