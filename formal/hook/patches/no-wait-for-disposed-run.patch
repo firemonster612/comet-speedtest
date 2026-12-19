@@ -1,0 +1,18 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..4be2da3 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -153,13 +153,6 @@ export function useSpeedTest(
+       const isCurrentRun = (): boolean => activeRunRef.current === activeRun;
+       // A disposed run (StrictMode's simulated unmount, for one) may still be
+       // aborting, and the engine rejects a second concurrent run.
+-      const previousEngineRun = lastEngineRunRef.current;
+-      if (previousEngineRun?.engine === engine) {
+-        await previousEngineRun.settled;
+-        if (!isCurrentRun()) {
+-          return null;
+-        }
+-      }
+       // Every run-owned update goes through here, so a superseded run never writes.
+       const subscribe = <TEvent extends SpeedTestEvent["type"]>(
+         type: TEvent,

@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..8c29b0f 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -192,9 +192,6 @@ export function useSpeedTest(
+       try {
+         const running = engine.run(options);
+         lastEngineRunRef.current = { engine, settled: running.then(ignore, ignore) };
+-        if (activeRun.stopRequested) {
+-          engine.stop();
+-        }
+         const outcome = await running;
+         if (!isCurrentRun()) {
+           return null;

@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..7d8e03a 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -154,7 +154,7 @@ export function useSpeedTest(
+       // A disposed run (StrictMode's simulated unmount, for one) may still be
+       // aborting, and the engine rejects a second concurrent run.
+       const previousEngineRun = lastEngineRunRef.current;
+-      if (previousEngineRun?.engine === engine) {
++      if (previousEngineRun) {
+         await previousEngineRun.settled;
+         if (!isCurrentRun()) {
+           return null;

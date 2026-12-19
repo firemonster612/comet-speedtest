@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..1dccf36 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -114,7 +114,7 @@ export function useSpeedTest(
+   useEffect(() => {
+     setState(engine.getState());
+     // A re-run on the same engine keeps the finished run on screen.
+-    if (viewEngineRef.current !== engine) {
++    if (viewEngineRef.current === null) {
+       viewEngineRef.current = engine;
+       setResult(null);
+       setError(null);

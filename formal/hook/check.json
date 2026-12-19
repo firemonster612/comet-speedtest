@@ -1,0 +1,198 @@
+{
+  "spec": "HookRun",
+  "covers": ["packages/core/src/react/useSpeedTest.ts"],
+  "traces": {
+    "recorder": "src/__tests__/trace/hook.trace.test.ts",
+    "traceSpec": "HookTrace",
+    "dataModule": "HookTraceData",
+    "constants": {
+      "EventChoices": ["sample", "latency-sample", "phase-reset"],
+      "EventPhases": ["download", "upload"]
+    },
+    "defaults": {
+      "e": 0,
+      "h": 0,
+      "p": "",
+      "a": 0,
+      "ps": []
+    }
+  },
+  "mutants": [
+    {
+      "property": "OneEnginePerKey",
+      "change": "a render with the same key creates a new engine",
+      "find": "  /\\ k # ekey[slot]\n  /\\ Create(k)",
+      "replace": "  /\\ TRUE\n  /\\ Create(k)"
+    },
+    {
+      "property": "NoRunWhileEngineBusy",
+      "change": "start() does not wait for the previous run on the same engine",
+      "find": "          /\\ IF lastRun # 0 /\\ heng[lastRun] = e",
+      "replace": "          /\\ IF FALSE"
+    },
+    {
+      "property": "BusyStartIsNoop",
+      "change": "start() during an active run takes over instead of returning null",
+      "find": "  /\\ IF active # 0\n     THEN /\\ hpc' = [hpc EXCEPT ![h] = \"returning\"]",
+      "replace": "  /\\ IF FALSE\n     THEN /\\ hpc' = [hpc EXCEPT ![h] = \"returning\"]"
+    },
+    {
+      "property": "StopIsNeverLost",
+      "change": "a stop() made while the run waited is dropped when it starts",
+      "find": "          /\\ rab' = [rab EXCEPT ![h] = stopReq[h]]",
+      "replace": "          /\\ rab' = [rab EXCEPT ![h] = FALSE]"
+    },
+    {
+      "property": "NoOrphanRun",
+      "change": "effect cleanup does not stop the run it owned",
+      "find": "  /\\ IF h # 0 THEN StopEngine(heng[h]) ELSE UNCHANGED rab",
+      "replace": "  /\\ UNCHANGED rab"
+    },
+    {
+      "property": "ViewFromOwner",
+      "change": "a superseded run's events still write the view",
+      "find": "  LET w == lis[h] /\\ active = h IN",
+      "replace": "  LET w == lis[h] IN"
+    },
+    {
+      "property": "ViewFollowsEngine",
+      "change": "the effect keeps the old engine's view for a new engine",
+      "find": "  /\\ IF viewEng # slot",
+      "replace": "  /\\ IF FALSE"
+    },
+    {
+      "property": "SupersededNeverWrites",
+      "change": "a superseded run publishes its outcome when its engine run resolves",
+      "find": "  /\\ IF rpc[h] = \"resolved\" /\\ cur",
+      "replace": "  /\\ IF rpc[h] = \"resolved\""
+    },
+    {
+      "property": "PhaseResetDropsPhase",
+      "change": "phase-reset keeps the reset phase's samples",
+      "find": "                       [] k = \"phase-reset\" -> [samples EXCEPT ![ph] = {}]\n",
+      "replace": ""
+    },
+    {
+      "property": "OnStartOnce",
+      "change": "a superseded waiting start() calls onStart",
+      "find": "          /\\ out' = <<>>\n          /\\ UNCHANGED <<lis, lastRun, eng, onst, st>>",
+      "replace": "          /\\ out' = <<>>\n          /\\ onst' = [onst EXCEPT ![h] = @ + 1]\n          /\\ UNCHANGED <<lis, lastRun, eng, st>>"
+    },
+    {
+      "property": "StateMirrorsEngine",
+      "change": "effect setup does not sync state from the engine",
+      "find": "  /\\ st' = [e |-> slot, s |-> estat[slot], h |-> erun[slot]]",
+      "replace": "  /\\ st' = st"
+    },
+    {
+      "property": "EveryStartReturns",
+      "change": "a waiting start() may never resume",
+      "find": "       /\\ WF_vars(Resume(h)) /\\ WF_vars(Finish(h))",
+      "replace": "       /\\ WF_vars(Finish(h))"
+    }
+  ],
+  "codePatches": [
+    {
+      "kind": "regression",
+      "change": "#5 (f3b3b31): a superseded run's result and error listeners were not tied to the run that owns the hook, so a stopped run's late error overwrote the view of the next config.",
+      "patch": "patches/superseded-result-error-write.patch",
+      "scenario": "config change mid-run: the superseded run never writes"
+    },
+    {
+      "kind": "regression",
+      "change": "#5 (f3b3b31): start() did not wait for a run the effect cleanup had stopped, so a StrictMode mount-effect start() hit RunActiveError.",
+      "patch": "patches/no-wait-for-disposed-run.patch",
+      "scenario": "StrictMode mount-effect start waits for the disposed run"
+    },
+    {
+      "kind": "mutation",
+      "change": "Effect cleanup does not stop the run it owned.",
+      "patch": "patches/cleanup-keeps-run-going.patch",
+      "scenario": "unmount stops the run"
+    },
+    {
+      "kind": "mutation",
+      "change": "Effect cleanup does not release activeRunRef.",
+      "patch": "patches/cleanup-keeps-ownership.patch",
+      "scenario": "start waits for a run disposed by hide and show"
+    },
+    {
+      "kind": "mutation",
+      "change": "A waiting run that was superseded still starts the engine.",
+      "patch": "patches/waiting-run-ignores-supersession.patch",
+      "scenario": "a superseded waiting start returns null"
+    },
+    {
+      "kind": "mutation",
+      "change": "start()'s finally releases activeRunRef even when another run owns it.",
+      "patch": "patches/finally-always-releases.patch",
+      "scenario": "start waits for a run disposed by hide and show"
+    },
+    {
+      "kind": "mutation",
+      "change": "A stop() made while the run waited for the engine is dropped.",
+      "patch": "patches/stop-request-dropped.patch",
+      "scenario": "stop() while the run waits for the engine"
+    },
+    {
+      "kind": "mutation",
+      "change": "Every run-owned listener writes, superseded or not.",
+      "patch": "patches/superseded-run-writes.patch",
+      "scenario": "config change mid-run: the superseded run never writes"
+    },
+    {
+      "kind": "mutation",
+      "change": "phase-reset keeps the reset phase's latency samples.",
+      "patch": "patches/phase-reset-keeps-latency.patch",
+      "scenario": "upload fallback drops the reset phase's samples"
+    },
+    {
+      "kind": "mutation",
+      "change": "Effect setup does not sync state from the engine.",
+      "patch": "patches/effect-skips-state-sync.patch",
+      "scenario": "a run disposed by hide settles while hidden"
+    },
+    {
+      "kind": "mutation",
+      "change": "A new engine keeps the previous engine's result, error and samples.",
+      "patch": "patches/view-kept-for-new-engine.patch",
+      "scenario": "equal configs keep the engine; baseUrl, factory and config changes replace it"
+    },
+    {
+      "kind": "mutation",
+      "change": "The engine slot ignores a baseUrl change.",
+      "patch": "patches/signature-ignores-base-url.patch",
+      "scenario": "equal configs keep the engine; baseUrl, factory and config changes replace it"
+    },
+    {
+      "kind": "regression",
+      "change": "#21 (2663bdb): the engine key kept diagnostics.normalizedAt, so an edited copy of a normalized config re-made on each render built a new engine every render and cancelled the run.",
+      "patch": "patches/signature-keeps-diagnostics.patch",
+      "scenario": "an edited normalized copy re-made each render keeps its engine"
+    },
+    {
+      "kind": "mutation",
+      "change": "start() waits for any disposed run, not only one on its own engine, so a start on a new engine stalls behind the old engine's abort.",
+      "patch": "patches/wait-on-any-engine.patch",
+      "scenario": "start on a new engine while the old run is still aborting"
+    },
+    {
+      "kind": "mutation",
+      "change": "start() during a run starts another run instead of returning null.",
+      "patch": "patches/busy-guard-removed.patch",
+      "scenario": "start() during a run returns null"
+    },
+    {
+      "kind": "mutation",
+      "change": "A run that was superseded while it waited for the engine still writes its outcome.",
+      "patch": "patches/outcome-write-unguarded.patch",
+      "scenario": "config change mid-run: the superseded run never writes"
+    },
+    {
+      "kind": "mutation",
+      "change": "The engine slot ignores a createEngine change.",
+      "patch": "patches/signature-ignores-factory.patch",
+      "scenario": "equal configs keep the engine; baseUrl, factory and config changes replace it"
+    }
+  ]
+}

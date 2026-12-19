@@ -1,0 +1,11 @@
+diff --git a/packages/core/src/react/useSpeedTest.ts b/packages/core/src/react/useSpeedTest.ts
+index fd7e46b..ee52b8c 100644
+--- a/packages/core/src/react/useSpeedTest.ts
++++ b/packages/core/src/react/useSpeedTest.ts
+@@ -247,5 +247,5 @@ function signatureConfig(config: SpeedTestConfig): string {
+   }
+   // An edited copy carries the original's diagnostics, including when it was
+   // normalized; leave them out so re-creating the same copy keeps the engine.
+-  return JSON.stringify({ ...config, diagnostics: undefined });
++  return JSON.stringify(config);
+ }
