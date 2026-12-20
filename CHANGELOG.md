@@ -1,42 +1,31 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-20
 
-### Shorter measurements
+### Shorter speed tests
 
-- Idle latency now uses five probes. Each direction measures bytes over time after a 3-second warmup. Three cumulative estimates within 0.7% can end the phase at 4.5 seconds. The reported rate uses the first and last measured arrivals. A significant decline keeps the phase running to the cap, normally 8 seconds from the first payload byte. Long paths get at least two RTTs per bin and room for ten RTTs of measurement. Each phase has a 12-second ceiling including setup. If time runs out during warmup, Comet reports the available rate and sets `measuredFromWarmup`.
-- Set `targets.uploadReceipts` to count incoming bytes at the server. After the first successful receipt, three consecutive errors switch to client counting. The local mock advertises receipts.
-- Diagnostics include `stopReason` per direction, `uploadCounting` and `uploadReceiptsStartMs`. The widget flags drops over 10% on time-limited results.
-- **Breaking config change.** Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).
-- Throughput results no longer include `method` or `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
+- A typical run takes about 15 seconds. Comet sends five idle latency probes, then measures each direction between the first and last arrivals after a 3-second warmup. Stable speeds can finish a phase in 4.5 seconds. The usual limit is 8 seconds from the first payload byte, with extra time for long round trips and a 12-second ceiling including setup.
+- Set [`targets.uploadReceipts`](docs/library/config.md#upload-receipts) to measure bytes received by the server. After the first receipt, three consecutive errors switch counting back to the client. The local mock supports receipts.
+- Each completed direction reports why it stopped in `diagnostics.stopReason`. The values are `stable`, `cap` for the time limit, `trend` for a decline that kept the phase running until the time limit, and `dataLimit` for the byte cap. The widget flags drops over 10% on time-limited results.
+- If either speed exceeds 1.05 Gbit/s, the widget shows one note about browser limits. Customize `content.highSpeedNote` or set it to `""` to hide it. See [Known limits](docs/library/core.md#known-limits) for conditions that can skew a reading.
 
 ### Transport and data use
 
-- Download and upload accept ordered URL lists. Round 1 passed 55 of 72 condition-direction pairs on eight HTTP/2 ports, up from 46 on one.
-- Before idle latency, Comet probes all selected origins in parallel with the configured latency method and timeout. A blocked latency port falls back to the first reachable download URL. Diagnostics and the widget flag restricted runs. Round 1 still passed 50 pairs with two ports.
-- Workers cycle through reachable URLs, defaulting to one per reachable origin with a minimum of four and a maximum of 32. Round 2 needed 32 uploads to reach 1 Gbit/s link accuracy at 0.1% loss.
-- Fetch uploads stream from the first request. At 50 Mbit/s and 200 ms RTT, round 1 mean upload rose from 14.9 to 41.3 Mbit/s.
-- The first-byte deadline now allows at least 20 idle RTTs when enabled. Round 2 observed a successful 4.8-second startup at 600 ms RTT.
-- A separate latency origin kept probes off busy connections in round 1, cutting median error against ping from roughly 150 ms to 2 ms.
-- Round 2's 30-second trial averaged 3.06 GB per run. The default cap is 1 GB per phase, or 250 MB on cellular or Save-Data connections. Set `maxBytes` to override it or `null` to opt out. If the cap ends warmup early, Comet reports the available data and sets `measuredFromWarmup`.
+- Download and upload accept ordered URL lists. Comet probes origins in parallel and cycles through reachable URLs. The default is one worker per reachable origin, with a minimum of 4 and a maximum of 32. If the latency origin is blocked, Comet uses the first reachable download URL. The widget and diagnostics flag restricted runs.
+- Fetch uploads stream from the first request. The first-byte timeout, when enabled, allows at least 20 idle round trips and starts at request dispatch.
+- Each direction defaults to 1 GB, or 250 MB on cellular or Save-Data connections. Set `maxBytes` to override the cap or `null` to disable it. The widget reports when a byte cap ends a phase. If a byte or time limit leaves only warmup data, Comet uses it and sets `measuredFromWarmup`.
 
-### Breaking TypeScript changes
+### Breaking changes
 
-- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `origins`, `restricted`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
-
-- `SpeedTestState` is now a readonly union keyed by `status`. All snapshot
-  fields and runtime values stay the same. A complete snapshot requires a
-  result. Failed and aborted snapshots require an error. Update hand-built
-  snapshots to match their status, copy before editing, and use an intersection
-  instead of extending or merging the old interface.
+- Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).
+- Throughput results drop `method` and `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
+- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics need `origins`, `restricted`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
+- `SpeedTestState` is a readonly union keyed by `status`. Complete snapshots require a result. Failed and aborted snapshots require an error. Copy snapshots before editing and use an intersection to extend the type.
 
 ### Fixed
 
-- **`useSpeedTest`: a kept `start` runs the current engine.** `start` used to
-  capture the engine of the render it came from, so a `start` kept across a
-  config change (in a timer, say) ran the replaced engine, which nothing
-  listened to. It now reads the current engine when called, and `start` keeps
-  its identity across renders, like `stop`. Found by the hook's formal check.
+- A saved `useSpeedTest` `start` callback runs the current engine after a config change and keeps its identity across renders.
+- The widget repaints moving pulses separately from the background ribbon.
 
 ## 0.4.1 - 2026-12-19
 
