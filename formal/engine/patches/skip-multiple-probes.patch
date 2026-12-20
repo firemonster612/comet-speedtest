@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
+--- a/packages/core/src/engine/phaseTargets.ts
++++ b/packages/core/src/engine/phaseTargets.ts
+@@ -45,7 +45,7 @@
+   if (checkLatency) targets.set(latencyOrigin, config.targets.latency);
+   const blocked = new Map<string, string>();
+   const [primary, ...extra] = targets;
+-  if (!primary) return blocked;
++  if (!primary || extra.length > 0) return blocked;
+
+   // The primary HEAD/GET gives us a round trip before the idle phase.
+   // Keep the configured timeout when no response establishes that bound.

@@ -147,7 +147,7 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    `DeterministicPhaseAdapter` methods), the events the engine dispatches
    (including `window` and `latency-sample`), and how `run()` settles. It adds
    no instrumentation to product code.
-   Twenty-two more scenarios exercise the production measurement path with
+   Forty-five more scenarios exercise the production measurement path with
    scripted browser APIs. The spec checks probes before idle latency, the
    fallback latency URL, round-robin assignments and the response to losing
    every data origin. It derives the phase outcome from the scripted worker
@@ -161,7 +161,9 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    Two scripts hold the fourth worker silent after a late dispatch. They
    check the selected and measured counts and the first complete bin after
    the longer of 500 ms or four idle round trips.
-   Eleven scenarios log upload receipt bytes, server timestamps and 404s.
+   The expansion scripts check that another warmup and a complete bin fit
+   the remaining budget. They also count warmup bins after a pool change.
+   Fourteen scenarios log upload receipt bytes, server timestamps and 404s.
    One records 3 seconds left after probes. The budget and stability rules
    both trigger at that point. The spec checks that the budget wins and
    the reported rate excludes four receipt bins. One extra byte in the last
@@ -174,6 +176,15 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    per 250 ms client poll exposes use of the wrong clock. The trace model
    uses flat, falling, rising and alternating rates. The Lean differential test
    checks the numeric decisions on a wider set of inputs.
+   Nineteen scripts use nine or seventeen origins. They check the first
+   RTT exclusion, the 500 ms and two-RTT windows, the rate floor and
+   the 400 ms upload shortcut. Three compare server receipts with bytes
+   queued by the browser. The traces compare worker starts with samples
+   and final connection diagnostics. Other scripts cover fixed counts,
+   a stalled listener, cancellation, failure of the initial pool and the
+   extra origin timeout after fast, distant and failed primary probes.
+   Only timeouts get a retry. The trace checks the second delay and
+   verifies that a successful retry leaves the run unrestricted.
 2. `scripts/formal-traces.mjs` saves each trace as NDJSON and turns it into a
    TLA+ module.
 3. [`EngineTrace.tla`](../formal/engine/EngineTrace.tla) accepts a trace when
@@ -255,7 +266,7 @@ scenario a patch relies on fails the run.
   controller in `SpeedTestEngine.run`). The spec models only `stop()`; aborting
   through the caller's signal is assumed to act the same and is unit-tested
   only.
-- Network behaviour beyond the twenty-two recorded scripts. The lifecycle model
+- Network behaviour beyond the forty-five recorded scripts. The lifecycle model
   abstracts byte accounting as phase settlements. The worker pool has a
   separate protocol check below.
 - Liveness beyond the bounds (Apalache's checks are safety only), and liveness

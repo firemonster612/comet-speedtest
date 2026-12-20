@@ -22,30 +22,56 @@ TraceInit ==
   /\ l = 1
 
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
-\* then a single throughput phase. Each worker reports one byte. Reports
+\* then a single throughput phase. Workers send scripted bursts. Reports
 \* either arrive during startup or together after FirstByteMs.
 CONSTANTS Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
-Origins == <<"a", "b", "c", "l">>
-Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
+CONSTANTS Burst, FirstBurst, Seventeen, IsUpload, ProbeMs, Fixed, Stall, StopAtProbe
+Wide == Burst > 0
+Origins == IF Seventeen = 1 THEN <<"a","b","c","d","e","f","g","h","i","j","k","m","n","o","p","q","r","l">>
+           ELSE IF Wide THEN <<"a","b","c","d","e","f","g","h","i","l">>
+           ELSE <<"a", "b", "c", "l">>
+ExtraMs == IF "a" \in Blocked THEN 2500 ELSE IF 4*ProbeMs > 500 THEN 4*ProbeMs ELSE 500
+Probes == [i \in 1..Len(Origins) |-> Obs("probe", 1, Origins[i])]
+          \o (IF ProbeMs > 0 THEN <<[Obs("timeout",1,"b") EXCEPT !.a = ExtraMs], Obs("probe",1,"b")>>
+              ELSE <<>>)
+          \o (IF ProbeMs > 0 /\ "b" \in Blocked THEN <<[Obs("timeout",1,"b") EXCEPT !.a = IF "a" \in Blocked THEN 2500 ELSE 2*ExtraMs]>> ELSE <<>>)
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
-Reachable == Eligible("a") \o Eligible("b") \o Eligible("c")
+Reachable == IF Wide THEN SubSeq(Origins,1,Len(Origins)-1) ELSE Eligible("a") \o Eligible("b") \o Eligible("c")
 Unexpected == <<Obs("unexpected", 1, "")>>
 Value(k, p, a) == [Obs(k, 1, p) EXCEPT !.a = a]
 
 \* The configured first-byte timeout is 100 ms. Bins cover at least two RTTs.
-BaseWidth == IF ReceiptShape = 0 THEN 100 ELSE 500
+BaseWidth == IF ReceiptShape = 0 /\ ~Wide THEN 100 ELSE 500
 Width == IF 2*IdleRttMs > BaseWidth THEN 2*IdleRttMs ELSE BaseWidth
 Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
-Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
-Bytes == IF TimedOut THEN 0 ELSE Started-Silent
+\* Initial reports arrive at 0 and 750 ms. At one second allow a
+\* probe only after a full observation window without startup bytes.
+Initial == IF Fixed = 1 THEN 9 ELSE 8
+MinimumKbps == IF 200*IdleRttMs > 16000 THEN 200*IdleRttMs ELSE 16000
+ProbeBytes == IF IdleRttMs = 0 THEN Burst ELSE Burst-FirstBurst
+Satellite == IsUpload = 1 /\ IdleRttMs >= 400
+\* Two 400 ms receipt intervals qualify at 1.5 s if the first began
+\* after startup (249 ms on the client clock).
+Grow == /\ RunBudgetMs = 0
+        /\ Initial = 8 /\ Warmup > 2
+        /\ Stall = 0 /\ StopAtProbe = 0 /\ 8*Burst < Budget
+        /\ CASE Satellite -> TRUE
+             [] ReceiptShape # 0 -> ReceiptShape = 6 /\ IdleRttMs <= 249
+             [] OTHER -> 1000-IdleRttMs >= 2*IdleRttMs /\
+                         64*ProbeBytes >= MinimumKbps*(1000-IdleRttMs)
+FinalCount == IF Grow THEN Len(Reachable) ELSE Initial
+Started == IF Wide THEN Initial ELSE IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
+Bytes == IF Wide THEN FinalCount * Burst ELSE IF TimedOut THEN 0 ELSE Started-Silent
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
 \* A time cap can cut the last bin short.
-BaseCap == IF Silent = 1 THEN 1400 ELSE IF ReceiptShape # 0 THEN 3500 ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
-WarmMs == IF ReceiptShape # 0 THEN 500 ELSE 100 * Warmup
+BaseCap == IF Silent = 1 THEN 1400 ELSE IF ReceiptShape # 0 THEN (IF Wide THEN 5500 ELSE 3500)
+           ELSE IF Wide THEN 6*Width
+           ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
+WarmMs == IF Wide THEN 500*Warmup ELSE IF ReceiptShape # 0 THEN 500 ELSE 100 * Warmup
 WarmEnd == ((WarmMs+Width-1) \div Width)*Width
-Cap == IF WarmEnd < BaseCap /\ WarmEnd + 10*IdleRttMs > BaseCap
+Cap == IF Wide THEN BaseCap ELSE IF WarmEnd < BaseCap /\ WarmEnd + 10*IdleRttMs > BaseCap
        THEN WarmEnd + 10*IdleRttMs ELSE BaseCap
 TotalMs == IF FirstByteMs+Cap > 12000 THEN 12000-FirstByteMs ELSE Cap
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE (TotalMs+Width-1) \div Width
@@ -54,7 +80,7 @@ Worker(i) == Value("worker", Reachable[1 + ((i-1) % Len(Reachable))], i)
 Transfers(p) ==
   IF FirstByteMs = 0 THEN
     [j \in 1..(2 * Started-Silent) |->
-      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, j \div 2)]
+      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, (j \div 2) * (IF Wide THEN FirstBurst ELSE 1))]
   ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..Bytes |-> Value("bytes", p, i)]
 
 \* Polls every 250 ms, independently of the 200 ms server clock step.
@@ -73,6 +99,7 @@ Received(i) ==
     [] ReceiptShape = 3 -> 500*i + 5*i*(i+1)
     [] ReceiptShape = 4 -> IF i <= 5 THEN <<50,120,190,220,250>>[i] ELSE 50*i
     [] ReceiptShape = 5 /\ i >= 11 -> 50*i + 1
+    [] ReceiptShape = 6 -> 1250000*i
     [] OTHER -> 50*i
 Poll(i) ==
   IF i \in ReceiptErrors THEN Obs("404",i,"upload")
@@ -90,7 +117,9 @@ BinTicks(t) == {j \in 2..t : Fresh(j)}
 \* Cross-multiply to check the inclusive 7/1000 tolerance using integers.
 Elapsed(t) == 200 * (LastGood(Through(t))-First)
 Payload(t) == Received(LastGood(Through(t))) - Received(First)
+\* Shape 6 has constant delivery. Cross-products at 50 Mbit/s overflow TLC integers.
 Agrees(j,t) ==
+  IF ReceiptShape = 6 THEN TRUE ELSE
   LET ref == Payload(t) * Elapsed(j)
       diff == Payload(j) * Elapsed(t) - ref
   IN -7*ref <= 1000*diff /\ 1000*diff <= 7*ref
@@ -99,6 +128,10 @@ Agrees(j,t) ==
 Stable(t) ==
   /\ ReceiptShape # 4
   /\ ~Switched(Through(t)) /\ Fresh(t)
+  \* Wide upload traces have two 200 ms receipt intervals per tick.
+  \* An expansion moves the boundary to 3500 ms on the client clock.
+  /\ (~Wide \/ (t - (IF Grow THEN 10 ELSE 4))*400 >=
+               (IF MinimumMs > 10*IdleRttMs THEN MinimumMs ELSE 10*IdleRttMs))
   /\ Cardinality(BinTicks(t)) >= 3 /\ Elapsed(t) >= MinimumMs /\ Elapsed(t) >= 10*IdleRttMs
   /\ \A j \in BinTicks(t) : Cardinality(BinTicks(t) \ (1..j)) < 3 => Agrees(j,t)
 
@@ -108,13 +141,14 @@ Stable(t) ==
 \* reported stop reason. Zero means the run deadline cannot clip this phase.
 BudgetHit(t) == RunBudgetMs > 0 /\ RunBudgetMs < Cap /\ t*Width >= RunBudgetMs
 Reason(t) == StopReason(Limited, BudgetHit(t), t*Width >= Cap, ReceiptShape = 2 /\ t >= 4, Stable(t))
-EndTick == CHOOSE t \in 1..7 : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
+EndTick == CHOOSE t \in 1..11 : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
 Client == ReceiptShape = 0 \/ Switched(Through(EndTick))
 ResultBytes == IF Client THEN Bytes ELSE Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
 \* client clock. Count bytes strictly after the first measured read.
 RateEvent ==
   IF Client THEN <<>>
+  ELSE IF ReceiptShape = 6 THEN <<Value("rate","upload",50000000)>>
   ELSE LET last == LastGood(Through(EndTick))
            eligible == {i \in First..last : i \notin ReceiptErrors /\
                         200*(i-First) + 250*First - 1 >= WarmMs}
@@ -139,14 +173,38 @@ Tick(t) ==
             Value("sample","upload",Payload(t))>>
         ELSE <<>>)
 ReceiptEvents ==
-  Tick(1) \o Tick(2) \o Tick(3) \o Tick(4) \o Tick(5) \o Tick(6) \o Tick(7)
+  Tick(1) \o Tick(2) \o Tick(3)
+  \o (IF Wide /\ Grow THEN <<Worker(9), Value("bytes","upload",Bytes)>> ELSE <<>>)
+  \o Tick(4) \o Tick(5) \o Tick(6) \o Tick(7) \o Tick(8) \o Tick(9) \o Tick(10) \o Tick(11)
   \o [i \in 1..(IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,"upload")]
+
+\* A satellite upload expands on its first sample. Other browser
+\* scripts get two samples before an addition or cancellation.
+Before == IF Satellite THEN 1 ELSE 2
+StepTime == IF ReceiptShape # 0 THEN 1500 ELSE Before*Width
+ClientTicks == IF RunBudgetMs = 0 THEN 6 ELSE RunBudgetMs \div Width
+Expansion(p) ==
+  (IF Width < 750 THEN <<Value("sample",p,Initial*FirstBurst)>> ELSE <<>>)
+  \o [i \in 1..Initial |-> Value("bytes",p,Initial*FirstBurst + i*(Burst-FirstBurst))]
+  \o [i \in 1..(IF Width < 750 THEN 1 ELSE Before) |-> Value("sample",p,Initial*Burst)]
+  \o (IF StopAtProbe = 1 THEN <<>> ELSE
+      [j \in 1..(2*(FinalCount-Initial)) |->
+        IF j % 2 = 1 THEN Worker(Initial+(j+1) \div 2)
+        ELSE Value("bytes",p,(Initial + j \div 2)*Burst)]
+      \o [i \in 1..(ClientTicks-Before) |-> Value("sample",p,Bytes)]
+      \o [i \in 1..ClientTicks |-> Obs("window",1,p)])
+PoolReport ==
+  IF ~Wide THEN <<>>
+  ELSE <<[Obs("pool",Initial,"") EXCEPT !.a = FinalCount]>>
+       \o (IF Grow /\ ReceiptShape = 0 THEN <<Value("warm","",Before + WarmEnd \div Width)>> ELSE <<>>)
+       \o (IF Grow THEN <<[Obs("add",StepTime,"") EXCEPT !.a = FinalCount]>> ELSE <<>>)
 
 PhaseStart(e) ==
   IF Len(Reachable) = 0 THEN Unexpected
   ELSE CASE e.p = "idle-latency" ->
               Probes \o <<e, Obs("idle", 1, IF "l" \in Blocked THEN Reachable[1] ELSE "l"),
                           Value("latency-sample", e.p, IdleRttMs)>>
+         [] e.p \in Throughput /\ Wide /\ ReceiptShape = 0 /\ ~Limited -> <<e>> \o Transfers(e.p) \o Expansion(e.p)
          [] e.p \in Throughput ->
               <<e>> \o Transfers(e.p)
               \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE [i \in 1..Samples |-> Value("sample", e.p, Bytes)]
@@ -158,12 +216,14 @@ PhaseStart(e) ==
 PhaseEnd(o) ==
   LET e == o[1]
       expected == CASE e.p = "idle-latency" -> "ok"
+                    [] StopAtProbe = 1 -> "fail-partial"
                     [] TimedOut -> "fail"
                     [] WorkerFailures = 1 -> "fail-at-limit"
                     [] Limited -> "limit"
                     [] OTHER -> "ok"
   IN IF e.k # expected THEN Unexpected
      ELSE IF e.p = "idle-latency" THEN <<Value("ok", e.p, 0)>> \o Tail(o)
+     ELSE IF StopAtProbe = 1 THEN <<Value("fail", e.p, Bytes), Value("elapsed",e.p,1000)>> \o Tail(o)
      ELSE IF Failed THEN <<Value("fail", e.p, Bytes),
                            Value("elapsed", e.p, IF TimedOut THEN Deadline ELSE FirstByteMs)>>
                          \o Tail(o)
@@ -190,7 +250,7 @@ Observed(o) ==
               IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
          [] k = "phase-start" -> PhaseStart(o[1])
          [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit"} -> PhaseEnd(o)
-         [] k = "result" -> WorkerReport \o RateEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
+         [] k = "result" -> WorkerReport \o PoolReport \o RateEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
          [] k \in EmitKinds -> Unexpected
          [] OTHER -> o
 

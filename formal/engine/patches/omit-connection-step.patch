@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -302,7 +302,7 @@
+           workerTargets.length,
+           Math.min(firstByteAt + sampling.warmupMs, end),
+         );
+-        if (progress.workers.selected > connections.final) {
++        if (false) {
+           run.restartWarmup(restartEnd);
+           connections.final = progress.workers.selected;
+           connections.steps.push({ atMs: elapsed, count: connections.final });

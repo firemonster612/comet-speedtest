@@ -1,0 +1,21 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -287,7 +287,7 @@
+       const end = Math.min(deadline(), budgetDeadline);
+       if (
+         connections.final < workerTargets.length &&
+-        elapsed < sampling.warmupMs &&
++        elapsed <= sampling.warmupMs &&
+         restartEnd + sampling.intervalMs <= end &&
+         plan.probe?.(
+           firstByteAt,
+@@ -300,7 +300,7 @@
+           workers,
+           startup,
+           workerTargets.length,
+-          Math.min(firstByteAt + sampling.warmupMs, end),
++          Math.min(firstByteAt + sampling.warmupMs + 1, end),
+         );
+         if (progress.workers.selected > connections.final) {
+           run.restartWarmup(restartEnd);

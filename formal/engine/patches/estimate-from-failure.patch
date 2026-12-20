@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
+--- a/packages/core/src/engine/phaseTargets.ts
++++ b/packages/core/src/engine/phaseTargets.ts
+@@ -53,7 +53,7 @@
+   const first = await probeReachability(primary[1], latency, signal);
+   if (!first.reachable) blocked.set(primary[0], first.reason ?? "no response");
+   const rtt = nowMs() - started;
+-  const probeConfig = first.reachable
++  const probeConfig = true
+     ? { ...latency, timeoutMs: Math.max(500, Math.ceil(4 * rtt)) }
+     : latency;
+   const retryConfig = first.reachable

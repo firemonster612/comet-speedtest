@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -31,7 +31,7 @@
+       deliveryMs += receipt.durationMs;
+     }
+     const duration = receipt === undefined ? elapsed - rtt : deliveryMs;
+-    if (elapsed < 1000 || duration < windowMs) return false;
++    if (elapsed < 500 || duration < windowMs) return false;
+     return (
+       bitsPerSecond(receipt === undefined ? bytes : delivered, duration) >= minimumRate
+     );

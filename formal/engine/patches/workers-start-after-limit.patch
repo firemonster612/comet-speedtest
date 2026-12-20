@@ -1,11 +1,21 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -15,7 +15,6 @@
+@@ -50,7 +50,7 @@
    const reportIntervalMs = 25;
    for (let worker = options.progress.workers.selected; worker < count; worker++) {
      const target = options.workerTargets[worker]!;
--    if (dataLimit.reached) break;
+-    if (dataLimit.reached || options.signal.aborted) break;
++    if (options.signal.aborted) break;
      const workerId = `${options.phase}-${worker}`;
      const handle = await createPreloadedWorker(
        options.phase === "download"
+@@ -60,7 +60,7 @@
+           : "xhr-chunked-upload",
+       workerId,
+     );
+-    if (options.signal.aborted || dataLimit.reached || nowMs() >= deadline) {
++    if (options.signal.aborted || nowMs() >= deadline) {
+       handle.worker.terminate();
+       break;
+     }

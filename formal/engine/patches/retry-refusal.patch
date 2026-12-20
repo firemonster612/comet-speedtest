@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
+--- a/packages/core/src/engine/phaseTargets.ts
++++ b/packages/core/src/engine/phaseTargets.ts
+@@ -63,7 +63,7 @@
+     extra.map(async ([key, url]) => {
+       let probe = await probeReachability(url, probeConfig, signal);
+       // A lost handshake can outlast the short probe on an open port.
+-      if (probe.timedOut) probe = await probeReachability(url, retryConfig, signal);
++      if (!probe.reachable) probe = await probeReachability(url, retryConfig, signal);
+       if (!probe.reachable) blocked.set(key, probe.reason ?? "no response");
+     }),
+   );

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -198,7 +198,7 @@
+           Math.ceil(20 * options.idleRttMs),
+         );
+   const allWorkersFailed = (): boolean =>
+-    throughputErrors.length > 0 && throughputErrors.length >= connections.final;
++    throughputErrors.length > 0 && throughputErrors.length >= workerTargets.length;
+   let thrown: unknown = null;
+   try {
+     await startWorkers(options, workers, startup, plan.start);

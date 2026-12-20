@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -21,7 +21,7 @@
+   let delivered = 0;
+   let deliveryMs = 0;
+   function record(elapsed: number, amount: number) {
+-    if (elapsed >= rtt) bytes += amount;
++    if (elapsed >= 0) bytes += amount;
+   }
+   function probe(startedAt: number, elapsed: number, receipt?: SpeedSample | null) {
+     // A satellite upload may have no complete receipt window during warmup.

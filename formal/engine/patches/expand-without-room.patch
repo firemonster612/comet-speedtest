@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -288,7 +288,7 @@
+       if (
+         connections.final < workerTargets.length &&
+         elapsed < sampling.warmupMs &&
+-        restartEnd + sampling.intervalMs <= end &&
++        restartEnd <= end &&
+         plan.probe?.(
+           firstByteAt,
+           elapsed,
