@@ -1,0 +1,11 @@
+diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engine/workerStartup.ts
+--- a/packages/core/src/engine/workerStartup.ts
++++ b/packages/core/src/engine/workerStartup.ts
+@@ -53,6 +53,7 @@
+     for (const [id, deadline] of this.pending) {
+       if (at < deadline) continue;
+       this.pending.delete(id);
++      this.counts.measured++;
+       this.pool.drop(id);
+       if (!this.pending.size) this.run.workerStart = at;
+     }

@@ -50,6 +50,7 @@ import {
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
+  phaseProgress,
   resolveRunSelection,
   resolveRunTransports,
   transportMissingError,
@@ -171,12 +172,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
           budgetDeadline: deadlines[phase],
-          progress: {
-            startedAt: nowMs(),
-            origins: diagnostics.origins[phase],
-            dataLimit: diagnostics.dataLimit[phase],
-            bytesReported: 0,
-          },
+          progress: phaseProgress(diagnostics, phase),
         };
       };
 
@@ -321,6 +317,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       if (!this.adapter) return await runWorkerPhase({ ...request, emit });
       const { phase, config, signal, loadedLatency, workerTargets } = request;
       request.progress.origins.used = countOrigins(workerTargets);
+      request.progress.workers.selected = request.progress.workers.measured =
+        workerTargets.length;
       return await this.adapter.runPhase({
         phase,
         config,

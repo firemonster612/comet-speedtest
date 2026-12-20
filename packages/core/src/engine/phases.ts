@@ -15,12 +15,14 @@ import type {
 import { MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
-import { createWorker } from "../workers/createWorker";
+import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
 import { countOrigins, pageProtocol } from "./phaseTargets";
+import { startWorkers } from "./throughputWorkers";
 import { UploadReceipts, withTestId } from "./uploadReceipts";
+import { WorkerStartup } from "./workerStartup";
 
 export interface ThroughputPhaseResult {
   throughput: ThroughputResult;
@@ -82,6 +84,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   uploadTransport: "fetch-stream" | "xhr-chunked";
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
+    workers: SpeedTestDiagnostics["workers"][ThroughputPhase];
     origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
     dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
     startedAt: number;
@@ -106,14 +109,13 @@ export async function runWorkerPhase(
     options.config.result.includeRawSamples,
     nowMs,
   );
-  const receipts = endpoint
-    ? new UploadReceipts(run.serverRate, sampling.warmupMs)
-    : null;
+  const receipts = endpoint ? new UploadReceipts(run, sampling.warmupMs) : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
   const workers = new WorkerPool((event) => {
     handleWorkerEvent(event, "throughput");
   });
+  const startup = new WorkerStartup(workers, progress.workers, run, options.idleRttMs);
   const loadedLatency = new WorkerPool((event) => {
     handleWorkerEvent(event, "latency");
   });
@@ -123,6 +125,7 @@ export async function runWorkerPhase(
     source: "throughput" | "latency",
   ): void {
     if (event.type === "ready" && source === "throughput") {
+      startup.dispatch(event.workerId, nowMs());
       firstRequestAt ??= nowMs();
       readyThroughputWorkers += 1;
     }
@@ -132,6 +135,7 @@ export async function runWorkerPhase(
     if (event.type === "bytes" && event.phase === options.phase) {
       // Each worker has its own time origin. Timestamp arrivals on the main clock.
       const at = nowMs();
+      if (event.bytes > 0 && !startup.payload(event.workerId, at)) return;
       if (firstByteAt === undefined && event.bytes > 0) {
         // Earlier phases cannot consume this request's first-byte allowance.
         budgetDeadline = Math.max(
@@ -172,7 +176,6 @@ export async function runWorkerPhase(
   }
 
   const throughputConfig = options.config.test[options.phase];
-  const reportIntervalMs = 25;
   let firstByteAt: number | undefined;
   let sampleCount = 0;
   let readyThroughputWorkers = 0;
@@ -195,46 +198,7 @@ export async function runWorkerPhase(
     throughputErrors.length >= workerTargets.length;
   let thrown: unknown = null;
   try {
-    for (const [worker, target] of workerTargets.entries()) {
-      if (dataLimit.reached) break;
-      const workerId = `${options.phase}-${worker}`;
-      const handle = await createWorker(
-        options.phase === "download"
-          ? "fetch-stream-download"
-          : options.uploadTransport === "fetch-stream"
-            ? "fetch-stream-upload"
-            : "xhr-chunked-upload",
-        workerId,
-      );
-      workers.start(
-        workerId,
-        handle.worker,
-        options.phase === "download"
-          ? {
-              type: "start-download",
-              job: {
-                workerId,
-                target,
-                runId: options.runId,
-                reportIntervalMs,
-              },
-            }
-          : {
-              type: "start-upload",
-              job: {
-                workerId,
-                target: withTestId(target, options.runId),
-                runId: options.runId,
-                chunkSizeBytes:
-                  options.uploadTransport === "fetch-stream"
-                    ? options.config.test.upload.streamChunkSizeBytes
-                    : options.config.test.upload.fallbackChunkSizeBytes,
-                reportIntervalMs,
-              },
-            },
-        handle.fallback,
-      );
-    }
+    await startWorkers(options, workers, startup, workerTargets.length);
 
     if (
       !dataLimit.reached &&
@@ -242,7 +206,7 @@ export async function runWorkerPhase(
       options.config.test.latency.enabled
     ) {
       const workerId = `${options.phase}-latency`;
-      const handle = await createWorker("loaded-latency", workerId);
+      const handle = await createPreloadedWorker("loaded-latency", workerId);
       loadedLatency.start(
         workerId,
         handle.worker,
@@ -272,7 +236,12 @@ export async function runWorkerPhase(
         ? nowMs() + Math.min(sampling.intervalMs, sampling.capMs)
         : firstByteAt + (sampleCount + 1) * sampling.intervalMs;
     while (!options.signal.aborted) {
-      const targetAt = Math.min(budgetDeadline, deadline(), nextBin());
+      const targetAt = Math.min(
+        budgetDeadline,
+        deadline(),
+        nextBin(),
+        startup.nextDeadline(),
+      );
       const waitMs = Math.max(0, Math.ceil(targetAt - nowMs()));
       try {
         await abortableDelay(waitMs, wait.signal);
@@ -295,6 +264,7 @@ export async function runWorkerPhase(
         if (allWorkersFailed() || maxDurationReached) break;
         continue;
       }
+      startup.expire(sampledAt);
       // A byte arriving during the watchdog wait starts a fresh, full bin.
       if (!dataLimit.reached && !maxDurationReached && sampledAt < nextBin()) continue;
       const sample = run.sample(
@@ -316,7 +286,7 @@ export async function runWorkerPhase(
     wait.dispose();
     progress.origins.used = Math.max(
       progress.origins.used,
-      countOrigins(workerTargets.slice(0, workers.size())),
+      countOrigins(workerTargets.slice(0, progress.workers.selected)),
     );
     workers.stop("phase complete");
     loadedLatency.stop("phase complete");

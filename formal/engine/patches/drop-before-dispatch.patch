@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engine/workerStartup.ts
+--- a/packages/core/src/engine/workerStartup.ts
++++ b/packages/core/src/engine/workerStartup.ts
+@@ -26,7 +26,7 @@
+   }
+
+   dispatch(id: string, at: number): void {
+-    if (this.pending.has(id)) this.pending.set(id, at + this.timeout);
++    if (false) this.pending.set(id, at + this.timeout);
+   }
+
+   payload(id: string, at: number): boolean {

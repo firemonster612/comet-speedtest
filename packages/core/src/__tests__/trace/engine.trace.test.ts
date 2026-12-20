@@ -118,7 +118,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
           ? { warmupMs: 500, capMs: 3500, minMeasuredMs: network.minimum ?? 500 }
           : {
               intervalMs: 100,
-              capMs: (network.firstByteMs ?? 0) > 0 ? 500 : 200,
+              capMs: network.silent ? 1400 : (network.firstByteMs ?? 0) > 0 ? 500 : 200,
               warmupMs: (network.warmup ?? 0) * 100,
             },
       };
@@ -194,6 +194,15 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       if (event.type === "result") {
         const { restricted, dataLimit, stopReason, uploadCounting } =
           event.result.diagnostics;
+        if (this.network.silent) {
+          const { selected, measured } = event.result.diagnostics.workers.download;
+          this.trace.push({ k: "workers", r: selected, a: measured });
+          this.trace.push({
+            k: "warm",
+            r: 1,
+            a: event.result.download!.warmupWindowCount,
+          });
+        }
         const limit = dataLimit[this.network.phase];
         if (uploadCounting === "server") {
           this.trace.push({
@@ -315,6 +324,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       IdleRttMs: this.network?.idleRttMs ?? 0,
       FirstByteMs: this.network?.firstByteMs ?? 0,
       DispatchMs: this.network?.dispatchMs ?? 0,
+      Silent: this.network?.silent ? 1 : 0,
       Warmup: this.network?.receipts ? 1 : (this.network?.warmup ?? 0),
       WorkerFailures: this.network?.workerFailures ? 1 : 0,
       MinimumMs: this.network?.minimum ?? 500,
@@ -675,6 +685,7 @@ interface Network {
   idleRttMs?: number;
   firstByteMs?: number;
   dispatchMs?: number;
+  silent?: boolean;
   warmup?: number;
   workerFailures?: boolean;
   receipts?: 1 | 2 | 3 | 4 | 5;
@@ -749,6 +760,10 @@ function stubNetwork(trace: TraceLine[], network: Network) {
           a: Number(workerId.split("-")[1]) + 1,
         });
         const ready = () => this.emit({ type: "ready", workerId });
+        if (network.silent && workerId === "download-3") {
+          setTimeout(ready, 150);
+          return;
+        }
         if (network.dispatchMs) setTimeout(ready, network.dispatchMs);
         else ready();
         const send = () => {
@@ -778,6 +793,17 @@ function stubNetwork(trace: TraceLine[], network: Network) {
 }
 
 const networks: Record<string, Network> = {
+  "a stalled worker gets half a second from dispatch": {
+    phase: "download",
+    budget: 5,
+    silent: true,
+  },
+  "a distant worker gets four round trips from dispatch": {
+    phase: "download",
+    budget: 5,
+    silent: true,
+    idleRttMs: 200,
+  },
   "the absolute ceiling reports a late upload from warmup": {
     phase: "upload",
     budget: 5,

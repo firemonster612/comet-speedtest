@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Each worker reports one byte. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
+CONSTANTS Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -38,11 +38,11 @@ Width == IF 2*IdleRttMs > BaseWidth THEN 2*IdleRttMs ELSE BaseWidth
 Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
 Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
-Bytes == IF TimedOut THEN 0 ELSE Started
+Bytes == IF TimedOut THEN 0 ELSE Started-Silent
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
 \* A time cap can cut the last bin short.
-BaseCap == IF ReceiptShape # 0 THEN 3500 ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
+BaseCap == IF Silent = 1 THEN 1400 ELSE IF ReceiptShape # 0 THEN 3500 ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
 WarmMs == IF ReceiptShape # 0 THEN 500 ELSE 100 * Warmup
 WarmEnd == ((WarmMs+Width-1) \div Width)*Width
 Cap == IF WarmEnd < BaseCap /\ WarmEnd + 10*IdleRttMs > BaseCap
@@ -53,7 +53,7 @@ Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE (TotalMs+Width-1) \div
 Worker(i) == Value("worker", Reachable[1 + ((i-1) % Len(Reachable))], i)
 Transfers(p) ==
   IF FirstByteMs = 0 THEN
-    [j \in 1..(2 * Started) |->
+    [j \in 1..(2 * Started-Silent) |->
       IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, j \div 2)]
   ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..Bytes |-> Value("bytes", p, i)]
 
@@ -176,6 +176,13 @@ Flags ==
   \cup (IF Limited THEN {"limit"} ELSE {})
   \cup (IF ReceiptShape = 0 /\ Warmup >= Samples THEN {"warmup"} ELSE {})
 
+\* The fourth worker dispatches 150 ms late and sends no bytes. Hold
+\* complete measurement bins until it leaves the selected pool.
+WorkerReport ==
+  LET wait == 150 + (IF 4*IdleRttMs > 500 THEN 4*IdleRttMs ELSE 500)
+  IN IF Silent = 1 THEN <<[Obs("workers",4,"") EXCEPT !.a = 3],
+                          Value("warm","",(wait+Width-1) \div Width)>> ELSE <<>>
+
 Observed(o) ==
   LET k == o[1].k IN
   IF Budget = 0 THEN o
@@ -183,7 +190,7 @@ Observed(o) ==
               IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
          [] k = "phase-start" -> PhaseStart(o[1])
          [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit"} -> PhaseEnd(o)
-         [] k = "result" -> RateEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
+         [] k = "result" -> WorkerReport \o RateEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
          [] k \in EmitKinds -> Unexpected
          [] OTHER -> o
 

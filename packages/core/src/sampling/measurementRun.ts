@@ -13,6 +13,7 @@ export class MeasurementRun {
   private readonly collector: SampleCollector;
   private readonly clientRate = new ArrivalRate();
   readonly serverRate = new ArrivalRate();
+  workerStart = -Infinity;
   private clientBytes = 0;
   private readonly receipts: SpeedSample[] = [];
   private startedAt: number;
@@ -33,7 +34,11 @@ export class MeasurementRun {
   record(event: ByteEvent): void {
     this.collector.record(event);
     this.clientBytes += event.bytes;
-    if (event.at >= this.startedAt + this.sampling.warmupMs && event.bytes > 0) {
+    if (
+      event.at >= this.workerStart &&
+      event.at >= this.startedAt + this.sampling.warmupMs &&
+      event.bytes > 0
+    ) {
       this.clientRate.record(event.at, this.clientBytes);
     }
   }
@@ -52,9 +57,13 @@ export class MeasurementRun {
     capped = false,
   ): SpeedSample | null {
     const client = this.collector.sample(at);
+    if (client.startedAtMs < this.workerStart) client.warmup = true;
     this.server = receipt !== undefined;
     const sample = receipt ? receipt(client.warmup) : client;
-    if (this.server && sample) this.receipts.push(sample);
+    if (this.server && sample) {
+      if (sample.startedAtMs < this.workerStart) sample.warmup = true;
+      this.receipts.push(sample);
+    }
     const cap = capped || at - this.startedAt >= this.sampling.capMs;
     // A very short byte-limited transfer may end before two polls.
     if (
@@ -83,7 +92,10 @@ export class MeasurementRun {
     const warmupBins = Math.ceil(2000 / this.sampling.intervalMs);
     const useBins = budget && this.server && this.receipts.length > warmupBins;
     const samples = useBins
-      ? this.receipts.map((s, i) => ({ ...s, warmup: i < warmupBins }))
+      ? this.receipts.map((s, i) => ({
+          ...s,
+          warmup: i < warmupBins || s.startedAtMs < this.workerStart,
+        }))
       : this.samples();
     const windows = buildWindows(this.phase, samples);
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;

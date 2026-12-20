@@ -1,8 +1,13 @@
 diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
 --- a/packages/core/src/engine/uploadReceipts.ts
 +++ b/packages/core/src/engine/uploadReceipts.ts
-@@ -84,3 +84,3 @@
+@@ -83,8 +83,7 @@
+           this.baseline = receipt;
          }
--        if (serverMs + this.clockOffset >= progressAt + this.warmupMs) {
-+        if (true) {
-           this.rate.record(serverMs, bytes);
+         if (
+-          serverMs + this.clockOffset >=
+-          Math.max(this.run.workerStart, progressAt + this.warmupMs)
++          true
+         ) {
+           this.run.serverRate.record(serverMs, bytes);
+         }

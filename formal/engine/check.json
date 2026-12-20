@@ -5,13 +5,15 @@
     "packages/core/src/engine/lifecycle.ts",
     "packages/core/src/engine/runHelpers.ts",
     "packages/core/src/engine/phases.ts",
+    "packages/core/src/engine/throughputWorkers.ts",
     "packages/core/src/engine/phaseTargets.ts",
     "packages/core/src/engine/eventBus.ts",
     "packages/core/src/config/selection.ts",
     "packages/core/src/transport/registry.ts",
     "packages/core/src/engine/uploadReceipts.ts",
     "packages/core/src/sampling/measurementRun.ts",
-    "packages/core/src/sampling/steadyState.ts"
+    "packages/core/src/sampling/steadyState.ts",
+    "packages/core/src/engine/workerStartup.ts"
   ],
   "traces": {
     "recorder": "src/__tests__/trace/engine.trace.test.ts",
@@ -383,6 +385,36 @@
       "patch": "patches/rate-from-grid.patch",
       "scenario": "rising receipts run to the cap",
       "change": "Use the bin boundaries for the reported receipt rate."
+    },
+    {
+      "kind": "mutation",
+      "change": "Time the worker from construction instead of dispatch.",
+      "patch": "patches/drop-before-dispatch.patch",
+      "scenario": "a stalled worker gets half a second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Drop a silent worker before the half-second floor.",
+      "patch": "patches/omit-worker-floor.patch",
+      "scenario": "a stalled worker gets half a second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Give distant workers fewer than four round trips.",
+      "patch": "patches/omit-worker-rtt.patch",
+      "scenario": "a distant worker gets four round trips from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Count expired workers as measured.",
+      "patch": "patches/count-silent-workers.patch",
+      "scenario": "a stalled worker gets half a second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Measure bins that overlap a pending worker.",
+      "patch": "patches/include-worker-ramp.patch",
+      "scenario": "a stalled worker gets half a second from dispatch"
     }
   ]
 }

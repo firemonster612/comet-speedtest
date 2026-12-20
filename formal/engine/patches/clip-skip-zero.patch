@@ -1,8 +1,7 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
-index b62a081..98416da 100644
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -80,7 +80,7 @@ export class MeasurementRun {
+@@ -89,7 +89,7 @@
      const budget = budgetReached && this.stopReason !== "dataLimit";
      // A clipped upload can miss part of a rate cycle. Include every server
      // bin after two seconds of receipt bins. Missed polls count as no bin.
@@ -10,4 +9,4 @@ index b62a081..98416da 100644
 +    const warmupBins = 0;
      const useBins = budget && this.server && this.receipts.length > warmupBins;
      const samples = useBins
-       ? this.receipts.map((s, i) => ({ ...s, warmup: i < warmupBins }))
+       ? this.receipts.map((s, i) => ({

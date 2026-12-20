@@ -19,7 +19,7 @@ import type {
 } from "../results/resultTypes";
 import { rateVariability } from "../sampling/steadyState";
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
-import { toSpeedTestError } from "./lifecycle";
+import { nowMs, toSpeedTestError } from "./lifecycle";
 import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phases";
 
 // Absolute deadlines include reachability, idle probes, worker startup and retries.
@@ -41,6 +41,19 @@ export function budgetDeadlines(
       ? now + Math.floor((remaining - Math.max(1000, 3 * idle)) / 2)
       : upload;
   return { download, upload };
+}
+
+export function phaseProgress(
+  diagnostics: SpeedTestDiagnostics,
+  phase: ThroughputPhase,
+) {
+  return {
+    startedAt: nowMs(),
+    workers: diagnostics.workers[phase],
+    origins: diagnostics.origins[phase],
+    dataLimit: diagnostics.dataLimit[phase],
+    bytesReported: 0,
+  };
 }
 
 function dataLimit(maxBytes: number | null = defaultMaxBytes()) {
@@ -91,6 +104,10 @@ export function createRunDiagnostics(input: {
     dataLimit: {
       download: dataLimit(config.test.download.maxBytes),
       upload: dataLimit(config.test.upload.maxBytes),
+    },
+    workers: {
+      download: { selected: 0, measured: 0 },
+      upload: { selected: 0, measured: 0 },
     },
     workersRequested: { download: 0, upload: 0 },
     workersStarted: {

@@ -1,6 +1,6 @@
 import type { SpeedSample } from "../results/resultTypes";
+import type { MeasurementRun } from "../sampling/measurementRun";
 import { bitsPerSecond } from "../sampling/sampleCollector";
-import type { ArrivalRate } from "../sampling/windows";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 
 export function withTestId(target: string, runId: string): string {
@@ -28,7 +28,7 @@ export class UploadReceipts {
   private clockOffset = 0;
 
   constructor(
-    private readonly rate: ArrivalRate,
+    private readonly run: MeasurementRun,
     private readonly warmupMs: number,
   ) {}
 
@@ -82,8 +82,11 @@ export class UploadReceipts {
           this.clockOffset = this.firstReceiptAt - nowMs;
           this.baseline = receipt;
         }
-        if (serverMs + this.clockOffset >= progressAt + this.warmupMs) {
-          this.rate.record(serverMs, bytes);
+        if (
+          serverMs + this.clockOffset >=
+          Math.max(this.run.workerStart, progressAt + this.warmupMs)
+        ) {
+          this.run.serverRate.record(serverMs, bytes);
         }
         this.latest = receipt;
       } catch {

@@ -1,4 +1,4 @@
-import type { WorkerKind } from "./inlineWorkerSources";
+import { INLINE_WORKER_SOURCES, type WorkerKind } from "./inlineWorkerSources";
 
 const blobUrls = new Map<WorkerKind, Promise<string | null>>();
 let preferInline = false;
@@ -15,8 +15,8 @@ export interface WorkerHandle {
  * module workers, so bundlers emit separate assets (compatible with strict
  * `worker-src 'self'` CSP). Where those URLs cannot resolve (Vite pre-bundling
  * `@comet-speedtest/core` into `/.vite/deps/`, or a bundler that drops worker
- * assets), it uses the build-time inline Blob workers instead. Those sources are
- * a lazy chunk, so production bundles never download them.
+ * assets), it uses the build-time inline Blob workers instead. These sources ship
+ * with the entry point so a saturated link cannot stall worker creation.
  */
 export async function createWorker(
   kind: WorkerKind,
@@ -35,6 +35,19 @@ export async function createWorker(
       return createInlineWorker(kind, name);
     },
   };
+}
+
+// The app loads all worker sources with its entry point. Every slot of a
+// given kind shares one Blob URL, even when it joins a saturated download.
+export async function createPreloadedWorker(
+  kind: WorkerKind,
+  name: string,
+): Promise<WorkerHandle> {
+  if (!INLINE_WORKER_SOURCES[kind]) return createWorker(kind, name);
+  const inline = await createInlineWorker(kind, name).catch(() => null);
+  return inline
+    ? { worker: inline, fallback: async () => createUrlWorker(kind, name) }
+    : { worker: createUrlWorker(kind, name) };
 }
 
 function createUrlWorker(kind: WorkerKind, name: string): Worker {
@@ -79,7 +92,6 @@ async function inlineBlobUrl(kind: WorkerKind): Promise<string | null> {
   if (typeof Blob === "undefined" || typeof URL.createObjectURL !== "function") {
     return null;
   }
-  const { INLINE_WORKER_SOURCES } = await import("./inlineWorkerSources");
   const source = INLINE_WORKER_SOURCES[kind];
   return source
     ? URL.createObjectURL(new Blob([source], { type: "text/javascript" }))

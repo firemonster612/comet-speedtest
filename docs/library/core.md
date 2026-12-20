@@ -52,6 +52,9 @@ Core also loads, validates and normalizes `comet.config.json`
   must allow with `worker-src 'self' blob:`. With esbuild, bundle with
   `--format=esm` and load the output as `<script type="module">`: its default
   IIFE format drops the `import.meta.url` core needs to start workers.
+- The built app includes the worker sources in its entry point. Slots of
+  the same kind share one Blob URL. A policy that blocks Blob workers
+  selects the emitted worker files instead.
 - **Next.js / SSR:** call `createSpeedTest`, `engine.run()`, or `useSpeedTest`
   in client-only code.
 
@@ -563,6 +566,8 @@ fetch-stream again.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
   `measuredFromWarmup: true` means a byte or time cap left no measured window and the
   estimator used the available warmup data.
+- `workers.download` and `workers.upload` report `selected` (assigned slots) and
+  `measured` (workers that delivered a nonzero payload).
 - `workersRequested` / `workersStarted` - parallel worker counts per direction.
 - `capabilityReport` - which browser features were available (streaming, workers,
   abort support). `fetchRequestStreaming` is true only when the browser really

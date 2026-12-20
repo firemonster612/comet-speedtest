@@ -1,11 +1,11 @@
-diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
---- a/packages/core/src/engine/phases.ts
-+++ b/packages/core/src/engine/phases.ts
-@@ -161,7 +161,6 @@
-   let thrown: unknown = null;
-   try {
-     for (const [worker, target] of workerTargets.entries()) {
--      if (dataLimit.reached) break;
-       const workerId = `${options.phase}-${worker}`;
-       const handle = await createWorker(
-         options.phase === "download"
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -15,7 +15,6 @@
+   const reportIntervalMs = 25;
+   for (let worker = options.progress.workers.selected; worker < count; worker++) {
+     const target = options.workerTargets[worker]!;
+-    if (dataLimit.reached) break;
+     const workerId = `${options.phase}-${worker}`;
+     const handle = await createPreloadedWorker(
+       options.phase === "download"
