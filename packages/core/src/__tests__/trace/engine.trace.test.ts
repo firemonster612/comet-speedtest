@@ -105,7 +105,11 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       },
     };
     if (network) {
-      const origins = network.burst ? "abcdefghi" : "abc";
+      const origins = network.followup
+        ? "abcdefghijkmnopqr"
+        : network.burst
+          ? "abcdefghi"
+          : "abc";
       const urls = [...origins].map((id) => `https://${id}.test/data`);
       const phase = {
         maxBytes: network.budget,
@@ -131,7 +135,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         config.test.sampling = {
           intervalMs: 500,
           warmupMs: (network.warmup ?? 3) * 500,
-          capMs: 2000,
+          capMs: network.followup ? 3000 : 2000,
         };
       stubNetwork(this.trace, network);
     }
@@ -337,6 +341,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       Blocked: this.network?.blocked ?? [],
       Budget: this.network?.budget ?? 0,
       Burst: this.network?.burst ?? 0,
+      Followup: this.network?.followup ?? 0,
       FirstBurst: this.network?.firstBurst ?? this.network?.burst ?? 0,
       Fixed: this.network?.fixed ? 1 : 0,
       Stall: this.network?.stall ? 1 : 0,
@@ -703,6 +708,7 @@ interface Network {
   budget: number;
   burst?: number;
   firstBurst?: number;
+  followup?: number;
   fixed?: boolean;
   stall?: boolean;
   stopAtProbe?: boolean;
@@ -804,6 +810,9 @@ function stubNetwork(trace: TraceLine[], network: Network) {
           send(first);
           setTimeout(() => send(burst - first), 750);
         } else send(burst);
+        const followup = network.followup;
+        const delay = startedAt + 1400 - performance.now();
+        if (followup && delay > 0) setTimeout(() => send(followup), delay);
       }
       private emit(data: WorkerEvent) {
         this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
@@ -815,9 +824,17 @@ function stubNetwork(trace: TraceLine[], network: Network) {
 
 const wide = {
   phase: "download",
-  budget: 20_000_000,
+  budget: 100_000_000,
   firstBurst: 125_000,
-  burst: 390_625,
+  burst: 500_000,
+} as const;
+
+const twoSteps = {
+  ...wide,
+  firstBurst: 2_000_000,
+  burst: 2_500_000,
+  idleRttMs: 20,
+  warmup: 5,
 } as const;
 
 const networks: Record<string, Network> = {
@@ -854,17 +871,26 @@ const networks: Record<string, Network> = {
     idleRttMs: 600,
     errors: [1, 2, 3, 4, 5, 6],
   },
-  "add a ninth worker at 25 Mbit per second": wide,
-  "keep eight workers below 25 Mbit per second": { ...wide, burst: 390_624 },
+  "add a ninth worker at 32 Mbit per second": wide,
+  "keep eight workers below 32 Mbit per second": { ...wide, burst: 499_999 },
   "stop from the probe sample prevents expansion": { ...wide, stopAtProbe: true },
   "fixed workers start together": { ...wide, fixed: true },
-  "a long path requires more than the short path rate": { ...wide, idleRttMs: 150 },
-  "a fast long path can expand": { ...wide, idleRttMs: 200, burst: 1_171_875 },
-  "ten percent growth still holds at eight": {
+  "a fast first tick must wait for the full second": { ...wide, firstBurst: 400_000 },
+  "a long path requires more than the short path rate": {
     ...wide,
-    firstBurst: 200_000,
-    burst: 420_000,
+    idleRttMs: 200,
+    burst: 700_000,
   },
+  "ignore the first RTT of a large initial burst": {
+    ...wide,
+    idleRttMs: 200,
+    firstBurst: 1_000_000,
+    burst: 1_100_000,
+  },
+  "a fast long path can expand": { ...wide, idleRttMs: 200, burst: 1_171_875 },
+  "two RTTs must fit after startup": { ...wide, idleRttMs: 400, burst: 2_000_000 },
+  "ten percent growth still holds at sixteen": { ...twoSteps, followup: 275_000 },
+  "a sustained gain adds a seventeenth worker": { ...twoSteps, followup: 275_001 },
   "a short warmup starts with every worker": { ...wide, warmup: 2 },
   "a stalled sample listener consumes the remaining warmup": { ...wide, stall: true },
   "every initial worker fails before expansion": {

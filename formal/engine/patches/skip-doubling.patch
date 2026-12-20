@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -36,7 +36,7 @@
+     previousRate = rate;
+     measureFrom = elapsed + rtt;
+     bytes = 0;
+-    return Math.min(limit, count * 2);
++    return limit;
+   }
+   return { start: 8, record, probe };
+ }

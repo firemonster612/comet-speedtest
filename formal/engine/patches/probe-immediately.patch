@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -34,7 +34,7 @@
+     const rate = bitsPerSecond(bytes, duration);
+     if (rate < minimumRate || rate <= previousRate * 1.1) return count;
+     previousRate = rate;
+-    measureFrom = elapsed + rtt;
++    measureFrom = elapsed;
+     bytes = 0;
+     return Math.min(limit, count * 2);
+   }

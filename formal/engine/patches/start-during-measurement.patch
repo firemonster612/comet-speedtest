@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -57,7 +57,7 @@
+@@ -61,7 +61,7 @@
            : "xhr-chunked-upload",
        workerId,
      );

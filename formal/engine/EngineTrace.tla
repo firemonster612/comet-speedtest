@@ -22,16 +22,17 @@ TraceInit ==
   /\ l = 1
 
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
-\* then a single throughput phase. Workers report one or two bursts. Reports
+\* then a single throughput phase. Workers send scripted bursts. Reports
 \* either arrive during startup or together after FirstByteMs.
 CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
-CONSTANTS Burst, FirstBurst, Fixed, Stall, StopAtProbe
+CONSTANTS Burst, FirstBurst, Followup, Fixed, Stall, StopAtProbe
 Wide == Burst > 0
-Origins == IF Wide THEN <<"a","b","c","d","e","f","g","h","i","l">>
+Origins == IF Followup > 0 THEN <<"a","b","c","d","e","f","g","h","i","j","k","m","n","o","p","q","r","l">>
+           ELSE IF Wide THEN <<"a","b","c","d","e","f","g","h","i","l">>
            ELSE <<"a", "b", "c", "l">>
 Probes == [i \in 1..Len(Origins) |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
-Reachable == IF Wide THEN SubSeq(Origins,1,9) ELSE Eligible("a") \o Eligible("b") \o Eligible("c")
+Reachable == IF Wide THEN SubSeq(Origins,1,Len(Origins)-1) ELSE Eligible("a") \o Eligible("b") \o Eligible("c")
 Unexpected == <<Obs("unexpected", 1, "")>>
 Value(k, p, a) == [Obs(k, 1, p) EXCEPT !.a = a]
 
@@ -40,16 +41,21 @@ BaseWidth == IF ReceiptShape = 0 THEN 100 ELSE 500
 Width == IF 2*IdleRttMs > BaseWidth THEN 2*IdleRttMs ELSE BaseWidth
 Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
-\* Eight workers report twice, 500 ms per bin. Require more than
-\* 10% growth and a one-second total of 25 or 75 megabits.
+\* Initial reports arrive at 0 and 750 ms. At one second allow a
+\* probe only after a full observation window without startup bytes.
 Initial == IF Fixed = 1 \/ Warmup <= 2 THEN 9 ELSE 8
-MinimumBytes == IF IdleRttMs >= 150 THEN 9375000 ELSE 3125000
-Grow == /\ Initial = 8 /\ 8*Burst >= MinimumBytes
-        /\ 10*(Burst - FirstBurst) > 11*FirstBurst
+MinimumKbps == IF 320*IdleRttMs > 32000 THEN 320*IdleRttMs ELSE 32000
+ProbeBytes == IF IdleRttMs = 0 THEN Burst ELSE Burst-FirstBurst
+Grow == /\ Initial = 8 /\ 1000-IdleRttMs >= 2*IdleRttMs
+        /\ 64*ProbeBytes >= MinimumKbps*(1000-IdleRttMs)
         /\ Stall = 0 /\ StopAtProbe = 0 /\ 8*Burst < Budget
-FinalCount == IF Grow THEN 9 ELSE Initial
+AfterProbe == IF Grow THEN (IF Followup > 0 THEN 16 ELSE 9) ELSE Initial
+\* At 1400 ms all sixteen report again. Both comparisons use an
+\* equal span excluding one RTT. More than a tenth gain buys worker 17.
+Again == Followup > 0 /\ 10*16*Followup > 11*8*ProbeBytes
+FinalCount == IF Again THEN 17 ELSE AfterProbe
 Started == IF Wide THEN Initial ELSE IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
-Bytes == IF Wide THEN FinalCount * Burst ELSE IF TimedOut THEN 0 ELSE Started
+Bytes == IF Wide THEN FinalCount * Burst + AfterProbe*Followup ELSE IF TimedOut THEN 0 ELSE Started
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
 \* A time cap can cut the last bin short.
@@ -146,13 +152,20 @@ Expansion(p) ==
   \o [i \in 1..Initial |-> Value("bytes",p,Initial*FirstBurst + i*(Burst-FirstBurst))]
   \o <<Value("sample",p,Initial*Burst)>>
   \o (IF StopAtProbe = 1 THEN <<>> ELSE
-      (IF Grow THEN <<Worker(9), Value("bytes",p,Bytes)>> ELSE <<>>)
+      [j \in 1..(2*(AfterProbe-Initial)) |->
+        IF j % 2 = 1 THEN Worker(Initial+(j+1) \div 2)
+        ELSE Value("bytes",p,(Initial + j \div 2)*Burst)]
+      \o (IF Followup = 0 THEN <<>> ELSE
+          [i \in 1..AfterProbe |-> Value("bytes",p,AfterProbe*Burst+i*Followup)]
+          \o [i \in 1..2 |-> Value("sample",p,AfterProbe*(Burst+Followup))]
+          \o (IF Again THEN <<Worker(17),Value("bytes",p,Bytes)>> ELSE <<>>))
       \o <<Value("sample",p,Bytes), Value("sample",p,Bytes)>>
-      \o [i \in 1..4 |-> Obs("window",1,p)])
+      \o [i \in 1..(IF Followup = 0 THEN 4 ELSE 6) |-> Obs("window",1,p)])
 PoolReport ==
   IF ~Wide THEN <<>>
   ELSE <<[Obs("pool",Initial,"") EXCEPT !.a = FinalCount]>>
-       \o (IF Grow THEN <<[Obs("add",1000,"") EXCEPT !.a = FinalCount]>> ELSE <<>>)
+       \o (IF Grow THEN <<[Obs("add",1000,"") EXCEPT !.a = AfterProbe]>> ELSE <<>>)
+       \o (IF Again THEN <<[Obs("add",2000,"") EXCEPT !.a = FinalCount]>> ELSE <<>>)
 
 PhaseStart(e) ==
   IF Len(Reachable) = 0 THEN Unexpected

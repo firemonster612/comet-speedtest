@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -28,7 +28,7 @@
-       firstBytes = bytes;
-     }
-     return (
--      sample === 2 * half &&
-+      sample === half &&
-       bitsPerSecond(bytes, elapsed) >= minimumRate &&
-       bitsPerSecond(bytes - firstBytes, elapsed - midpoint) >
-         1.1 * bitsPerSecond(firstBytes, midpoint)
+@@ -30,7 +30,7 @@
+   }
+   function probe(elapsed: number, count: number) {
+     const duration = elapsed - measureFrom;
+-    if (count >= limit || elapsed < 1000 || duration < windowMs) return count;
++    if (count >= limit || elapsed < 500 || duration < windowMs) return count;
+     const rate = bitsPerSecond(bytes, duration);
+     if (rate < minimumRate || rate <= previousRate * 1.1) return count;
+     previousRate = rate;

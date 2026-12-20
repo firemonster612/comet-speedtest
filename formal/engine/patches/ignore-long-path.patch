@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -19,7 +19,7 @@
-   ) {
+@@ -21,7 +21,7 @@
      return { start: limit };
    }
--  const minimumRate = options.idleRttMs >= 150 ? 75_000_000 : 25_000_000;
-+  const minimumRate = options.idleRttMs > 150 ? 75_000_000 : 25_000_000;
-   let midpoint = 0;
-   let firstBytes = 0;
-   function expand(sample: number, elapsed: number, bytes: number) {
+   // High-latency, low-rate paths spend much of warmup opening requests.
+-  const minimumRate = Math.max(32_000_000, rtt * 320_000);
++  const minimumRate = Math.max(32_000_000, 0);
+   let measureFrom = rtt;
+   let bytes = 0;
+   let previousRate = 0;

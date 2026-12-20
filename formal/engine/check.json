@@ -381,7 +381,7 @@
     },
     {
       "kind": "mutation",
-      "change": "Use the lower rate threshold at the long-path boundary.",
+      "change": "Use the lower rate threshold on long paths.",
       "patch": "patches/ignore-long-path.patch",
       "scenario": "a long path requires more than the short path rate"
     },
@@ -399,21 +399,21 @@
     },
     {
       "kind": "mutation",
-      "change": "Check for growth before the second half of the probe.",
+      "change": "Add workers before one full second.",
       "patch": "patches/ignore-probe-time.patch",
-      "scenario": "add a ninth worker at 25 Mbit per second"
+      "scenario": "a fast first tick must wait for the full second"
     },
     {
       "kind": "mutation",
       "change": "A slow transfer starts the rest of the workers.",
       "patch": "patches/ignore-probe-rate.patch",
-      "scenario": "keep eight workers below 25 Mbit per second"
+      "scenario": "keep eight workers below 32 Mbit per second"
     },
     {
       "kind": "mutation",
       "change": "A transfer at the threshold fails to expand.",
       "patch": "patches/skip-probe-boundary.patch",
-      "scenario": "add a ninth worker at 25 Mbit per second"
+      "scenario": "add a ninth worker at 32 Mbit per second"
     },
     {
       "kind": "mutation",
@@ -425,13 +425,13 @@
       "kind": "mutation",
       "change": "The final diagnostics omit the warmup step.",
       "patch": "patches/omit-connection-step.patch",
-      "scenario": "add a ninth worker at 25 Mbit per second"
+      "scenario": "add a ninth worker at 32 Mbit per second"
     },
     {
       "kind": "mutation",
       "change": "Nine available workers bypass the probe.",
       "patch": "patches/skip-ninth-worker.patch",
-      "scenario": "add a ninth worker at 25 Mbit per second"
+      "scenario": "add a ninth worker at 32 Mbit per second"
     },
     {
       "kind": "mutation",
@@ -441,15 +441,45 @@
     },
     {
       "kind": "mutation",
-      "change": "Skip the baseline rate measurement.",
-      "patch": "patches/skip-probe-midpoint.patch",
-      "scenario": "add a ninth worker at 25 Mbit per second"
+      "change": "Add workers for only ten percent growth.",
+      "patch": "patches/ignore-probe-growth.patch",
+      "scenario": "ten percent growth still holds at sixteen"
     },
     {
       "kind": "mutation",
-      "change": "Add workers for only ten percent growth.",
-      "patch": "patches/ignore-probe-growth.patch",
-      "scenario": "ten percent growth still holds at eight"
+      "change": "Count the initial send queue as steady traffic.",
+      "patch": "patches/skip-first-rtt.patch",
+      "scenario": "ignore the first RTT of a large initial burst"
+    },
+    {
+      "kind": "mutation",
+      "change": "Use the send queue from just-added workers.",
+      "patch": "patches/probe-immediately.patch",
+      "scenario": "ten percent growth still holds at sixteen"
+    },
+    {
+      "kind": "mutation",
+      "change": "Probe before observing two round trips.",
+      "patch": "patches/ignore-rtt-window.patch",
+      "scenario": "two RTTs must fit after startup"
+    },
+    {
+      "kind": "mutation",
+      "change": "Open all connections in a single step.",
+      "patch": "patches/skip-doubling.patch",
+      "scenario": "a sustained gain adds a seventeenth worker"
+    },
+    {
+      "kind": "mutation",
+      "change": "Use less than 500 ms after the first RTT.",
+      "patch": "patches/probe-before-half-second.patch",
+      "scenario": "a sustained gain adds a seventeenth worker"
+    },
+    {
+      "kind": "mutation",
+      "change": "Double past the reachable origins.",
+      "patch": "patches/ignore-worker-limit.patch",
+      "scenario": "add a ninth worker at 32 Mbit per second"
     }
   ]
 }

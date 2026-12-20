@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -22,7 +22,7 @@
+   }
+   // High-latency, low-rate paths spend much of warmup opening requests.
+   const minimumRate = Math.max(32_000_000, rtt * 320_000);
+-  let measureFrom = rtt;
++  let measureFrom = 0;
+   let bytes = 0;
+   let previousRate = 0;
+   function record(elapsed: number, amount: number) {
