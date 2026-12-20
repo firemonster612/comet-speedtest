@@ -167,7 +167,7 @@ export function planWorkers(
 ): string[] {
   const plans = diagnostics.connections[phase];
   const budget = plans.reduce((sum, plan) => sum + sockets(plan.protocol), 0);
-  const forPath = phase === "upload" ? Math.min(budget, Math.ceil(idleRttMs / 10)) : 0;
+  const forPath = phase === "upload" ? budget : 0;
   const count =
     plans.length === 0
       ? 0
