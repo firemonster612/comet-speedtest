@@ -94,6 +94,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
   const hasReadings =
     controller.result ||
     (controller.partial && Object.values(view.metrics).some((value) => value !== null));
+  const diagnostics = controller.result?.diagnostics ?? controller.partial?.diagnostics;
   const launch = !active && !hasReadings && !visibleError;
 
   const statusText =
@@ -213,6 +214,13 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             />
           ) : null}
 
+          {controller.result?.diagnostics.restricted ? (
+            <p className="ls-subtitle">{content.restrictedNotice}</p>
+          ) : null}
+          {diagnostics &&
+          Object.values(diagnostics.dataLimit).some((limit) => limit.reached) ? (
+            <p className="ls-subtitle">{content.dataLimitNotice}</p>
+          ) : null}
           {launch ? (
             <Signal>
               <button

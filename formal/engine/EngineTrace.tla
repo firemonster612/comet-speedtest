@@ -21,11 +21,37 @@ TraceInit ==
   /\ Init
   /\ l = 1
 
+\* Network scenarios run one download after idle latency. Each probe either
+\* returns or fails according to Blocked. Adapter scenarios use Blocked = {}.
+CONSTANT Blocked
+Origins == <<"a", "b", "c">>
+Probes == [i \in 1..3 |-> Obs("probe", 1, Origins[i])]
+Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
+Reachable == Eligible("a") \o Eligible("b") \o Eligible("c")
+Assignments ==
+  [i \in 1..4 |-> [Obs("worker", 1, Reachable[1 + ((i-1) % Len(Reachable))])
+                   EXCEPT !.a = i]]
+
+\* With real worker phases, only public events and network I/O are visible.
+\* Replace adapter calls, callbacks and resolutions with those observations.
+Observed(o) ==
+  LET k == o[1].k IN
+  IF Blocked = {} THEN o
+  ELSE CASE k = "target-unreachable" ->
+              IF Len(Reachable) = 0 THEN Probes \o o ELSE <<Obs("unexpected",1,"")>>
+         [] k = "phase-start" /\ o[1].p = "download" ->
+              IF Len(Reachable) > 0 THEN Probes \o <<o[1]>> \o Assignments
+              ELSE <<Obs("unexpected",1,"")>>
+         [] k = "phase-start" -> <<o[1]>>
+         [] k \in {"ok", "fail", "fail-partial"} \cup EmitKinds -> Tail(o)
+         [] OTHER -> o
+
 TraceNext ==
   /\ Next
-  /\ l + Len(out') - 1 <= Len(Trace)
-  /\ \A i \in 1..Len(out') : Trace[l + i - 1] = out'[i]
-  /\ l' = l + Len(out')
+  /\ LET events == Observed(out') IN
+       /\ l + Len(events) - 1 <= Len(Trace)
+       /\ \A i \in 1..Len(events) : Trace[l + i - 1] = events[i]
+       /\ l' = l + Len(events)
 
 TraceSpec == TraceInit /\ [][TraceNext]_<<vars, l>>
 

@@ -1,7 +1,7 @@
 # @comet-speedtest/core
 
 `@comet-speedtest/core` runs a browser speed test and returns a typed result. It
-owns the run lifecycle so you do not have to: target reachability, idle latency,
+owns the run lifecycle so you do not have to: idle latency, target reachability,
 download throughput, upload throughput, latency under load, bufferbloat grading,
 diagnostics, and final scoring. You bring the configuration and the UI; the
 package does the measurement.
@@ -109,7 +109,7 @@ if (outcome.ok) {
 of `comet.config.json`) or a `NormalizedSpeedTestConfig` (the fully
 defaulted, frozen shape). If you pass a `RuntimeConfig`, the engine normalizes it
 for you. The only required target fields are `targets.download` and
-`targets.upload`; `targets.latency` defaults to the download target.
+`targets.upload`; `targets.latency` defaults to the first download URL.
 
 ### baseUrl and relative URLs
 
@@ -538,6 +538,9 @@ fetch-stream again. When the retry fails too, the problem was not the transport
 (a server error, for example), so nothing is remembered and the next run tries
 fetch-stream again.
 
+- `origins` reports advertised, reachable and used origins per phase. `restricted`
+  flags a run that lost origins.
+- `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
 - `workersRequested` / `workersStarted` - parallel worker counts per direction.
 - `capabilityReport` - which browser features were available (streaming, workers,
   abort support). `fetchRequestStreaming` is true only when the browser really

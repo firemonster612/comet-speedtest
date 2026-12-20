@@ -25,9 +25,9 @@
 (*                                                                         *)
 (* Abstractions: an adapter phase (or the worker phase it stands for) ends *)
 (* in success or failure at any time, aborted or not; idle latency has no  *)
-(* fallback; the network reachability probe (skipped with an adapter) and  *)
-(* download transport errors are folded into a phase failure; transports  *)
-(* are "auto".                                                             *)
+(* fallback. Failed probes settle before the first throughput phase.      *)
+(* EngineTrace expands successful probes into worker assignments. Byte   *)
+(* limits are an early phase settlement. Transports are "auto".           *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets
 
@@ -220,6 +220,17 @@ Reject(r) ==
 \* The engine calling the adapter: runIdleLatency or runPhase (attempt a).
 Invoke(r, p, a) == [Obs("invoke", r, p) EXCEPT !.a = a]
 
+\* A selected phase has no reachable data origin. Keep any idle result,
+\* without entering a data phase or trying the upload fallback.
+NoTargets(r) ==
+  /\ pc[r] = "started" /\ ~ab[r]
+  /\ NextPhase(r) \in Throughput /\ entered[r] \cap Throughput = {}
+  /\ ("upload" \in sel[r] => tr[r] # "none")
+  /\ SettleState(r, "error", done[r])
+  /\ out' = <<Obs("target-unreachable", r, ""), Terminal(r, "error")>>
+  /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done,
+                 cur, attempt, ab, tr, tr0, stickyAt, resets>>
+
 (* After "start" or a phase-complete: throwIfAborted, then (right after
    "start") resolveRunTransports, which throws when upload is selected and no
    upload transport is supported; then enterPhase, which checks the signal and
@@ -286,6 +297,15 @@ PhaseFail(r, withPartial) ==
           /\ UNCHANGED <<sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt,
                          resets>>
 
+\* A data limit reached during warmup leaves no measured window. The
+\* exhausted budget rules out a second attempt even for a fetch upload.
+LimitBeforeMeasurement(r) ==
+  /\ pc[r] = "phase" /\ cur[r] \in Throughput /\ ~ab[r]
+  /\ SettleState(r, "error", done[r])
+  /\ out' = <<Settlement(r, "limit"), Terminal(r, "error")>>
+  /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done,
+                 cur, attempt, ab, tr, tr0, stickyAt, resets>>
+
 \* After phase-start "finalize": build the result, throwIfAborted, settle.
 Finish(r) ==
   /\ pc[r] = "final"
@@ -338,6 +358,7 @@ Next ==
   \/ Stop
   \/ \E s \in Sinks : \E k \in EmitChoices : Emit(s, k)
   \/ \E r \in Runs :
+       \/ NoTargets(r) \/ LimitBeforeMeasurement(r)
        \/ Reject(r) \/ Advance(r) \/ PhaseOk(r) \/ Finish(r) \/ Return(r)
        \/ \E w \in BOOLEAN : PhaseFail(r, w)
 

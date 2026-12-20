@@ -113,28 +113,31 @@ function themePaletteSchema(defaults?: Record<string, string>): JsonSchemaNode {
   };
 }
 
+const targetUrl = { type: "string", minLength: 1 };
+const phaseUrls = [
+  targetUrl,
+  { type: "array", minItems: 1, uniqueItems: true, items: targetUrl },
+];
+
 const targetsSchema: JsonSchemaNode = {
   type: "object",
   additionalProperties: false,
   required: ["download", "upload"],
   properties: {
     download: {
-      type: "string",
-      minLength: 1,
-      description:
-        "URL serving a large static file or stream for download measurement.",
+      oneOf: phaseUrls,
+      description: "URL or ordered list of URLs serving a large file or stream.",
       default: defaultRuntimeConfig.targets.download,
     },
     upload: {
-      type: "string",
-      minLength: 1,
-      description: "URL accepting POST bodies, draining them, and discarding them.",
+      oneOf: phaseUrls,
+      description: "URL or ordered list of URLs that drain and discard POST bodies.",
       default: defaultRuntimeConfig.targets.upload,
     },
     latency: {
-      type: "string",
-      minLength: 1,
-      description: "Optional fast HEAD/GET probe URL; defaults to the download URL.",
+      ...targetUrl,
+      description:
+        "Optional fast HEAD/GET probe URL. Defaults to the first download URL.",
     },
   },
 };

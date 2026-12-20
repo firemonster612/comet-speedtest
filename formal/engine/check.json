@@ -5,6 +5,7 @@
     "packages/core/src/engine/lifecycle.ts",
     "packages/core/src/engine/runHelpers.ts",
     "packages/core/src/engine/phases.ts",
+    "packages/core/src/engine/phaseTargets.ts",
     "packages/core/src/engine/eventBus.ts",
     "packages/core/src/config/selection.ts",
     "packages/core/src/transport/registry.ts"
@@ -98,6 +99,12 @@
     }
   ],
   "codePatches": [
+    {
+      "kind": "mutation",
+      "change": "Every worker uses the first reachable origin.",
+      "patch": "patches/first-origin-only.patch",
+      "scenario": "workers skip the blocked origin after idle latency"
+    },
     {
       "kind": "regression",
       "change": "#4 (88bdf95): settle before publishing. A result listener that started the next run got RunActiveError, because settleRun emitted before it released the engine.",

@@ -170,7 +170,9 @@ describe("selectConfiguredTarget", () => {
 
     const selected = await selectConfiguredTarget(config);
 
-    expect(selected.config.targets.download).toBe("https://speed.example.test/nyc/d");
+    expect(selected.config.targets.download).toEqual([
+      "https://speed.example.test/nyc/d",
+    ]);
     expect(selected.selectedTarget).toEqual({
       id: "nyc",
       label: "New York",

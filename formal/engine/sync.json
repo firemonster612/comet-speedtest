@@ -1,9 +1,10 @@
 {
   "coveredFiles": {
-    "packages/core/src/engine/SpeedTestEngine.ts": "8f890512d40cd10f98e118bc83a902693cecd297b80d768f4a7c9f330a743558",
+    "packages/core/src/engine/SpeedTestEngine.ts": "e2339cb64d1ebe7b2ac4594cfac5ec8d03cd3438990212f4de132636ddf69622",
     "packages/core/src/engine/lifecycle.ts": "5ba6336db720373b0bb1013ba0cfd80c3c98fd3e9c078d96dda19c28d7a8abab",
-    "packages/core/src/engine/runHelpers.ts": "47a7cff224a5900f27283c172a1fb219bb62137069b543c22a28d412b527c2a9",
-    "packages/core/src/engine/phases.ts": "46fa8a78f5460a2093eb34841b2138dd6f8fcee6d3fbafc5a1ebb7536663d94c",
+    "packages/core/src/engine/runHelpers.ts": "426e6341fee30d706b18f1c9c5afcba98f7632a0c7b3fe4599261868515396c4",
+    "packages/core/src/engine/phases.ts": "04b1db7059bd9ae0c45adb4227d21c728490c650d6520ab615e74e1df6e52db0",
+    "packages/core/src/engine/phaseTargets.ts": "9b9aaabb22f9a7e3ffc2ac60c679f9648aa19597819b9ec81f8244881556121b",
     "packages/core/src/engine/eventBus.ts": "9aebfc3d23a524b72afe6ae59a5f2b9d4a4956ea6ca2f9bf63e19a28e3270cd8",
     "packages/core/src/config/selection.ts": "565c24936d0ae5fcb8cf06181cf34d34ba194860f472c2bf3aa1a36832e48b64",
     "packages/core/src/transport/registry.ts": "0002276cd923474bbdadbf6425c5cda8b94f418d71f64d695b921e9b806a4860"

@@ -9,7 +9,7 @@
  * each adapter call it settles), an event the engine dispatches, or how a
  * run() promise settles.
  */
-import { describe, it, type TaskMeta } from "vitest";
+import { describe, it, type TaskMeta, vi } from "vitest";
 
 import type { RuntimeConfig, SpeedTestRunPhase } from "../../config";
 import type { SpeedTestEngine, SpeedTestEvent } from "../../results/resultTypes";
@@ -21,6 +21,7 @@ import {
   type PhaseOptions,
   SyntheticMeasurementAdapter,
 } from "../../testing";
+import type { WorkerCommand, WorkerEvent } from "../../workers/workerProtocol";
 
 interface TraceLine {
   k: string;
@@ -33,7 +34,10 @@ interface TraceLine {
 declare module "vitest" {
   interface TaskMeta {
     /** The spec constants this trace is checked under, then its observations. */
-    trace?: [{ constants: Record<string, number | boolean[]> }, ...TraceLine[]];
+    trace?: [
+      { constants: Record<string, number | boolean[] | string[]> },
+      ...TraceLine[],
+    ];
   }
 }
 
@@ -87,7 +91,10 @@ class EngineRecorder implements DeterministicPhaseAdapter {
   private calling = 0;
   private readonly caps: Required<Caps>;
 
-  constructor({ fetch = true, xhr = true, fallback = true }: Caps) {
+  constructor(
+    { fetch = true, xhr = true, fallback = true }: Caps,
+    private readonly blocked: string[] = [],
+  ) {
     this.caps = { fetch, xhr, fallback };
     const config: RuntimeConfig = {
       targets: { download: "/d", upload: "/u", latency: "/l" },
@@ -97,8 +104,13 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         sampling: { samplesPerWindow: 1, measuredWindowCount: 1, warmupWindowCount: 0 },
       },
     };
+    if (blocked.length) {
+      config.targets.download = ["a", "b", "c"].map((id) => `https://${id}.test/d`);
+      config.test!.download = { maxBytes: 4 };
+      stubNetwork(this.trace, blocked);
+    }
     this.engine = createTestSpeedTest(config, {
-      measurementAdapter: this,
+      ...(blocked.length ? {} : { measurementAdapter: this }),
       capabilities: {
         fetchResponseStreaming: true,
         fetchRequestStreaming: fetch,
@@ -163,6 +175,8 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         this.trace.push({ k: "result", r: this.currentRun(), p: "complete" });
         return;
       case "error":
+        if (event.error.code === "target-unreachable")
+          this.trace.push({ k: event.error.code, r: this.currentRun() });
         this.trace.push({
           k: "error",
           r: this.currentRun(),
@@ -174,14 +188,14 @@ class EngineRecorder implements DeterministicPhaseAdapter {
     }
   }
 
-  call(selection: Selection): void {
+  call(selection: Selection): Promise<void> {
     this.runCalls += 1;
     const r = this.runCalls;
     const ps = selection === "invalid" ? ["invalid"] : selection;
     this.trace.push({ k: "call", r, ps });
     // Names the run for "start" and for failSelection's error, which carry no runId.
     this.calling = r;
-    this.engine
+    return this.engine
       .run({ selection: { phases: selection === "invalid" ? [] : selection } })
       .then(
         (outcome) => {
@@ -212,6 +226,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
   finish(): NonNullable<TaskMeta["trace"]> {
     const constants = {
       MaxCalls: this.runCalls,
+      Blocked: this.blocked,
       FetchChoices: [this.caps.fetch],
       XhrChoices: [this.caps.xhr],
       FallbackChoices: [this.caps.fallback],
@@ -558,3 +573,54 @@ describe("engine traces", () => {
     });
   }
 });
+
+// Exercise the production probe and worker code at the browser API boundary.
+// Each worker transfers one byte, so the fourth command ends the phase.
+function stubNetwork(trace: TraceLine[], blocked: string[]) {
+  const id = (url: string) => new URL(url).hostname.split(".")[0]!;
+  vi.stubGlobal("fetch", async (url: string) => {
+    trace.push({ k: "probe", r: 1, p: id(url) });
+    if (blocked.includes(id(url))) throw new TypeError("blocked");
+    return new Response(null, { status: 204 });
+  });
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
+      postMessage(command: WorkerCommand) {
+        if (command.type !== "start-download") return;
+        const { workerId, target } = command.job;
+        trace.push({
+          k: "worker",
+          r: 1,
+          p: id(target),
+          a: Number(workerId.split("-")[1]) + 1,
+        });
+        const data: WorkerEvent = {
+          type: "bytes",
+          phase: "download",
+          workerId,
+          bytes: 1,
+          at: 0,
+        };
+        this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
+      }
+      terminate() {}
+    },
+  );
+}
+
+for (const { name, blocked } of [
+  { name: "workers skip the blocked origin after idle latency", blocked: ["b"] },
+  { name: "all origins blocked retains idle latency", blocked: ["a", "b", "c"] },
+]) {
+  it(name, async ({ task }) => {
+    try {
+      const rec = new EngineRecorder({}, blocked);
+      await rec.call(["idle-latency", "download"]);
+      task.meta.trace = rec.finish();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+}

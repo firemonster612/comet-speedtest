@@ -33,12 +33,12 @@ describe("exportConfig", () => {
     );
     const exported = JSON.parse(exportConfig(normalized));
     expect(exported.diagnostics).toBeUndefined();
-    expect(exported.targets.download).toBe(
+    expect(exported.targets.download).toEqual([
       "https://x.test/speedtest/download/large.bin",
-    );
-    expect(exported.targetProfiles[0].targets.download).toBe(
+    ]);
+    expect(exported.targetProfiles[0].targets.download).toEqual([
       "https://x.test/nyc/download",
-    );
+    ]);
     expect(exported.targetSelection).toEqual({ strategy: "lowest-latency" });
   });
 });
@@ -96,6 +96,12 @@ describe("buildRuntimeConfigJsonSchema", () => {
       string,
       Record<string, unknown>
     >;
+    for (const phase of ["download", "upload"]) {
+      expect(targetProps[phase]?.oneOf).toMatchObject([
+        { type: "string" },
+        { type: "array", minItems: 1, uniqueItems: true, items: { type: "string" } },
+      ]);
+    }
     expect(targetProps.latency).not.toHaveProperty("default");
 
     const selectionBranches = schema.properties.targetSelection!.oneOf as Array<

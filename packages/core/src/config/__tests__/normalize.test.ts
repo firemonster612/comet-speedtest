@@ -16,7 +16,7 @@ describe("normalizeConfig", () => {
     });
 
     expect(normalized.test.download).toMatchObject({
-      workers: 4,
+      maxBytes: 1_000_000_000,
       firstByteTimeoutMs: 3000,
     });
     expect(normalized.test.upload.firstByteTimeoutMs).toBe(3000);
@@ -33,13 +33,36 @@ describe("normalizeConfig", () => {
       loadedLatency: { download: true, upload: true },
     });
     expect(normalized.targets).toEqual({
-      download: "https://speed.example.test/speedtest/download/large.bin",
-      upload: "https://speed.example.test/speedtest/upload",
+      download: ["https://speed.example.test/speedtest/download/large.bin"],
+      upload: ["https://speed.example.test/speedtest/upload"],
       latency: "https://speed.example.test/speedtest/download/large.bin",
     });
     expect(normalized.targetProfiles).toEqual([]);
     expect(normalized.targetSelection).toBeNull();
   });
+
+  it("resolves each worker URL and uses the first download for latency", () => {
+    const targets = { download: ["/a", "https://other.test/b"], upload: ["/u", "/v"] };
+    const config = normalizeConfig({ targets }, { baseUrl: "https://speed.test" });
+    expect(config.targets).toEqual({
+      download: ["https://speed.test/a", "https://other.test/b"],
+      upload: ["https://speed.test/u", "https://speed.test/v"],
+      latency: "https://speed.test/a",
+    });
+    expect(() => normalizeConfig({ targets: { ...targets, download: [] } })).toThrow();
+    expect(() =>
+      normalizeConfig({ targets: { ...targets, upload: ["/u", ""] } }),
+    ).toThrow();
+  });
+
+  it.each([[], ["/d", "/d"], ["/d", "http://localhost/d"], ["http://["]])(
+    "rejects empty, duplicate or invalid targets %j",
+    (...urls) => {
+      expect(() =>
+        normalizeConfig({ targets: { ...minimal.targets, download: urls } }),
+      ).toThrow();
+    },
+  );
 
   it("applies overrides for selection, reachability, and submit URLs", () => {
     const normalized = normalizeConfig(
@@ -136,8 +159,8 @@ describe("normalizeConfig", () => {
           {
             id: "dal",
             targets: {
-              download: "https://dal.example.test/download.bin",
-              upload: "https://dal.example.test/upload",
+              download: ["https://dal.example.test/download.bin"],
+              upload: ["https://dal.example.test/upload"],
               latency: "/dal/latency",
             },
           },
@@ -157,16 +180,16 @@ describe("normalizeConfig", () => {
         label: "New York",
         metadata: { region: "east", tags: ["primary"] },
         targets: {
-          download: "https://speed.example.test/nyc/download.bin",
-          upload: "https://speed.example.test/nyc/upload",
+          download: ["https://speed.example.test/nyc/download.bin"],
+          upload: ["https://speed.example.test/nyc/upload"],
           latency: "https://speed.example.test/nyc/download.bin",
         },
       },
       {
         id: "dal",
         targets: {
-          download: "https://dal.example.test/download.bin",
-          upload: "https://dal.example.test/upload",
+          download: ["https://dal.example.test/download.bin"],
+          upload: ["https://dal.example.test/upload"],
           latency: "https://speed.example.test/dal/latency",
         },
       },
@@ -179,7 +202,7 @@ describe("normalizeConfig", () => {
       ...minimal,
       test: { download: { workers: undefined } },
     } as typeof minimal);
-    expect(normalized.test.download.workers).toBe(4);
+    expect(normalized.test.download.workers).toBeUndefined();
   });
 
   it("strips unknown fields from normalized output and throws config-invalid on bad values", () => {

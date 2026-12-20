@@ -34,6 +34,10 @@ export function persistSavedState(state: SavedPlaygroundState): void {
   }
 }
 
+export function latencyTarget({ latency, download }: RuntimeConfig["targets"]): string {
+  return latency ?? (typeof download === "string" ? download : download[0]!);
+}
+
 export function completeRuntimeConfig(config: RuntimeConfig): RuntimeConfig {
   const baseUrl = typeof location === "undefined" ? "http://localhost/" : location.href;
   const normalized = normalizeConfig(config, {
@@ -48,7 +52,7 @@ export function completeRuntimeConfig(config: RuntimeConfig): RuntimeConfig {
     targets: {
       download: config.targets.download,
       upload: config.targets.upload,
-      latency: config.targets.latency ?? config.targets.download,
+      latency: latencyTarget(config.targets),
     },
     test: {
       download: { ...normalized.test.download },
@@ -74,7 +78,7 @@ export function completeRuntimeConfig(config: RuntimeConfig): RuntimeConfig {
       targets: {
         download: profile.targets.download,
         upload: profile.targets.upload,
-        latency: profile.targets.latency ?? profile.targets.download,
+        latency: latencyTarget(profile.targets),
       },
     }));
   }
@@ -99,13 +103,9 @@ export function endpointProbeKey(config: RuntimeConfig): string {
 export async function probeConfiguredEndpoints(config: RuntimeConfig): Promise<string> {
   const { targets } = config;
   const checks = [
-    ["download", targets.download, "HEAD"],
-    [
-      "latency",
-      targets.latency ?? targets.download,
-      config.test?.latency?.method ?? "HEAD",
-    ],
-    ["upload", targets.upload, "OPTIONS"],
+    ...[targets.download].flat().map((url) => ["download", url, "HEAD"] as const),
+    ["latency", latencyTarget(targets), config.test?.latency?.method ?? "HEAD"],
+    ...[targets.upload].flat().map((url) => ["upload", url, "OPTIONS"] as const),
   ] as const;
   const lines = await Promise.all(
     checks.map(async ([label, target, method]) => {

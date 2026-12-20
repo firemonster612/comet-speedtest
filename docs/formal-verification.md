@@ -88,10 +88,9 @@ phase.
 ### Bounds, fairness and assumptions
 
 - **Quick model** (`EngineRun.cfg`, TLA-ts in `pnpm check`): two `run()` calls,
-  a browser with every transport, fallback allowed. 103,935 distinct states.
+  a browser with every transport, fallback allowed.
 - **CI model** (`EngineRunFull.cfg`, TLC): two `run()` calls, every combination
-  of fetch-stream support, xhr support and `allowFallback`. 402,590 distinct
-  states, with action coverage: the runner fails if any action never fires.
+  of fetch-stream support, xhr support and `allowFallback`. With action coverage, the runner fails if any action never fires.
 - **Callback kinds**: the spec gives all three callbacks the same gate, so both
   models explore one representative kind (`EmitChoices`). Apalache and trace
   validation take every kind. If a kind ever gets its own gate, `EmitChoices`
@@ -113,8 +112,10 @@ phase.
   the scripted adapter settles when the scenario says so. Callers are never
   assumed to call `run()` or `stop()`.
 - **Abstractions**: transports are `auto`. An adapter call ends in success or
-  failure at any time, stopped or not. The reachability probe (skipped with an
-  adapter) and download transport errors count as phase failures. Samples,
+  failure at any time, stopped or not. `NoTargets` keeps the idle result when
+  a selected phase has no reachable data origin. `LimitBeforeMeasurement`
+  ends a phase that used its byte budget before a measured window, without
+  retrying the upload. A cap with measured data counts as success. Samples,
   windows and result contents aren't modelled; the sampling math belongs to the
   Lean track. A run's record is cleared once `run()` has returned, which
   nothing reads again; its adapter callbacks stay callable.
@@ -144,6 +145,11 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    `DeterministicPhaseAdapter` methods), the events the engine dispatches
    (including `window` and `latency-sample`), and how `run()` settles. It adds
    no instrumentation to product code.
+   Two more scenarios run the production measurement path with scripted
+   browser APIs. The recorder observes fetch requests after idle latency
+   and the URLs in worker commands. The trace spec checks that four workers
+   cycle through the two reachable origins in order, and that losing all
+   three origins fails before any worker starts.
 2. `scripts/formal-traces.mjs` saves each trace as NDJSON and turns it into a
    TLA+ module.
 3. [`EngineTrace.tla`](../formal/engine/EngineTrace.tla) accepts a trace when
@@ -166,34 +172,35 @@ Each patch in `formal/engine/patches/` puts a bug into a copy of
 engine (`kind: "mutation"`). Both kinds are listed in `check.json`'s
 `codePatches`. `pnpm formal` records every scenario from the patched copy and
 requires the spec to reject the named scenario's trace. It prints how many of
-the 20 traces each patch makes the spec reject. Deleting or weakening a
+the 22 traces each patch makes the spec reject. Deleting or weakening a
 scenario a patch relies on fails the run.
 
-| Patch                                      | Kind       | Bug                                                                                                                                | Rejected traces | Named scenario                                |
-| ------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------------------------------------- |
-| `settle-after-publish.patch`               | regression | #4 (88bdf95): `settleRun` emitted `result` before releasing the engine, so a `result` listener's next `run()` got `RunActiveError` | 16/20           | next run started from the result listener     |
-| `no-abort-check-before-success.patch`      | regression | #4 (88bdf95): no abort check before success, so a `stop()` during finalize still reported a complete result                        | 1/20            | stop from the finalize listener               |
-| `idle-failure-counts-as-success.patch`     | mutation   | A failed idle-latency call counts as success                                                                                       | 1/20            | invalid selection, then a valid run           |
-| `partial-download-dropped.patch`           | mutation   | A failed download's partial data is dropped                                                                                        | 1/20            | download fails with partial data              |
-| `latency-callback-ungated.patch`           | mutation   | The `latency` callback is forwarded after its call closed                                                                          | 2/20            | late emits from finished phases are dropped   |
-| `window-callback-ungated.patch`            | mutation   | The `window` callback is forwarded after its call closed                                                                           | 2/20            | late emits from finished phases are dropped   |
-| `fallback-ignores-xhr-support.patch`       | mutation   | The fallback ignores missing xhr upload support                                                                                    | 1/20            | no xhr upload means no fallback               |
-| `upload-adapter-before-enter-phase.patch`  | mutation   | The upload adapter is called before `enterPhase` checks the signal and emits `phase-start`                                         | 10/20           | stopped adapter that still succeeds           |
-| `abort-check-before-upload-complete.patch` | mutation   | A `stop()` during upload fails the run before `phase-complete`, though the adapter succeeded                                       | 1/20            | stopped upload adapter that still succeeds    |
-| `controller-released-after-publish.patch`  | mutation   | `settleRun` releases the controller after publishing, so `stop()` misses a run started from the `result` listener                  | 1/20            | stop the run started from the result listener |
-| `stopped-run-reported-as-failure.patch`    | mutation   | A stopped run's outcome is reported as a failure, not `aborted`                                                                    | 7/20            | stop from the finalize listener               |
+| Patch                                      | Kind       | Bug                                                                                                                                | Rejected traces | Named scenario                                     |
+| ------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------- |
+| `first-origin-only.patch`                  | mutation   | Every worker uses the first reachable origin                                                                                       | 1/22            | workers skip the blocked origin after idle latency |
+| `settle-after-publish.patch`               | regression | #4 (88bdf95): `settleRun` emitted `result` before releasing the engine, so a `result` listener's next `run()` got `RunActiveError` | 17/22           | next run started from the result listener          |
+| `no-abort-check-before-success.patch`      | regression | #4 (88bdf95): no abort check before success, so a `stop()` during finalize still reported a complete result                        | 1/22            | stop from the finalize listener                    |
+| `idle-failure-counts-as-success.patch`     | mutation   | A failed idle-latency call counts as success                                                                                       | 1/22            | invalid selection, then a valid run                |
+| `partial-download-dropped.patch`           | mutation   | A failed download's partial data is dropped                                                                                        | 1/22            | download fails with partial data                   |
+| `latency-callback-ungated.patch`           | mutation   | The `latency` callback is forwarded after its call closed                                                                          | 2/22            | late emits from finished phases are dropped        |
+| `window-callback-ungated.patch`            | mutation   | The `window` callback is forwarded after its call closed                                                                           | 2/22            | late emits from finished phases are dropped        |
+| `fallback-ignores-xhr-support.patch`       | mutation   | The fallback ignores missing xhr upload support                                                                                    | 1/22            | no xhr upload means no fallback                    |
+| `upload-adapter-before-enter-phase.patch`  | mutation   | The upload adapter is called before `enterPhase` checks the signal and emits `phase-start`                                         | 10/22           | stopped adapter that still succeeds                |
+| `abort-check-before-upload-complete.patch` | mutation   | A `stop()` during upload fails the run before `phase-complete`, though the adapter succeeded                                       | 1/22            | stopped upload adapter that still succeeds         |
+| `controller-released-after-publish.patch`  | mutation   | `settleRun` releases the controller after publishing, so `stop()` misses a run started from the `result` listener                  | 1/22            | stop the run started from the result listener      |
+| `stopped-run-reported-as-failure.patch`    | mutation   | A stopped run's outcome is reported as a failure, not `aborted`                                                                    | 7/22            | stop from the finalize listener                    |
 
 ### What isn't proved
 
 - That the TypeScript refines the spec in general. Trace validation checks the
-  20 recorded scenarios, not every execution.
+  22 recorded scenarios.
 - The caller's `options.signal` (`run({ signal })`, linked to the run's
   controller in `SpeedTestEngine.run`). The spec models only `stop()`; aborting
   through the caller's signal is assumed to act the same and is unit-tested
   only.
-- The real worker path: `runWorkerPhase`'s sampling loop, worker messages, and
-  network behaviour. The spec abstracts it as an adapter call; the worker
-  pool's own protocol is checked separately (below).
+- Network behaviour beyond the recorded probes and assignments. The model
+  abstracts sampling and byte accounting as phase settlements. The worker
+  pool has a separate protocol check below.
 - Liveness beyond the bounds (Apalache's checks are safety only), and liveness
   of adapters that never settle: the model assumes every adapter call ends.
 

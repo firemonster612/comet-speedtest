@@ -3,6 +3,7 @@ import { Button } from "@comet-speedtest/widget/src/components/ui/button";
 import { Activity } from "lucide-react";
 import { useState } from "react";
 
+import { latencyTarget } from "../app/playgroundState";
 import { Input } from "../components/ui/input";
 import { type ConfigUpdater, Field, Panel, useDraftText } from "./shared";
 
@@ -41,7 +42,7 @@ export function EndpointPanel({
       targets: {
         download: withOrigin(origin, draft.targets.download),
         upload: withOrigin(origin, draft.targets.upload),
-        latency: withOrigin(origin, draft.targets.latency ?? draft.targets.download),
+        latency: withOrigin(origin, latencyTarget(draft.targets)),
       },
     }));
   }
@@ -76,28 +77,30 @@ export function EndpointPanel({
       </div>
 
       <div className="col-span-2 grid gap-5 max-md:col-span-1">
-        <Field label="Download URL">
-          <Input
-            value={config.targets.download}
-            onChange={(event) =>
-              onUpdate((draft) => ({
-                ...draft,
-                targets: { ...draft.targets, download: event.target.value },
-              }))
-            }
-          />
-        </Field>
-        <Field label="Upload URL">
-          <Input
-            value={config.targets.upload}
-            onChange={(event) =>
-              onUpdate((draft) => ({
-                ...draft,
-                targets: { ...draft.targets, upload: event.target.value },
-              }))
-            }
-          />
-        </Field>
+        {(["download", "upload"] as const).map((phase) => {
+          const label = phase === "download" ? "Download URL" : "Upload URL";
+          const urls = [config.targets[phase]].flat();
+          return urls.map((url, index) => (
+            <Field
+              key={`${phase}-${index}`}
+              label={urls.length === 1 ? label : `${label} ${index + 1}`}
+            >
+              <Input
+                value={url}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  onUpdate((draft) => {
+                    const current = draft.targets[phase];
+                    const next = Array.isArray(current)
+                      ? current.map((item, i) => (i === index ? value : item))
+                      : value;
+                    return { ...draft, targets: { ...draft.targets, [phase]: next } };
+                  });
+                }}
+              />
+            </Field>
+          ));
+        })}
         <Field label="Latency URL">
           <Input
             value={config.targets.latency ?? ""}
@@ -131,6 +134,7 @@ export function EndpointPanel({
 function inferServerOrigin(targets: RuntimeConfig["targets"]): string {
   const baseUrl = getCurrentHref();
   const origins = [targets.download, targets.upload, targets.latency]
+    .flat()
     .filter((value): value is string => Boolean(value))
     .map((value) => {
       try {
@@ -159,7 +163,12 @@ function normalizeServerOrigin(value: string): string | null {
   }
 }
 
-function withOrigin(origin: string, target: string): string {
+function withOrigin(origin: string, target: string): string;
+function withOrigin(origin: string, target: string | string[]): string | string[];
+function withOrigin(origin: string, target: string | string[]): string | string[] {
+  if (Array.isArray(target)) {
+    return [...new Set(target.map((url) => withOrigin(origin, url)))];
+  }
   try {
     const path = new URL(target, getCurrentHref());
     return `${origin}${path.pathname}${path.search}${path.hash}`;

@@ -1,7 +1,7 @@
 # @comet-speedtest/core
 
 Browser-first speed-test engine for custom clients. The package owns the run
-lifecycle: target reachability, idle latency, download throughput, upload
+lifecycle: idle latency, target reachability, download throughput, upload
 throughput, latency under load, bufferbloat grading, diagnostics, and final
 scoring. It also owns the runtime config (`comet.config.json`): loading,
 validation, normalization, export, and its JSON Schema. You bring the config and
@@ -98,8 +98,9 @@ config before a run: showing validation errors, checking final target URLs,
 reading the `configHash`, selecting a target profile, or exporting it back to
 JSON.
 
-`targets.download` and `targets.upload` are required. `targets.latency` is
-optional and defaults to the download target. Everything else has defaults.
+`targets.download` and `targets.upload` each take a URL or a nonempty list of
+URLs. Workers cycle through their phase's list in order. `targets.latency`
+defaults to the first download URL. Everything else has defaults.
 
 ### Loading, validating, normalizing
 

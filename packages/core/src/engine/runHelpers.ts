@@ -3,7 +3,6 @@ import {
   type NormalizedSpeedTestConfig,
   type NormalizedTestSelectionConfig,
 } from "../config";
-import { probeReachability } from "../latency/latencyProbe";
 import { gradeBufferbloat } from "../results/bufferbloat";
 import type {
   CapabilityReport,
@@ -20,6 +19,7 @@ import type {
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
 import { toSpeedTestError } from "./lifecycle";
 import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phases";
+import { dataLimit } from "./phaseTargets";
 
 export function createRunDiagnostics(input: {
   config: NormalizedSpeedTestConfig;
@@ -52,14 +52,16 @@ export function createRunDiagnostics(input: {
       upload: null,
     },
     fallbackReasons: [],
-    workersRequested: {
-      download: selectedThroughputPhases.includes("download")
-        ? config.test.download.workers
-        : 0,
-      upload: selectedThroughputPhases.includes("upload")
-        ? config.test.upload.workers
-        : 0,
+    restricted: false,
+    origins: {
+      download: { advertised: 0, reachable: 0, used: 0 },
+      upload: { advertised: 0, reachable: 0, used: 0 },
     },
+    dataLimit: {
+      download: dataLimit(config.test.download.maxBytes),
+      upload: dataLimit(config.test.upload.maxBytes),
+    },
+    workersRequested: { download: 0, upload: 0 },
     workersStarted: {
       download: 0,
       upload: 0,
@@ -163,61 +165,6 @@ export function buildFailureOutcome(
     diagnostics,
   };
   return { ok: false, error: speedError, partial };
-}
-
-/**
- * Pre-flight connectivity gate. Probes every distinct target the selected run
- * will actually use (download / upload / latency) and throws a typed
- * `target-unreachable` error on the first one that can't be reached at all.
- */
-export async function assertTargetsReachable(
-  config: NormalizedSpeedTestConfig,
-  selection: NormalizedTestSelectionConfig,
-  signal: AbortSignal,
-): Promise<void> {
-  const targets = reachabilityTargets(config, selection);
-  const probes = await Promise.all(
-    targets.map(async (target) => ({
-      target,
-      probe: await probeReachability(target, config.test.latency, signal),
-    })),
-  );
-  for (const { target, probe } of probes) {
-    if (!probe.reachable) {
-      throw {
-        code: "target-unreachable",
-        message: `Couldn't reach the test server at ${target} (${probe.reason}). Check that the URL is correct, the server is running, and that it allows requests from this page (CORS).`,
-        recoverable: true,
-      } satisfies SpeedTestError;
-    }
-  }
-}
-
-/** The distinct target URLs the selected run will exercise, deduped. */
-function reachabilityTargets(
-  config: NormalizedSpeedTestConfig,
-  selection: NormalizedTestSelectionConfig,
-): string[] {
-  const { targets } = config;
-  const { enabled: latencyEnabled, idleRequests } = config.test.latency;
-  const urls = new Set<string>();
-  if (latencyEnabled && idleRequests > 0 && selection.phases.includes("idle-latency")) {
-    urls.add(targets.latency);
-  }
-  if (selection.phases.includes("download")) {
-    urls.add(targets.download);
-  }
-  if (selection.phases.includes("upload")) {
-    urls.add(targets.upload);
-  }
-  if (
-    latencyEnabled &&
-    ((selection.phases.includes("download") && selection.loadedLatency.download) ||
-      (selection.phases.includes("upload") && selection.loadedLatency.upload))
-  ) {
-    urls.add(targets.latency);
-  }
-  return [...urls];
 }
 
 export function resolveRunTransports(

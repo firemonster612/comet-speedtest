@@ -55,7 +55,7 @@ export class SyntheticMeasurementAdapter implements DeterministicPhaseAdapter {
     );
     const latency = new LatencyCollector(options.emit.latency);
     const bytesPerWorker = options.phase === "download" ? 1_250_000 : 625_000;
-    const workerCount = options.config.test[options.phase].workers;
+    const workerCount = options.workerTargets.length;
 
     for (
       let index = 0;

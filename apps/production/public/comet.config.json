@@ -6,11 +6,9 @@
   },
   "test": {
     "download": {
-      "workers": 4,
       "transport": "auto"
     },
     "upload": {
-      "workers": 4,
       "transport": "auto",
       "allowFallback": true,
       "fallbackChunkSizeBytes": 16777216

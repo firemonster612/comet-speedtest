@@ -1,5 +1,8 @@
 import type { RuntimeConfig } from "./runtimeConfig";
 
+export const minimumDefaultWorkers = 4;
+export const maxWorkers = 32;
+
 export const defaultRuntimeConfig: RuntimeConfig = {
   brand: {
     name: "Comet",
@@ -44,6 +47,9 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     latencyLabel: "Latency",
     runningStatus: "Measuring your connection…",
     completeStatus: "Test complete.",
+    restrictedNotice:
+      "Some test ports were blocked on this network, so this test used fewer connections. Your line may be faster than shown.",
+    dataLimitNotice: "Stopped early to limit data use.",
   },
   targets: {
     download: "/speedtest/download/large.bin",
@@ -54,13 +60,13 @@ export const defaultRuntimeConfig: RuntimeConfig = {
   targetSelection: null,
   test: {
     download: {
-      workers: 4,
+      maxBytes: 1_000_000_000,
       transport: "auto",
       maxDurationMs: null,
       firstByteTimeoutMs: 3000,
     },
     upload: {
-      workers: 4,
+      maxBytes: 1_000_000_000,
       transport: "auto",
       allowFallback: true,
       fallbackTransport: "xhr-chunked",

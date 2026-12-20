@@ -1,8 +1,7 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
-index a1a1f7b..f3fb224 100644
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -166,14 +166,15 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+@@ -172,8 +172,7 @@
          if (!uploadTransport) {
            throw transportMissingError("upload");
          }
@@ -12,6 +11,7 @@ index a1a1f7b..f3fb224 100644
            runId,
            uploadTransport,
            selection.loadedLatency.upload,
+@@ -181,6 +180,8 @@
            diagnostics,
            controller.signal,
          );

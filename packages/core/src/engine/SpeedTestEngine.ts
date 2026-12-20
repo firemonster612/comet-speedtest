@@ -37,10 +37,11 @@ import {
 import {
   type DeterministicPhaseAdapter,
   type PhaseEventSink,
+  type ThroughputPhaseResult,
   runWorkerPhase,
 } from "./phases";
+import { planPhases, probeOrigins, type PhasePlan } from "./phaseTargets";
 import {
-  assertTargetsReachable,
   buildFailureOutcome,
   buildSuccessResult,
   createRunDiagnostics,
@@ -106,8 +107,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     });
 
     let idleResult: LatencyResult | null = null;
-    let downloadResult: Awaited<ReturnType<typeof this.runThroughput>> | null = null;
-    let uploadResult: Awaited<ReturnType<typeof this.runThroughput>> | null = null;
+    let downloadResult: ThroughputPhaseResult | null = null;
+    let uploadResult: ThroughputPhaseResult | null = null;
 
     let outcome: RunOutcome;
     try {
@@ -125,10 +126,6 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.measurementBasis = measurementBasisFor(transports.actual);
       diagnostics.fallbackReasons = transports.fallbackReasons;
 
-      if (this.config.test.latency.reachabilityCheck && !this.adapter) {
-        await assertTargetsReachable(this.config, selection, controller.signal);
-      }
-
       if (selection.phases.includes("idle-latency")) {
         this.enterPhase("idle-latency", controller.signal);
         idleResult = await this.runIdleLatency(controller.signal);
@@ -138,6 +135,13 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           result: idleResult,
         });
       }
+
+      const idleRttMs = idleResult?.medianMs ?? 0;
+      const blocked =
+        this.config.test.latency.reachabilityCheck && !this.adapter
+          ? await probeOrigins(this.config, selection, idleRttMs, controller.signal)
+          : new Map<string, string>();
+      const plans = planPhases(this.config, diagnostics, idleRttMs, blocked);
 
       if (selection.phases.includes("download")) {
         const downloadTransport = transports.actual.download;
@@ -150,6 +154,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           runId,
           downloadTransport,
           selection.loadedLatency.download,
+          plans.download,
           controller.signal,
         );
         diagnostics.workersStarted.download = downloadResult.workersStarted;
@@ -172,6 +177,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           runId,
           uploadTransport,
           selection.loadedLatency.upload,
+          plans.upload,
           diagnostics,
           controller.signal,
         );
@@ -242,9 +248,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
   }
 
   stop(reason = "User stopped the run."): void {
-    if (this.activeController) {
-      this.activeController.abort(reason);
-    }
+    this.activeController?.abort(reason);
   }
 
   on<TEvent extends SpeedTestEvent["type"]>(
@@ -288,6 +292,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     runId: string,
     uploadTransport: "fetch-stream" | "xhr-chunked",
     loadedLatency: boolean,
+    plan: PhasePlan,
     signal: AbortSignal,
   ) {
     let open = true;
@@ -297,23 +302,22 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       latency: (sample) => open && this.emitLatency(sample),
     };
     try {
+      if (this.adapter) {
+        plan.origins.used = new Set(
+          plan.workerTargets.map((url) => new URL(url).origin),
+        ).size;
+      }
+      const options = {
+        phase,
+        config: this.config,
+        signal,
+        loadedLatency,
+        emit,
+        workerTargets: plan.workerTargets,
+      };
       return await (this.adapter
-        ? this.adapter.runPhase({
-            phase,
-            config: this.config,
-            signal,
-            loadedLatency,
-            emit,
-          })
-        : runWorkerPhase({
-            phase,
-            config: this.config,
-            runId,
-            uploadTransport,
-            loadedLatency,
-            signal,
-            emit,
-          }));
+        ? this.adapter.runPhase(options)
+        : runWorkerPhase({ ...options, runId, uploadTransport, plan }));
     } finally {
       open = false;
     }
@@ -323,6 +327,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     runId: string,
     uploadTransport: "fetch-stream" | "xhr-chunked",
     loadedLatency: boolean,
+    plan: PhasePlan,
     diagnostics: SpeedTestDiagnostics,
     signal: AbortSignal,
   ) {
@@ -333,11 +338,13 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         runId,
         uploadTransport,
         loadedLatency,
+        plan,
         signal,
       );
     } catch (error) {
       if (
         signal.aborted ||
+        plan.dataLimit.reached ||
         uploadTransport !== "fetch-stream" ||
         !this.config.test.upload.allowFallback ||
         !diagnostics.capabilityReport.xhrUpload
@@ -356,6 +363,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         runId,
         "xhr-chunked",
         loadedLatency,
+        plan,
         signal,
       );
       this.fetchUploadFailure = failure;
