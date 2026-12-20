@@ -22,13 +22,16 @@ TraceInit ==
   /\ l = 1
 
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
-\* then a single throughput phase. Each worker reports one byte. Reports
+\* then a single throughput phase. Workers report one burst each. Reports
 \* either arrive during startup or together after FirstByteMs.
 CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
-Origins == <<"a", "b", "c", "l">>
-Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
+CONSTANTS Burst, Fixed, Stall
+Wide == Burst > 0
+Origins == IF Wide THEN <<"a","b","c","d","e","f","g","h","i","l">>
+           ELSE <<"a", "b", "c", "l">>
+Probes == [i \in 1..Len(Origins) |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
-Reachable == Eligible("a") \o Eligible("b") \o Eligible("c")
+Reachable == IF Wide THEN SubSeq(Origins,1,9) ELSE Eligible("a") \o Eligible("b") \o Eligible("c")
 Unexpected == <<Obs("unexpected", 1, "")>>
 Value(k, p, a) == [Obs(k, 1, p) EXCEPT !.a = a]
 
@@ -37,8 +40,13 @@ BaseWidth == IF ReceiptShape = 0 THEN 100 ELSE 500
 Width == IF 2*IdleRttMs > BaseWidth THEN 2*IdleRttMs ELSE BaseWidth
 Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
-Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
-Bytes == IF TimedOut THEN 0 ELSE Started
+\* Nine reachable origins. At 1 s the initial eight reports must total at
+\* least 3,125,000 bytes. A stalled listener takes the last 500 ms of warmup.
+Initial == IF Fixed = 1 \/ IdleRttMs >= 50 \/ Warmup <= 2 THEN 9 ELSE 8
+Grow == Initial = 8 /\ 8*Burst >= 3125000 /\ Stall = 0 /\ 8*Burst < Budget
+FinalCount == IF Grow THEN 9 ELSE Initial
+Started == IF Wide THEN Initial ELSE IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
+Bytes == IF Wide THEN FinalCount * Burst ELSE IF TimedOut THEN 0 ELSE Started
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
 \* A time cap can cut the last bin short.
@@ -54,7 +62,7 @@ Worker(i) == Value("worker", Reachable[1 + ((i-1) % Len(Reachable))], i)
 Transfers(p) ==
   IF FirstByteMs = 0 THEN
     [j \in 1..(2 * Started) |->
-      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, j \div 2)]
+      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, (j \div 2) * (IF Wide THEN Burst ELSE 1))]
   ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..Bytes |-> Value("bytes", p, i)]
 
 \* Polls every 250 ms, independently of the 200 ms server clock step.
@@ -130,11 +138,22 @@ ReceiptEvents ==
   Tick(1) \o Tick(2) \o Tick(3) \o Tick(4) \o Tick(5) \o Tick(6) \o Tick(7)
   \o [i \in 1..(IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,"upload")]
 
+Expansion(p) ==
+  <<Value("sample",p,Initial*Burst), Value("sample",p,Initial*Burst)>>
+  \o (IF Grow THEN <<Worker(9), Value("bytes",p,Bytes)>> ELSE <<>>)
+  \o <<Value("sample",p,Bytes), Value("sample",p,Bytes)>>
+  \o [i \in 1..4 |-> Obs("window",1,p)]
+PoolReport ==
+  IF ~Wide THEN <<>>
+  ELSE <<[Obs("pool",Initial,"") EXCEPT !.a = FinalCount]>>
+       \o (IF Grow THEN <<[Obs("add",1000,"") EXCEPT !.a = FinalCount]>> ELSE <<>>)
+
 PhaseStart(e) ==
   IF Len(Reachable) = 0 THEN Unexpected
   ELSE CASE e.p = "idle-latency" ->
               Probes \o <<e, Obs("idle", 1, IF "l" \in Blocked THEN Reachable[1] ELSE "l"),
                           Value("latency-sample", e.p, IdleRttMs)>>
+         [] e.p \in Throughput /\ Wide /\ ~Limited -> <<e>> \o Transfers(e.p) \o Expansion(e.p)
          [] e.p \in Throughput ->
               <<e>> \o Transfers(e.p)
               \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE [i \in 1..Samples |-> Value("sample", e.p, Bytes)]
@@ -171,7 +190,7 @@ Observed(o) ==
               IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
          [] k = "phase-start" -> PhaseStart(o[1])
          [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit"} -> PhaseEnd(o)
-         [] k = "result" -> RateEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
+         [] k = "result" -> PoolReport \o RateEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
          [] k \in EmitKinds -> Unexpected
          [] OTHER -> o
 

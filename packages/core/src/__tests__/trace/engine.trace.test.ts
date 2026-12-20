@@ -105,8 +105,13 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       },
     };
     if (network) {
-      const urls = ["a", "b", "c"].map((id) => `https://${id}.test/data`);
-      const phase = { maxBytes: network.budget, firstByteTimeoutMs: 100 };
+      const origins = network.burst ? "abcdefghi" : "abc";
+      const urls = [...origins].map((id) => `https://${id}.test/data`);
+      const phase = {
+        maxBytes: network.budget,
+        firstByteTimeoutMs: 100,
+        ...(network.fixed ? { workers: 9 } : {}),
+      };
       config.targets = { download: urls, upload: urls, latency: "https://l.test/ping" };
       if (network.receipts) config.targets.uploadReceipts = "https://l.test/receipts";
       config.test = {
@@ -122,6 +127,12 @@ class EngineRecorder implements DeterministicPhaseAdapter {
               warmupMs: (network.warmup ?? 0) * 100,
             },
       };
+      if (network.burst)
+        config.test.sampling = {
+          intervalMs: 500,
+          warmupMs: (network.warmup ?? 3) * 500,
+          capMs: 2000,
+        };
       stubNetwork(this.trace, network);
     }
     this.engine = createTestSpeedTest(config, {
@@ -194,6 +205,13 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       if (event.type === "result") {
         const { restricted, dataLimit, stopReason, uploadCounting } =
           event.result.diagnostics;
+        if (this.network.burst) {
+          const { start, final, steps } =
+            event.result.diagnostics.connections[this.network.phase];
+          this.trace.push({ k: "pool", r: start, a: final });
+          for (const step of steps)
+            this.trace.push({ k: "add", r: step.atMs, a: step.count });
+        }
         const limit = dataLimit[this.network.phase];
         if (uploadCounting === "server") {
           this.trace.push({
@@ -228,6 +246,8 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         this.trace.push({ k: event.type, r: this.currentRun(), p: event.phase });
         return;
       case "sample":
+        if (this.network?.stall && event.sample.endedAtMs - this.phaseStarted === 1000)
+          vi.advanceTimersByTime(500);
         if (this.network) this.sampledBytes += event.sample.bytes;
         if (this.network?.receipts)
           this.trace.push({
@@ -311,10 +331,15 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       MaxCalls: this.runCalls,
       Blocked: this.network?.blocked ?? [],
       Budget: this.network?.budget ?? 0,
+      Burst: this.network?.burst ?? 0,
+      Fixed: this.network?.fixed ? 1 : 0,
+      Stall: this.network?.stall ? 1 : 0,
       IdleRttMs: this.network?.idleRttMs ?? 0,
       FirstByteMs: this.network?.firstByteMs ?? 0,
       DispatchMs: this.network?.dispatchMs ?? 0,
-      Warmup: this.network?.receipts ? 1 : (this.network?.warmup ?? 0),
+      Warmup: this.network?.receipts
+        ? 1
+        : (this.network?.warmup ?? (this.network?.burst ? 3 : 0)),
       WorkerFailures: this.network?.workerFailures ? 1 : 0,
       MinimumMs: this.network?.minimum ?? 500,
       ReceiptShape: this.network?.receipts ?? 0,
@@ -669,6 +694,9 @@ describe("engine traces", () => {
 interface Network {
   phase: "download" | "upload";
   budget: number;
+  burst?: number;
+  fixed?: boolean;
+  stall?: boolean;
   blocked?: string[];
   idleRttMs?: number;
   firstByteMs?: number;
@@ -680,7 +708,7 @@ interface Network {
   minimum?: number;
 }
 
-// One byte per worker. Record browser inputs independently of the engine's
+// One initial burst per worker. Record browser inputs independently of the engine's
 // samples and final byte total so the trace can check all three agree.
 function stubNetwork(trace: TraceLine[], network: Network) {
   const id = (url: string) => new URL(url).hostname.split(".")[0]!;
@@ -745,12 +773,14 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         const send = () => {
           if (!this.onmessage) return;
           const phase = network.phase;
-          trace.push({ k: "bytes", r: 1, p: phase, a: ++bytes });
+          const size = network.burst ?? 1;
+          bytes += size;
+          trace.push({ k: "bytes", r: 1, p: phase, a: bytes });
           this.emit({
             type: "bytes",
             phase,
             workerId,
-            bytes: 1,
+            bytes: size,
             at: performance.now(),
           });
           if (network.workerFailures) {
@@ -767,6 +797,8 @@ function stubNetwork(trace: TraceLine[], network: Network) {
     },
   );
 }
+
+const wide = { phase: "download", budget: 10_000_000, burst: 390_625 } as const;
 
 const networks: Record<string, Network> = {
   "the absolute ceiling reports a late upload from warmup": {
@@ -801,6 +833,19 @@ const networks: Record<string, Network> = {
     receipts: 1,
     idleRttMs: 600,
     errors: [1, 2, 3, 4, 5, 6],
+  },
+  "add a ninth worker at 25 Mbit per second": wide,
+  "keep eight workers below 25 Mbit per second": { ...wide, burst: 390_624 },
+  "fixed workers start together": { ...wide, fixed: true },
+  "long paths start with every worker": { ...wide, idleRttMs: 50 },
+  "a short warmup starts with every worker": { ...wide, warmup: 2 },
+  "a stalled sample listener consumes the remaining warmup": { ...wide, stall: true },
+  "every initial worker fails before expansion": {
+    ...wide,
+    phase: "upload",
+    burst: 1,
+    budget: 8,
+    workerFailures: true,
   },
   "minimum measured time delays a flat upload": {
     phase: "upload",

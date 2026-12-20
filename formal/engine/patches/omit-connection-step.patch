@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -255,7 +255,7 @@
+           workerTargets.length,
+           Math.min(sampleAnchor + sampling.warmupMs, phaseStarted + capMs),
+         );
+-        if (workers.size() > connections.final) {
++        if (false) {
+           connections.final = workers.size();
+           connections.steps.push({ atMs: elapsed, count: workers.size() });
+         }

@@ -5,6 +5,7 @@
     "packages/core/src/engine/lifecycle.ts",
     "packages/core/src/engine/runHelpers.ts",
     "packages/core/src/engine/phases.ts",
+    "packages/core/src/engine/throughputWorkers.ts",
     "packages/core/src/engine/phaseTargets.ts",
     "packages/core/src/engine/eventBus.ts",
     "packages/core/src/config/selection.ts",
@@ -371,6 +372,60 @@
       "patch": "patches/rate-from-grid.patch",
       "scenario": "rising receipts run to the cap",
       "change": "Use the bin boundaries for the reported receipt rate."
+    },
+    {
+      "kind": "mutation",
+      "change": "An explicit count is subject to warmup probing.",
+      "patch": "patches/ignore-fixed-count.patch",
+      "scenario": "fixed workers start together"
+    },
+    {
+      "kind": "mutation",
+      "change": "Long paths wait for a rate sample before starting every worker.",
+      "patch": "patches/ignore-long-path.patch",
+      "scenario": "long paths start with every worker"
+    },
+    {
+      "kind": "mutation",
+      "change": "Probing leaves no warmup for the new workers.",
+      "patch": "patches/probe-short-warmup.patch",
+      "scenario": "a short warmup starts with every worker"
+    },
+    {
+      "kind": "mutation",
+      "change": "A late worker starts after warmup.",
+      "patch": "patches/start-during-measurement.patch",
+      "scenario": "a stalled sample listener consumes the remaining warmup"
+    },
+    {
+      "kind": "mutation",
+      "change": "The first tick adds workers before the one second probe.",
+      "patch": "patches/ignore-probe-time.patch",
+      "scenario": "add a ninth worker at 25 Mbit per second"
+    },
+    {
+      "kind": "mutation",
+      "change": "A slow transfer starts the rest of the workers.",
+      "patch": "patches/ignore-probe-rate.patch",
+      "scenario": "keep eight workers below 25 Mbit per second"
+    },
+    {
+      "kind": "mutation",
+      "change": "A transfer at the threshold fails to expand.",
+      "patch": "patches/skip-probe-boundary.patch",
+      "scenario": "add a ninth worker at 25 Mbit per second"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed pool counts workers that were never started.",
+      "patch": "patches/ignore-initial-failures.patch",
+      "scenario": "every initial worker fails before expansion"
+    },
+    {
+      "kind": "mutation",
+      "change": "The final diagnostics omit the warmup step.",
+      "patch": "patches/omit-connection-step.patch",
+      "scenario": "add a ninth worker at 25 Mbit per second"
     }
   ]
 }
