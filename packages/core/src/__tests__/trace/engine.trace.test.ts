@@ -823,7 +823,8 @@ const networks: Record<string, Network> = {
     budget: 5000,
     receipts: 4,
   },
-  "rising receipts run to the cap": { phase: "upload", budget: 5000, receipts: 3 },
+  // The ramp delivers 6,900 bytes before the time cap.
+  "rising receipts run to the cap": { phase: "upload", budget: 10000, receipts: 3 },
   "three consecutive receipt errors select the worker timeline": {
     phase: "upload",
     budget: 5000,
