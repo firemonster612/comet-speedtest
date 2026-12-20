@@ -369,13 +369,13 @@
     {
       "kind": "mutation",
       "patch": "patches/no-budget.patch",
-      "scenario": "the run budget clips rising receipts after four warmup bins",
-      "change": "Ignore the run deadline and sample through the phase cap."
+      "scenario": "the run budget precedes stability and skips four receipt bins",
+      "change": "Ignore the run deadline when the rate also meets the stability rule."
     },
     {
       "kind": "mutation",
       "patch": "patches/clip-skip-zero.patch",
-      "scenario": "the run budget clips rising receipts after four warmup bins",
+      "scenario": "the run budget precedes stability and skips four receipt bins",
       "change": "Include the first two seconds of receipt bins in a budget-limited upload."
     },
     {

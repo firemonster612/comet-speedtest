@@ -677,7 +677,7 @@ interface Network {
   dispatchMs?: number;
   warmup?: number;
   workerFailures?: boolean;
-  receipts?: 1 | 2 | 3 | 4;
+  receipts?: 1 | 2 | 3 | 4 | 5;
   errors?: number[];
   minimum?: number;
 }
@@ -705,6 +705,8 @@ function stubNetwork(trace: TraceLine[], network: Network) {
       if (network.receipts === 2) received += falling[i - 1] ?? 55;
       else if (network.receipts === 3) received += 500 + 10 * i;
       else if (network.receipts === 4) received += swinging[i - 1] ?? 50;
+      // A one-byte increase in the last bin distinguishes the clipped rate.
+      else if (network.receipts === 5 && i === 11) received += 51;
       else received += 50;
       if (network.errors?.includes(i)) {
         trace.push({ k: "404", r: i, p });
@@ -832,11 +834,12 @@ const networks: Record<string, Network> = {
   },
   // The ramp delivers 6,900 bytes before the time cap.
   "rising receipts run to the cap": { phase: "upload", budget: 10000, receipts: 3 },
-  "the run budget clips rising receipts after four warmup bins": {
+  "the run budget precedes stability and skips four receipt bins": {
     phase: "upload",
-    budget: 10000,
+    budget: 5000,
     runBudgetMs: 3000,
-    receipts: 3,
+    minimum: 2000,
+    receipts: 5,
   },
   "three consecutive receipt errors select the worker timeline": {
     phase: "upload",
