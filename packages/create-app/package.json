@@ -1,6 +1,6 @@
 {
   "name": "@comet-speedtest/create-app",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Create deployable, source, or core-library Comet speed test projects.",
   "keywords": [
     "create",
