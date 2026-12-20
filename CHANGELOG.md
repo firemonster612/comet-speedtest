@@ -5,8 +5,8 @@
 ### Shorter measurements
 
 - Idle latency now uses five probes. Each direction measures bytes over time after a 3-second warmup. Three cumulative estimates within 0.7% can end the phase at 4.5 seconds. A significant decline keeps it running to the 8-second cap.
-- Set `targets.uploadReceipts` to count incoming bytes at the server. Three consecutive receipt errors switch to client counting. The local mock advertises receipts.
-- Diagnostics include `stopReason` per direction and `uploadCounting`. The widget flags drops over 10% on time-limited results.
+- Set `targets.uploadReceipts` to count incoming bytes at the server. After the first successful receipt, three consecutive errors switch to client counting. The local mock advertises receipts.
+- Diagnostics include `stopReason` per direction, `uploadCounting` and `uploadReceiptsStartMs`. The widget flags drops over 10% on time-limited results.
 - **Breaking config change.** Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).
 - Throughput results no longer include `method` or `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
 
@@ -22,7 +22,7 @@
 
 ### Breaking TypeScript changes
 
-- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `origins`, `restricted`, `dataLimit`, `stopReason` and `uploadCounting`.
+- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `origins`, `restricted`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
 
 - `SpeedTestState` is now a readonly union keyed by `status`. All snapshot
   fields and runtime values stay the same. A complete snapshot requires a

@@ -190,6 +190,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           diagnostics,
         );
         diagnostics.stopReason.upload = uploadResult.stopReason ?? null;
+        diagnostics.uploadReceiptsStartMs = uploadResult.uploadReceiptsStartMs ?? null;
         if (uploadResult.uploadCounting === "server") {
           diagnostics.uploadCounting = "server";
           diagnostics.measurementBasis.upload = "server upload receipts";

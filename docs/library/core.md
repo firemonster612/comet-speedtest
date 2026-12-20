@@ -540,6 +540,8 @@ fetch-stream again.
   thirds, the widget shows a single drop notice.
 - `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
   and `client` otherwise.
+- `uploadReceiptsStartMs` measures time from upload phase start to the
+  first successful receipt, or `null` if none arrived.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.

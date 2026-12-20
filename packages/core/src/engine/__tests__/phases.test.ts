@@ -122,3 +122,57 @@ describe("runWorkerPhase", () => {
     expect(listeners.size).toBe(0);
   });
 });
+
+it("lets one of 32 slow-starting uploads carry a 10 Mbit/s phase", async () => {
+  vi.useFakeTimers();
+  try {
+    let count = 0;
+    stubWorkers((emit) => {
+      const index = count++;
+      const workerId = "upload-" + index;
+      setTimeout(() => emit({ type: "ready", workerId }), 900 + index * 30);
+      if (index !== 0) return;
+      for (let at = 3650; at < 8000; at += 500) {
+        setTimeout(
+          () => emit({ type: "bytes", phase: "upload", workerId, bytes: 625000, at }),
+          at,
+        );
+      }
+    });
+    const targets = Array.from(
+      { length: 32 },
+      (_, i) => `https://test.local:${8000 + i}/upload`,
+    );
+    const config = normalizeConfig({
+      targets: { download: "/d", upload: targets },
+      test: { upload: { workers: 32 } },
+    });
+    const result = expect(
+      runWorkerPhase({
+        phase: "upload",
+        config,
+        runId: "run-1",
+        workerTargets: targets,
+        idleRttMs: 20,
+        latencyTarget: config.targets.latency,
+        progress: {
+          startedAt: performance.now(),
+          origins: { advertised: 32, reachable: 32, used: 0 },
+          dataLimit: { maxBytes: null, reached: false },
+          bytesReported: 0,
+        },
+        uploadTransport: "xhr-chunked",
+        loadedLatency: false,
+        signal: new AbortController().signal,
+        emit: { sample: () => {}, window: () => {}, latency: () => {} },
+      }),
+    ).resolves.toMatchObject({
+      workersStarted: 32,
+      throughput: { bitsPerSecond: 10000000 },
+    });
+    await vi.runAllTimersAsync();
+    await result;
+  } finally {
+    vi.useRealTimers();
+  }
+});

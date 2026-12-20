@@ -20,24 +20,32 @@ export class UploadReceipts {
   private latest?: Receipt;
   private baseline?: Receipt;
   private errors = 0;
+  private deadline = Infinity;
+  firstReceiptAt: number | null = null;
   // Only for plotting samples alongside client events. Rates always use
   // differences between the original server timestamps.
   private clockOffset = 0;
 
   get failed(): boolean {
-    return this.errors >= 3;
+    return this.latest ? this.errors >= 3 : performance.now() >= this.deadline;
   }
 
-  async poll(url: string, signal: AbortSignal): Promise<void> {
-    let next = performance.now() + pollMs;
+  async poll(url: string, signal: AbortSignal, idleRttMs: number): Promise<void> {
+    const progressAt = performance.now();
+    this.deadline = progressAt + Math.max(1500, 3 * idleRttMs);
+    let next = progressAt + pollMs;
     while (!signal.aborted && !this.failed) {
       try {
         await abortableDelay(Math.max(0, next - performance.now()), signal);
       } catch {
         return;
       }
+      if (this.failed) return;
       next = performance.now() + pollMs;
-      const request = composeAbortSignal({ signal, timeoutMs: 2000 });
+      const request = composeAbortSignal({
+        signal,
+        timeoutMs: this.latest ? 2000 : Math.ceil(this.deadline - performance.now()),
+      });
       try {
         const response = await fetch(url, {
           signal: request.signal,
@@ -45,6 +53,7 @@ export class UploadReceipts {
         });
         if (!response.ok) throw new Error("Receipt unavailable");
         const receipt: Receipt = await response.json();
+        if (this.failed || request.signal.aborted) return;
         const { bytes, serverMs, nowMs } = receipt;
         const previous = this.latest;
         if (
@@ -63,12 +72,15 @@ export class UploadReceipts {
         }
         this.errors = 0;
         if (!this.baseline) {
-          this.clockOffset = performance.now() - nowMs;
+          this.firstReceiptAt = performance.now();
+          this.clockOffset = this.firstReceiptAt - nowMs;
           this.baseline = receipt;
         }
         this.latest = receipt;
       } catch {
-        if (!signal.aborted) this.errors++;
+        // The sink returns 404 until it reads the first upload byte.
+        // During startup only the deadline can disable receipts.
+        if (this.latest && !signal.aborted) this.errors++;
       } finally {
         request.dispose();
       }

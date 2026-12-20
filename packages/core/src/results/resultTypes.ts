@@ -105,6 +105,8 @@ export type StopReason = "stable" | "cap" | "trend" | "dataLimit";
 export interface SpeedTestDiagnostics {
   stopReason: Record<ThroughputPhase, StopReason | null>;
   uploadCounting: "server" | "client";
+  /** Elapsed from upload phase start to the first successful receipt. */
+  uploadReceiptsStartMs: number | null;
   userAgent: string;
   testSelection: {
     phases: SpeedTestRunPhase[];

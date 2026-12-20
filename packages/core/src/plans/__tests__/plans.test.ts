@@ -32,6 +32,7 @@ function result(
       requestedTransports: { download: "fetch-stream", upload: "xhr-chunked" },
       actualTransports: { download: "fetch-stream", upload: "xhr-chunked" },
       uploadCounting: "client",
+      uploadReceiptsStartMs: null,
       stopReason: { download: "stable", upload: "stable" },
       measurementBasis: { download: "final", upload: "final" },
       httpProtocol: { download: "h2", upload: "h2" },

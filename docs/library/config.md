@@ -273,15 +273,19 @@ example `https://probe.example.com/speedtest/upload/receipts`. All upload
 ports must share a counter. Comet adds `cometTest=<runId>` to every upload
 and receipt URL. The ID encodes 16 random bytes as 22 unpadded base64url characters.
 
-During upload the client polls every 250 ms with at most one request in
-flight. Return a non-cacheable JSON object such as
+Once an upload worker reports bytes, the client polls every 250 ms with
+at most one request in flight. Return a non-cacheable JSON object such as
 `{"bytes":420000,"serverMs":1340,"nowMs":1343}`. Count payload bytes as
 they arrive. Both timestamps use the server's monotonic clock in milliseconds.
 `serverMs` marks the last read. Return 400 for malformed IDs and an empty
 404 for unknown or expired IDs. Allow the same browser origins as the probes.
 
-The rate uses differences in bytes and read timestamps. Three consecutive
-errors, including 404s, switch the whole estimate to the worker timeline.
+A 404 before the first receipt means the sink may still be waiting for
+bytes. Starting at the first worker progress report, Comet allows 1500 ms
+or three idle RTTs, whichever is longer, for the first successful receipt.
+The rate uses differences in bytes and read timestamps. After that first
+success, three consecutive errors, including 404s, switch the whole estimate
+to the worker timeline.
 Comet also uses worker counts if the endpoint is absent or the phase ends
 before a usable pair arrives.
 
@@ -428,7 +432,8 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
 - `firstByteTimeoutMs` sets the minimum deadline for the first data. Comet
   waits for the greater of this value (default 3000 ms) and 20 times the
   median idle RTT. Without an idle reading it uses the configured value.
-  Zero disables the watchdog.
+  The clock starts when the first worker signals it is sending a request.
+  Bytes from any worker satisfy the watchdog. Zero disables it.
 - `maxDurationMs` defaults to `null`. Set it to impose an earlier deadline
   than `test.sampling.capMs`. Allow time for startup, warmup and a measured bin.
 - `maxBytes` defaults to 1,000,000,000 bytes per phase. If
