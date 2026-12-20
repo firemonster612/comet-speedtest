@@ -13,6 +13,8 @@ interface UploadWorkerJob {
   target: string;
   runId: string;
   chunkSizeBytes: number;
+  /** Paces XHR chunks; 0 when idle latency wasn't measured. */
+  idleRttMs?: number;
   reportIntervalMs?: number;
 }
 

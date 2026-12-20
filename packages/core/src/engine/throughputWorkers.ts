@@ -49,6 +49,7 @@ export async function startWorkers(
                 options.uploadTransport === "fetch-stream"
                   ? options.config.test.upload.streamChunkSizeBytes
                   : options.config.test.upload.fallbackChunkSizeBytes,
+              idleRttMs: options.idleRttMs,
               reportIntervalMs,
             },
           },

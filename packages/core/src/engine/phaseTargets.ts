@@ -66,17 +66,22 @@ export async function probeOrigins(
   return { blocked, protocols };
 }
 
+// HTTP/1.1 browsers open at most six sockets per origin. Others multiplex one.
+function sockets(protocol: Connection["protocol"]): number {
+  return protocol === "http/1.1" ? 6 : 1;
+}
+
 // Keep cycling ordered URLs after the connection budget runs out. The
 // four-worker minimum and explicit counts can both exceed that budget.
-function assignWorkers(urls: string[], count: number, plans: Map<string, Connection>) {
+function assignWorkers(urls: string[], count: number, plans: Connection[]) {
+  const byOrigin = new Map(plans.map((plan) => [plan.origin, plan]));
   const workerTargets: string[] = [];
-  let fillConnections = [...plans.values()].some((p) => p.protocol === "http/1.1");
+  let fillConnections = plans.some((p) => p.protocol === "http/1.1");
   while (workerTargets.length < count) {
     const before = workerTargets.length;
     for (const url of urls) {
-      const plan = plans.get(origin(url))!;
-      const capacity = plan.protocol === "http/1.1" ? 6 : 1;
-      if (plan.connections < capacity) plan.connections++;
+      const plan = byOrigin.get(origin(url))!;
+      if (plan.connections < sockets(plan.protocol)) plan.connections++;
       else if (fillConnections) continue;
       workerTargets.push(url);
       if (workerTargets.length === count) break;
@@ -86,6 +91,10 @@ function assignWorkers(urls: string[], count: number, plans: Map<string, Connect
   return workerTargets;
 }
 
+/**
+ * Finds each phase's reachable URLs and their protocols before idle latency.
+ * {@link planWorkers} picks the worker count once the RTT is known.
+ */
 export function planPhases(
   config: NormalizedSpeedTestConfig,
   diagnostics: SpeedTestDiagnostics,
@@ -107,23 +116,13 @@ export function planPhases(
         : (protocols.get(key) ?? "h2");
       plans.set(key, { origin: key, protocol, connections: 0 });
     }
-    const reachable = plans.size;
-    const count =
-      reachable === 0
-        ? 0
-        : (config.test[phase].workers ??
-          Math.min(maxWorkers, Math.max(minimumDefaultWorkers, reachable)));
-    const workerTargets = assignWorkers(urls, count, plans);
-    diagnostics.connections[phase] = [...plans.values()].filter(
-      (plan) => plan.connections > 0,
-    );
-    diagnostics.workersRequested[phase] = count;
+    diagnostics.connections[phase] = [...plans.values()];
     diagnostics.origins[phase] = {
       advertised: countOrigins(advertised),
-      reachable,
+      reachable: plans.size,
       used: 0,
     };
-    return workerTargets;
+    return urls;
   }
   const targets = { download: plan("download"), upload: plan("upload") };
   for (const { protocol } of [
@@ -150,6 +149,35 @@ export function planPhases(
   const fallback = targets.download[0] ?? targets.upload[0];
   if (!fallback) throw unreachable(latency, reason);
   return { ...targets, latency: fallback };
+}
+
+/**
+ * Assigns a phase's workers to its reachable URLs. One TCP flow's throughput
+ * falls as the RTT grows (send window, loss recovery and slow start all take
+ * round trips), so a long path gets one socket per 10 ms of idle RTT, within
+ * the origins' socket budget. An XHR upload worker overlaps two requests, so it
+ * holds two sockets.
+ */
+export function planWorkers(
+  config: NormalizedSpeedTestConfig,
+  diagnostics: SpeedTestDiagnostics,
+  phase: ThroughputPhase,
+  urls: string[],
+  idleRttMs: number,
+): string[] {
+  const plans = diagnostics.connections[phase];
+  const budget = plans.reduce((sum, plan) => sum + sockets(plan.protocol), 0);
+  const perWorker = diagnostics.actualTransports[phase] === "xhr-chunked" ? 2 : 1;
+  const forPath = Math.floor(Math.min(budget, Math.ceil(idleRttMs / 10)) / perWorker);
+  const count =
+    plans.length === 0
+      ? 0
+      : (config.test[phase].workers ??
+        Math.min(maxWorkers, Math.max(minimumDefaultWorkers, plans.length, forPath)));
+  const workerTargets = assignWorkers(urls, count, plans);
+  diagnostics.connections[phase] = plans.filter((plan) => plan.connections > 0);
+  diagnostics.workersRequested[phase] = count;
+  return workerTargets;
 }
 
 function unreachable(target: string, reason: string | undefined): SpeedTestError {

@@ -42,7 +42,7 @@ import {
   type ThroughputPhaseResult,
   runWorkerPhase,
 } from "./phases";
-import { countOrigins, planPhases, probeOrigins } from "./phaseTargets";
+import { countOrigins, planPhases, planWorkers, probeOrigins } from "./phaseTargets";
 import {
   applyUploadProtocol,
   buildFailureOutcome,
@@ -170,7 +170,13 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           signal,
           uploadTransport: transport,
           loadedLatency: selection.loadedLatency[phase],
-          workerTargets: targets[phase],
+          workerTargets: planWorkers(
+            this.config,
+            diagnostics,
+            phase,
+            targets[phase],
+            idle ?? 0,
+          ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
           budgetDeadline: deadlines[phase],

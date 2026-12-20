@@ -3,18 +3,31 @@ import { runMeasurementWorker } from "../workers/workerRuntime";
 import { makeUploadBuffer, nextAdaptiveUploadBytes } from "./uploadHelpers";
 
 const MIN_XHR_CHUNK_BYTES = 64 * 1024;
-const TARGET_XHR_CHUNK_MS = 500;
+// Linux restarts a connection's congestion window after it idles for one
+// retransmission timeout, at least the RTT plus 200 ms.
+const IDLE_MARGIN_MS = 150;
+
+interface Chunk {
+  /** Settles once the browser has handed the whole body to the socket. */
+  sent: Promise<void>;
+  /** Settles when the server responds. */
+  done: Promise<void>;
+}
 
 function sendChunk(
   target: string,
   blob: Blob,
   reporter: ByteReporter,
-  register: (xhr: XMLHttpRequest) => void,
-): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    register(xhr);
-    let lastLoaded = 0;
+  active: Set<XMLHttpRequest>,
+): Chunk {
+  const xhr = new XMLHttpRequest();
+  active.add(xhr);
+  let lastLoaded = 0;
+  let markSent = () => {};
+  const sent = new Promise<void>((resolve) => {
+    markSent = resolve;
+  });
+  const done = new Promise<void>((resolve, reject) => {
     xhr.open("POST", target, true);
     xhr.upload.onprogress = (event) => {
       const delta = event.loaded - lastLoaded;
@@ -22,6 +35,11 @@ function sendChunk(
         lastLoaded = event.loaded;
         reporter.add(delta);
       }
+    };
+    xhr.upload.onload = () => markSent();
+    xhr.onloadend = () => {
+      active.delete(xhr);
+      markSent();
     };
     xhr.onload = () => {
       if (xhr.status < 200 || xhr.status >= 300) {
@@ -32,17 +50,26 @@ function sendChunk(
         reporter.add(blob.size - lastLoaded);
       }
       reporter.flush();
-      resolve(blob.size);
+      resolve();
     };
     xhr.onerror = () => reject(new Error("XHR upload failed"));
-    xhr.onabort = () => resolve(lastLoaded);
+    xhr.onabort = () => resolve();
     xhr.send(blob);
   });
+  // The loop awaits `done` one chunk later; don't report it unhandled meanwhile.
+  done.catch(() => {});
+  return { sent, done };
 }
 
+// Each request idles for a round trip while the server answers. The next body
+// starts once the previous one is on the wire, so two requests overlap and the
+// worker keeps sending. A body should take a little longer than the round trip,
+// so the previous answer is back, but not so long that its idle connection
+// restarts slow start.
 runMeasurementWorker("start-upload", async (job, runtime) => {
   const maxChunkBytes = job.chunkSizeBytes;
   const minChunkBytes = Math.min(maxChunkBytes, MIN_XHR_CHUNK_BYTES);
+  const targetMs = (job.idleRttMs ?? 0) + IDLE_MARGIN_MS;
   const buffer = makeUploadBuffer(maxChunkBytes);
   let currentChunkBytes = minChunkBytes;
   let cachedBlob: Blob | null = null;
@@ -54,11 +81,12 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
       ? {}
       : { reportIntervalMs: job.reportIntervalMs }),
   });
-  let activeXhr: XMLHttpRequest | null = null;
+  const active = new Set<XMLHttpRequest>();
   runtime.onStop(() => {
     reporter.flush();
-    activeXhr?.abort();
+    for (const xhr of active) xhr.abort();
   });
+  let previous: Promise<void> = Promise.resolve();
   try {
     while (!runtime.stopped) {
       if (!cachedBlob || cachedBlob.size !== currentChunkBytes) {
@@ -70,14 +98,17 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
         cachedBlob = new Blob([slice], { type: "application/octet-stream" });
       }
       const startedAt = performance.now();
-      await sendChunk(job.target, cachedBlob, reporter, (xhr) => {
-        activeXhr = xhr;
-      });
+      const chunk = sendChunk(job.target, cachedBlob, reporter, active);
+      await chunk.sent;
+      const sendMs = performance.now() - startedAt;
+      // At most two requests in flight: one sending, one awaiting its answer.
+      await previous;
+      previous = chunk.done;
       if (!runtime.stopped) {
         currentChunkBytes = nextAdaptiveUploadBytes({
           currentBytes: currentChunkBytes,
-          elapsedMs: Math.max(1, performance.now() - startedAt),
-          targetMs: TARGET_XHR_CHUNK_MS,
+          elapsedMs: Math.max(1, sendMs),
+          targetMs,
           minBytes: minChunkBytes,
           maxBytes: maxChunkBytes,
           maxGrowthFactor: 4,
@@ -85,6 +116,7 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
         });
       }
     }
+    await previous;
   } finally {
     reporter.flush();
   }
