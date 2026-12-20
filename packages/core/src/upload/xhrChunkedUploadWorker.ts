@@ -2,7 +2,6 @@ import { createByteReporter, type ByteReporter } from "../workers/byteBatcher";
 import { runMeasurementWorker } from "../workers/workerRuntime";
 import { nextAdaptiveUploadBytes } from "./uploadHelpers";
 
-const MIN_XHR_CHUNK_BYTES = 64 * 1024;
 // A socket idles for one round trip while the server answers each request.
 // Requests lasting ten round trips keep that idle time near 10%.
 const MIN_XHR_CHUNK_MS = 500;
@@ -44,12 +43,17 @@ function sendChunk(
 }
 
 runMeasurementWorker("start-upload", async (job, runtime) => {
-  const { payload } = job;
-  if (!payload) throw new Error("XHR upload needs the shared payload");
-  const maxChunkBytes = payload.size;
-  const minChunkBytes = Math.min(maxChunkBytes, MIN_XHR_CHUNK_BYTES);
+  const { bodies } = job;
+  if (!bodies?.length) throw new Error("XHR upload needs the shared request bodies");
   const targetMs = Math.max(MIN_XHR_CHUNK_MS, XHR_CHUNK_RTTS * (job.idleRttMs ?? 0));
-  let currentChunkBytes = minChunkBytes;
+  // The body whose size is nearest the adaptive target, on a log scale.
+  const nearest = (bytes: number) =>
+    bodies.reduce((best, body) =>
+      Math.abs(Math.log(body.size / bytes)) < Math.abs(Math.log(best.size / bytes))
+        ? body
+        : best,
+    );
+  let body = bodies[0]!;
   const reporter = createByteReporter({
     workerId: job.workerId,
     phase: "upload",
@@ -66,21 +70,21 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
   try {
     runtime.post({ type: "ready", workerId: job.workerId });
     while (!runtime.stopped) {
-      const blob = payload.slice(0, currentChunkBytes, "application/octet-stream");
       const startedAt = performance.now();
-      await sendChunk(job.target, blob, reporter, (xhr) => {
+      await sendChunk(job.target, body, reporter, (xhr) => {
         activeXhr = xhr;
       });
       if (!runtime.stopped) {
-        currentChunkBytes = nextAdaptiveUploadBytes({
-          currentBytes: currentChunkBytes,
-          elapsedMs: Math.max(1, performance.now() - startedAt),
-          targetMs,
-          minBytes: minChunkBytes,
-          maxBytes: maxChunkBytes,
-          maxGrowthFactor: 4,
-          alignBytes: 16_384,
-        });
+        body = nearest(
+          nextAdaptiveUploadBytes({
+            currentBytes: body.size,
+            elapsedMs: Math.max(1, performance.now() - startedAt),
+            targetMs,
+            minBytes: bodies[0]!.size,
+            maxBytes: bodies.at(-1)!.size,
+            maxGrowthFactor: 4,
+          }),
+        );
       }
     }
   } finally {

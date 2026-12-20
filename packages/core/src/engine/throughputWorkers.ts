@@ -1,4 +1,4 @@
-import { makeUploadPayload } from "../upload/uploadHelpers";
+import { makeUploadBodies } from "../upload/uploadHelpers";
 import { createPreloadedWorker } from "../workers/createWorker";
 import type { WorkerPool } from "../workers/workerPool";
 import { nowMs } from "./lifecycle";
@@ -14,9 +14,9 @@ export async function startWorkers(
 ): Promise<void> {
   const { dataLimit } = options.progress;
   const reportIntervalMs = 25;
-  const payload =
+  const bodies =
     options.phase === "upload" && options.uploadTransport === "xhr-chunked"
-      ? makeUploadPayload(options.config.test.upload.fallbackChunkSizeBytes)
+      ? makeUploadBodies(options.config.test.upload.fallbackChunkSizeBytes)
       : undefined;
   for (let worker = options.progress.workers.selected; worker < count; worker++) {
     const target = options.workerTargets[worker]!;
@@ -55,7 +55,7 @@ export async function startWorkers(
                   : options.config.test.upload.fallbackChunkSizeBytes,
               idleRttMs: options.idleRttMs,
               reportIntervalMs,
-              ...(payload && { payload }),
+              ...(bodies && { bodies }),
             },
           },
       handle.fallback,
