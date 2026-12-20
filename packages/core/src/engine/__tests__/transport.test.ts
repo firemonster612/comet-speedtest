@@ -262,3 +262,66 @@ it("uses the first reachable download for idle latency when only the latency por
   });
   expect(starts).toEqual([a, b, a, b]);
 });
+
+it.each([
+  [20, 500],
+  [125, 500],
+  [200, 800],
+])(
+  "bounds extra origin probes after the primary responds in %i ms",
+  async (rtt, expected) => {
+    vi.useFakeTimers();
+    const { engine, starts } = download([a, b, blocked], { maxBytes: 4000 });
+    vi.stubGlobal(
+      "fetch",
+      (url: string, init: RequestInit) =>
+        new Promise((resolve, reject) => {
+          if (url !== blocked)
+            setTimeout(
+              () => resolve(new Response(null, { status: 204 })),
+              url === a ? rtt : expected - 1,
+            );
+          init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    );
+    const run = engine.run();
+    await vi.runAllTimersAsync();
+    expect(await run).toMatchObject({
+      ok: true,
+      result: { diagnostics: { restricted: true, errors: [] } },
+    });
+    expect(starts).toEqual([a, b, a, b]);
+    expect(performance.now()).toBe(rtt + expected + 2 * expected);
+  },
+);
+
+it("recovers a lost probe among 32 origins without restricting the result", async () => {
+  vi.useFakeTimers();
+  const urls = Array.from({ length: 32 }, (_, i) => `https://speed.test:${8446 + i}/d`);
+  const { engine } = download(urls, { maxBytes: 8000 });
+  let attempts = 0;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url === urls[31]) {
+      attempts += 1;
+      if (attempts === 1) {
+        await new Promise((_, reject) => {
+          init.signal!.addEventListener("abort", () => reject(init.signal!.reason));
+        });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
+    return new Response(null, { status: 204 });
+  });
+  const run = engine.run();
+  await vi.runAllTimersAsync();
+  expect(await run).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        restricted: false,
+        origins: { download: { advertised: 32, reachable: 32 } },
+      },
+    },
+  });
+  expect(performance.now()).toBe(1250);
+});

@@ -9,6 +9,7 @@ import type {
   SpeedTestError,
   ThroughputPhase,
 } from "../results/resultTypes";
+import { nowMs } from "./lifecycle";
 
 function origin(url: string): string {
   return new URL(url).origin;
@@ -43,9 +44,26 @@ export async function probeOrigins(
     );
   if (checkLatency) targets.set(latencyOrigin, config.targets.latency);
   const blocked = new Map<string, string>();
+  const [primary, ...extra] = targets;
+  if (!primary) return blocked;
+
+  // The primary HEAD/GET gives us a round trip before the idle phase.
+  // Keep the configured timeout when no response establishes that bound.
+  const started = nowMs();
+  const first = await probeReachability(primary[1], latency, signal);
+  if (!first.reachable) blocked.set(primary[0], first.reason ?? "no response");
+  const rtt = nowMs() - started;
+  const probeConfig = first.reachable
+    ? { ...latency, timeoutMs: Math.max(500, Math.ceil(4 * rtt)) }
+    : latency;
+  const retryConfig = first.reachable
+    ? { ...latency, timeoutMs: Math.max(1000, Math.ceil(8 * rtt)) }
+    : latency;
   await Promise.all(
-    [...targets].map(async ([key, url]) => {
-      const probe = await probeReachability(url, latency, signal);
+    extra.map(async ([key, url]) => {
+      let probe = await probeReachability(url, probeConfig, signal);
+      // A lost handshake can outlast the short probe on an open port.
+      if (probe.timedOut) probe = await probeReachability(url, retryConfig, signal);
       if (!probe.reachable) blocked.set(key, probe.reason ?? "no response");
     }),
   );

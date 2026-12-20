@@ -319,6 +319,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       request.progress.origins.used = countOrigins(workerTargets);
       request.progress.workers.selected = request.progress.workers.measured =
         workerTargets.length;
+      request.progress.connections.start = request.progress.connections.final =
+        workerTargets.length;
       return await this.adapter.runPhase({
         phase,
         config,

@@ -162,6 +162,7 @@ export interface ReachabilityResult {
   status?: number;
   /** Set when the target could not be reached at all (network error / timeout). */
   reason?: string;
+  timedOut?: boolean;
 }
 
 /**
@@ -196,7 +197,7 @@ export async function probeReachability(
       : error instanceof Error
         ? error.message
         : String(error);
-    return { reachable: false, reason };
+    return { reachable: false, reason, timedOut: request.signal.aborted };
   } finally {
     request.dispose();
   }

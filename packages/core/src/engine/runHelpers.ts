@@ -50,6 +50,7 @@ export function phaseProgress(
   return {
     startedAt: nowMs(),
     workers: diagnostics.workers[phase],
+    connections: diagnostics.connections[phase],
     origins: diagnostics.origins[phase],
     dataLimit: diagnostics.dataLimit[phase],
     bytesReported: 0,
@@ -108,6 +109,10 @@ export function createRunDiagnostics(input: {
     workers: {
       download: { selected: 0, measured: 0 },
       upload: { selected: 0, measured: 0 },
+    },
+    connections: {
+      download: { start: 0, final: 0, steps: [] },
+      upload: { start: 0, final: 0, steps: [] },
     },
     workersRequested: { download: 0, upload: 0 },
     workersStarted: {

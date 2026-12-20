@@ -13,7 +13,20 @@ export class MeasurementRun {
   private readonly collector: SampleCollector;
   private readonly clientRate = new ArrivalRate();
   readonly serverRate = new ArrivalRate();
-  workerStart = -Infinity;
+  private restartEnd = -Infinity;
+  private payloadStart = -Infinity;
+
+  get workerStart(): number {
+    return Math.max(this.payloadStart, this.restartEnd);
+  }
+
+  set workerStart(at: number) {
+    this.payloadStart = at;
+  }
+
+  restartWarmup(until: number): void {
+    this.restartEnd = until;
+  }
   private clientBytes = 0;
   private readonly receipts: SpeedSample[] = [];
   private startedAt: number;

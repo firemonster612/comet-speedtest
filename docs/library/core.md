@@ -568,7 +568,12 @@ fetch-stream again.
   estimator used the available warmup data.
 - `workers.download` and `workers.upload` report `selected` (assigned slots) and
   `measured` (workers that delivered a nonzero payload).
-- `workersRequested` / `workersStarted` - parallel worker counts per direction.
+- `connections.download` and `connections.upload` report the initial and final
+  worker counts as `start` and `final`. Each entry in `steps` gives the elapsed
+  warmup time in milliseconds (`atMs`) and new total (`count`). On a retry
+  these describe the last attempt. Multiple workers can share a socket.
+- `workersRequested` is the planned limit per direction. `workersStarted`
+  counts workers that signaled readiness.
 - `capabilityReport` - which browser features were available (streaming, workers,
   abort support). `fetchRequestStreaming` is true only when the browser really
   streams request bodies, so Firefox and Safari report `false` and upload uses

@@ -291,10 +291,13 @@ before a usable pair arrives.
 
 ### Reachability and restricted results
 
-Before idle latency, Comet probes each distinct origin needed for the run
-in parallel, including the latency origin. It uses the first selected URL on
-each origin and the same `test.latency.method` and `test.latency.timeoutMs`
-for all requests (HEAD and 2500 ms by default). Any HTTP response proves
+Before idle latency, Comet checks the first selected origin with
+`test.latency.method` and `test.latency.timeoutMs` (HEAD and 2500 ms by
+default). Once it answers, Comet probes all other origins in parallel.
+Their timeout is the longer of 500 ms and four times the first request's
+round trip. If the first origin fails, the others keep the configured
+timeout. After a successful primary probe, timed-out extra origins get one retry
+with the longer of 1000 ms and eight times the first round trip. It skips refused connections immediately. Any HTTP response proves
 connectivity, including a 405 from a POST-only endpoint.
 
 When at least one worker has delivered data, Comet drops silent workers
@@ -310,13 +313,29 @@ Comet skips origins that time out or fail at the network or CORS layer for
 this run. It checks again on the next run. If a selected phase loses all its
 origins, the run fails with `target-unreachable`. Otherwise workers cycle
 through the reachable URLs in order. With two URLs and four workers, the
-assignments are A, B, A, B. Each phase defaults to one worker per reachable
-origin, with at least four and at most 32. Set `test.download.workers` or
-`test.upload.workers` to an integer from 1 to 32 to override that count.
+assignments are A, B, A, B. The automatic worker limit is the number of
+reachable origins, with a minimum of four and a maximum of 32.
+
+Each direction starts with up to eight workers. During warmup, Comet opens
+the rest of the pool in one step if the aggregate rate reaches the higher
+of 16 Mbit/s and 0.2 Mbit/s per millisecond of idle RTT. For example, a
+200 ms path needs 40 Mbit/s.
+
+Comet skips the first RTT and observes at least 500 ms or two RTTs,
+whichever is longer. The first rate check comes at least one second into
+warmup. Uploads use server receipts when available. At 400 ms idle RTT or
+higher, uploads open the full pool on the first warmup sample even if
+there are too few receipts to compute a rate.
+
+An expansion restarts warmup for the whole pool. Comet skips an expansion
+if the phase budget cannot fit warmup and a full measurement bin. No worker joins after
+warmup. Set `test.download.workers` or `test.upload.workers` to an integer
+from 1 to 32 to fix that direction's count from the start.
 
 `result.diagnostics.origins.download` and `.upload` report the counts
-`advertised`, `reachable` and `used`. A worker override can leave reachable
-origins unused. Only a failed reachability check sets `diagnostics.restricted`.
+`advertised`, `reachable` and `used`. Both automatic and fixed counts can
+leave reachable origins unused. Only a failed reachability check sets
+`diagnostics.restricted`.
 The widget then displays `content.restrictedNotice` under the result.
 With `test.latency.reachabilityCheck: false`, Comet assumes every origin
 is available.

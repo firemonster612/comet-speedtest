@@ -74,3 +74,18 @@ it("excludes a late first payload and drops one arriving after its deadline", as
   expect(result.diagnostics.workers.download).toEqual({ selected: 8, measured: 7 });
   expect(result.download!.bitsPerSecond).toBe(140_000_000);
 });
+
+it("restarts warmup on expansion without counting late arrivals as measured traffic", async () => {
+  const result = await measure([...Array(8).fill(0), 450], 1500, 4000);
+  expect(result.diagnostics.connections.download.final).toBe(9);
+  expect(result.diagnostics.workers.download.measured).toBe(9);
+  const measured = result.download!.windows!.filter((w) => !w.warmup);
+  expect(measured[0]!.startedAtMs).toBe(2500);
+  expect(result.download!.bitsPerSecond).toBe(180_000_000);
+});
+
+it("keeps eight workers if a new warmup leaves no full measurement bin", async () => {
+  const result = await measure(Array(9).fill(0), 1500, 2500);
+  expect(result.diagnostics.workers.download).toEqual({ selected: 8, measured: 8 });
+  expect(result.download!.windows!.find((w) => !w.warmup)!.startedAtMs).toBe(1500);
+});

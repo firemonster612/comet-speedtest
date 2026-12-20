@@ -53,6 +53,10 @@ function result(): SpeedTestResult {
         download: { selected: 1, measured: 1 },
         upload: { selected: 1, measured: 1 },
       },
+      connections: {
+        download: { start: 1, final: 1, steps: [] },
+        upload: { start: 1, final: 1, steps: [] },
+      },
       workersRequested: { download: 1, upload: 1 },
       workersStarted: { download: 1, upload: 1 },
       capabilityReport: {

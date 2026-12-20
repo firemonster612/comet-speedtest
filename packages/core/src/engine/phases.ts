@@ -20,7 +20,7 @@ import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
 import { countOrigins, pageProtocol } from "./phaseTargets";
-import { startWorkers } from "./throughputWorkers";
+import { connectionPlan, startWorkers } from "./throughputWorkers";
 import { UploadReceipts, withTestId } from "./uploadReceipts";
 import { WorkerStartup } from "./workerStartup";
 
@@ -84,6 +84,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   uploadTransport: "fetch-stream" | "xhr-chunked";
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
+    connections: SpeedTestDiagnostics["connections"][ThroughputPhase];
     workers: SpeedTestDiagnostics["workers"][ThroughputPhase];
     origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
     dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
@@ -99,7 +100,8 @@ export async function runWorkerPhase(
   const { workerTargets, progress } = options;
   let budgetDeadline = Infinity;
   let budgetReached = false;
-  const { dataLimit } = progress;
+  const { dataLimit, connections } = progress;
+  const plan = connectionPlan(options);
   const wait = composeAbortSignal({ signal: options.signal });
   const endpoint = options.phase === "upload" && options.config.targets.uploadReceipts;
   const sampling = samplingForPath(options.config.test.sampling, options.idleRttMs);
@@ -154,6 +156,7 @@ export async function runWorkerPhase(
         }
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
+      if (firstByteAt !== undefined) plan.record?.(at - firstByteAt, event.bytes);
       progress.bytesReported += event.bytes;
       if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
         dataLimit.reached = true;
@@ -195,10 +198,12 @@ export async function runWorkerPhase(
           Math.ceil(20 * options.idleRttMs),
         );
   const allWorkersFailed = (): boolean =>
-    throughputErrors.length >= workerTargets.length;
+    throughputErrors.length > 0 && throughputErrors.length >= connections.final;
   let thrown: unknown = null;
   try {
-    await startWorkers(options, workers, startup, workerTargets.length);
+    await startWorkers(options, workers, startup, plan.start);
+    connections.start = connections.final = progress.workers.selected;
+    connections.steps = [];
 
     if (
       !dataLimit.reached &&
@@ -275,8 +280,33 @@ export async function runWorkerPhase(
       );
       sampleCount += 1;
       if (sample) options.emit.sample(sample);
-      if (run.stopReason || allWorkersFailed()) {
-        break;
+      if (run.stopReason || allWorkersFailed()) break;
+      const elapsed = sampledAt - firstByteAt;
+      const restartEnd =
+        firstByteAt + sampleCount * sampling.intervalMs + sampling.warmupMs;
+      const end = Math.min(deadline(), budgetDeadline);
+      if (
+        connections.final < workerTargets.length &&
+        elapsed < sampling.warmupMs &&
+        restartEnd + sampling.intervalMs <= end &&
+        plan.probe?.(
+          firstByteAt,
+          elapsed,
+          receipts && !receipts.failed ? sample : undefined,
+        )
+      ) {
+        await startWorkers(
+          options,
+          workers,
+          startup,
+          workerTargets.length,
+          Math.min(firstByteAt + sampling.warmupMs, end),
+        );
+        if (progress.workers.selected > connections.final) {
+          run.restartWarmup(restartEnd);
+          connections.final = progress.workers.selected;
+          connections.steps.push({ atMs: elapsed, count: connections.final });
+        }
       }
     }
   } catch (error) {
