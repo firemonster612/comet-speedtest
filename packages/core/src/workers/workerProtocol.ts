@@ -1,5 +1,5 @@
 import type { LatencyMethod } from "../config";
-import type { ThroughputPhase } from "../results/resultTypes";
+import type { ThroughputPhase, UploadMethod } from "../results/resultTypes";
 
 interface DownloadWorkerJob {
   workerId: string;
@@ -15,6 +15,8 @@ interface UploadWorkerJob {
   chunkSizeBytes: number;
   /** XHR body shared by every upload worker; see makeUploadPayload. */
   payload?: Blob;
+  /** XHR request method, decided once per test. Streaming uploads always POST. */
+  method?: UploadMethod;
   /** Paces XHR chunks; 0 when idle latency wasn't measured. */
   idleRttMs?: number;
   reportIntervalMs?: number;

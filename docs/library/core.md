@@ -512,6 +512,13 @@ a support ticket or a bug report:
 - `requestedTransports` / `actualTransports` - the transport you asked for versus
   the one that ran (`"fetch-stream"` or `"xhr-chunked"`), per direction.
 - `fallbackReasons` - why a transport fell back, if it did.
+- `uploadMethod` - `"PUT"` or `"POST"`, the method of every upload request
+  (see [upload method](config.md#upload-method)), or `null` when the test sent
+  none. Streaming uploads always POST.
+- `uploadMethodFallback` - why XHR uploads used POST, or `null` when the PUT
+  check passed or did not run. `{ reason: "http-error", status: 405 }` means the
+  server refused PUT. `network` covers a CORS refusal and a reset connection,
+  which the browser does not tell apart. `timeout` means no answer arrived.
 - `httpProtocol` - the HTTP protocol each direction ran over (`"h2"`,
   `"http/1.1"`, `"h3"`), read from `PerformanceResourceTiming.nextHopProtocol`
   of the workers' finished requests, or of the page's own requests to the same

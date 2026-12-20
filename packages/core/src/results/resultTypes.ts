@@ -118,6 +118,14 @@ export interface CountingFallback {
   atMs: number;
 }
 
+export type UploadMethod = "PUT" | "POST";
+
+/** Why the PUT check failed and XHR uploads used POST. */
+export interface UploadMethodFallback {
+  reason: "http-error" | "network" | "timeout";
+  status?: number;
+}
+
 export interface SpeedTestDiagnostics {
   stopReason: Record<ThroughputPhase, StopReason | null>;
   /**
@@ -134,6 +142,14 @@ export interface SpeedTestDiagnostics {
   uploadCountingFallback?: CountingFallback | null;
   /** Elapsed from upload phase start to the first successful receipt. */
   uploadReceiptsStartMs: number | null;
+  /**
+   * Method of every upload request. XHR uploads use PUT when one PUT succeeds
+   * before the workers start; streaming uploads always POST. `null` when the
+   * test sent no upload requests.
+   */
+  uploadMethod: UploadMethod | null;
+  /** Null unless the PUT check failed and XHR uploads used POST. */
+  uploadMethodFallback: UploadMethodFallback | null;
   userAgent: string;
   testSelection: {
     phases: SpeedTestRunPhase[];

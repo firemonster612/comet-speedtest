@@ -21,6 +21,7 @@ import type {
   Unsubscribe,
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
+import { withUploadMethod } from "../upload/uploadMethod";
 import { resolveEngineConfig } from "./engineConfig";
 import { EngineEventBus } from "./eventBus";
 import {
@@ -336,8 +337,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     diagnostics: SpeedTestDiagnostics,
   ) {
     const { latestSample, latestLatencySample } = this.state;
+    const run = async (attempt: PhaseRequest) =>
+      this.runThroughput(
+        this.adapter ? attempt : await withUploadMethod(attempt, diagnostics),
+      );
     try {
-      return await this.runThroughput(request);
+      return await run(request);
     } catch (error) {
       if (
         request.signal.aborted ||
@@ -357,7 +362,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.fallbackReasons.push(reason);
       this.state = updateProgress(this.state, { latestSample, latestLatencySample });
       this.emitEvent({ type: "phase-reset", phase: "upload", reason });
-      const upload = await this.runThroughput({
+      const upload = await run({
         ...request,
         uploadTransport: "xhr-chunked",
       });

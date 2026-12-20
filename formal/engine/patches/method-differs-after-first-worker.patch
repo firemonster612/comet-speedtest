@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+index 684a6ea..1615b5c 100644
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -55,7 +55,7 @@ export async function startWorkers(
+                   : options.config.test.upload.fallbackChunkSizeBytes,
+               idleRttMs: options.idleRttMs,
+               reportIntervalMs,
+-              ...(payload && { payload, method: options.uploadMethod ?? "POST" }),
++              ...(payload && { payload, method: worker === 0 ? (options.uploadMethod ?? "POST") : "PUT" }),
+             },
+           },
+       handle.fallback,

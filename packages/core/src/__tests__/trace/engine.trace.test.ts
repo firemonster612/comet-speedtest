@@ -225,6 +225,13 @@ class EngineRecorder implements DeterministicPhaseAdapter {
               p: new URL(origin).hostname[0]!,
               a: count,
             });
+          const { uploadMethod, uploadMethodFallback: fallback } = diagnostics;
+          this.trace.push({
+            k: "method",
+            r: fallback?.status ?? 0,
+            p: uploadMethod ?? "",
+            ps: fallback ? [fallback.reason] : [],
+          });
         }
         if (this.network.burst)
           this.trace.push({
@@ -393,6 +400,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       ReceiptShape: this.network?.receipts ?? 0,
       ReceiptPhase: this.network?.phase ?? "upload",
       ReceiptErrors: this.network?.errors ?? [],
+      PutStatus: this.network?.put ?? 204,
       FetchChoices: [this.caps.fetch],
       XhrChoices: [this.caps.xhr],
       FallbackChoices: [this.caps.fallback],
@@ -758,6 +766,8 @@ interface Network {
   receipts?: 1 | 2 | 3 | 4 | 5 | 7 | 8;
   errors?: number[];
   minimum?: number;
+  /** HTTP status of the PUT check; 0 drops the connection. Default 204. */
+  put?: number;
 }
 
 // Record browser inputs independently of the engine's
@@ -771,6 +781,12 @@ function stubNetwork(trace: TraceLine[], network: Network) {
   let stalled = false;
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const target = new URL(url);
+    if (init.method === "PUT") {
+      const status = network.put ?? 204;
+      trace.push({ k: "put", r: status, p: id(url) });
+      if (status === 0) throw new TypeError("connection reset");
+      return new Response(null, { status });
+    }
     if (target.pathname === "/receipts") {
       if (network.receipts === 7 && polls === 4 && !stalled) {
         stalled = true;
@@ -843,11 +859,13 @@ function stubNetwork(trace: TraceLine[], network: Network) {
           testId ??= id;
           if (!id || id !== testId) trace.push({ k: "invalid-id" });
         }
+        const method = command.type === "start-upload" && command.job.method;
         trace.push({
           k: "worker",
           r: 1,
           p: id(target),
           a: Number(workerId.split("-")[1]) + 1,
+          ...(method && { ps: [method] }),
         });
         const ready = () => this.emit({ type: "ready", workerId });
         const send = () => {
@@ -892,6 +910,20 @@ const networks: Record<string, Network> = {
     budget: 5000,
     mixed: true,
     receipts: 1,
+  },
+  "a refused PUT check moves every XHR worker to POST": {
+    phase: "upload",
+    budget: 5000,
+    mixed: true,
+    receipts: 1,
+    put: 405,
+  },
+  "a dropped PUT check moves every XHR worker to POST": {
+    phase: "upload",
+    budget: 5000,
+    mixed: true,
+    receipts: 1,
+    put: 0,
   },
   "a fast download scales its automatic cap from warmup": {
     phase: "download",

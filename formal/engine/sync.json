@@ -1,11 +1,11 @@
 {
   "coveredFiles": {
-    "packages/core/src/engine/SpeedTestEngine.ts": "7d76495d9eeb708b235c35a313efb7a76eec3d9c7c79689646ff15001096f445",
+    "packages/core/src/engine/SpeedTestEngine.ts": "4e4440e7b8a5c97c93b7967d0f631f52118e42330a86deb1a2cff21c45353df3",
     "packages/core/src/engine/lifecycle.ts": "00890d43084f212f5543252e14213d28dd30e62c38b7f3fec79fff06a778b01e",
-    "packages/core/src/engine/runHelpers.ts": "0c1b135e52fb34d0d566f2fd08323be0bf3a5e6a305a4004b265066157605093",
-    "packages/core/src/engine/phases.ts": "a93c50910c5d9c9cfa1085863c23a6e7c29cc289fd79987a5c7e115a15fe5b69",
+    "packages/core/src/engine/runHelpers.ts": "e7f0447f3a3806c62b0e2e0ea12ff147c91b40a3b26a359973fb33b97879c6cc",
+    "packages/core/src/engine/phases.ts": "0852a7a40cc3b5555969e872b71e60c8bfdac26eb7daa0c521cfc77bc5e9670d",
     "packages/core/src/engine/phaseResult.ts": "1d6b99fdf142d84888d95740d6457ede01905b23a2c4242b3bb420ddf7c4d7d8",
-    "packages/core/src/engine/throughputWorkers.ts": "75d469695f813024555ede15aa61b576670d222e760407933d6ff469d2e308a6",
+    "packages/core/src/engine/throughputWorkers.ts": "f832885d8af31327912dd9b5ed01e22e6576e0be5de9418ee96f385d656bae61",
     "packages/core/src/engine/phaseTargets.ts": "7d20f2fd662316cb49a79197f044d4496e88f684de2af0e4cb76754350e97bf6",
     "packages/core/src/engine/eventBus.ts": "9aebfc3d23a524b72afe6ae59a5f2b9d4a4956ea6ca2f9bf63e19a28e3270cd8",
     "packages/core/src/config/selection.ts": "565c24936d0ae5fcb8cf06181cf34d34ba194860f472c2bf3aa1a36832e48b64",
@@ -13,6 +13,7 @@
     "packages/core/src/engine/receipts.ts": "ddbfbd1a91c32dcaf9021124aa74d4c2b6c2fd61456d49344c1b0a6123d78e7e",
     "packages/core/src/sampling/measurementRun.ts": "464669312775f5d7146c48ed85fd6ab10378cefe543fa90485e6134b68340103",
     "packages/core/src/sampling/steadyState.ts": "a003fa7a459a8c39d80bd9da65c309629aaf00fddcf9689ad125a1a6d8bb642a",
-    "packages/core/src/engine/workerStartup.ts": "baf7fc6d4a7baa56a0a765046c7a7f5bd578449c85b83d37425d86159dc12001"
+    "packages/core/src/engine/workerStartup.ts": "baf7fc6d4a7baa56a0a765046c7a7f5bd578449c85b83d37425d86159dc12001",
+    "packages/core/src/upload/uploadMethod.ts": "90eb99e0d79870d9289f747110589d5a511f5a85e389fc6d4670d899e308ae25"
   }
 }

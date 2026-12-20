@@ -1,3 +1,4 @@
+import type { UploadMethod } from "../results/resultTypes";
 import { createByteReporter, type ByteReporter } from "../workers/byteBatcher";
 import { runMeasurementWorker } from "../workers/workerRuntime";
 import { nextAdaptiveUploadBytes } from "./uploadHelpers";
@@ -9,6 +10,7 @@ const MIN_XHR_CHUNK_MS = 500;
 const XHR_CHUNK_RTTS = 10;
 
 function sendChunk(
+  method: UploadMethod,
   target: string,
   blob: Blob,
   reporter: ByteReporter,
@@ -18,7 +20,7 @@ function sendChunk(
     const xhr = new XMLHttpRequest();
     register(xhr);
     let lastLoaded = 0;
-    xhr.open("POST", target, true);
+    xhr.open(method, target, true);
     xhr.upload.onprogress = (event) => {
       const delta = event.loaded - lastLoaded;
       if (delta > 0) {
@@ -44,8 +46,8 @@ function sendChunk(
 }
 
 runMeasurementWorker("start-upload", async (job, runtime) => {
-  const { payload } = job;
-  if (!payload) throw new Error("XHR upload needs the shared payload");
+  const { payload, method } = job;
+  if (!payload || !method) throw new Error("XHR upload needs the payload and method");
   const maxChunkBytes = payload.size;
   const minChunkBytes = Math.min(maxChunkBytes, MIN_XHR_CHUNK_BYTES);
   const targetMs = Math.max(MIN_XHR_CHUNK_MS, XHR_CHUNK_RTTS * (job.idleRttMs ?? 0));
@@ -68,7 +70,7 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
     while (!runtime.stopped) {
       const blob = payload.slice(0, currentChunkBytes, "application/octet-stream");
       const startedAt = performance.now();
-      await sendChunk(job.target, blob, reporter, (xhr) => {
+      await sendChunk(method, job.target, blob, reporter, (xhr) => {
         activeXhr = xhr;
       });
       if (!runtime.stopped) {

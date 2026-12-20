@@ -40,8 +40,9 @@ a restart. A malformed file answers `/comet.config.json` with a 500 naming it.
 - Download (`targets.download`'s path, default `/speedtest/download/large.bin`):
   64 MiB of bytes.
 - Upload (`targets.upload`'s path, default `/speedtest/upload`): drains
-  `POST`/`PUT` bodies and answers 204; `GET`/`HEAD` answer 204. Uploads the
-  browser aborts end quietly.
+  `PUT`/`POST` bodies and answers 204; `GET`/`HEAD` answer 204. Uploads the
+  browser aborts end quietly. XHR uploads use `PUT` here; see
+  [upload method](../../docs/library/config.md#upload-method).
 - `GET /speedtest/upload/receipts?cometTest=<id>` reports the cumulative payload
   bytes read for the ID across uploads, the latest read time and the current
   server time. The mock advertises this path as `targets.uploadReceipts`.

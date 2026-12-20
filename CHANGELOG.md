@@ -12,6 +12,7 @@
 - When the whole-test deadline cuts an upload short, receipt bins now start after the usual 3-second warmup instead of 2 seconds. A draining speed boost no longer enters the reading.
 - When upload latency stays within 3% of idle, packet loss set the upload speed. Comet sets `diagnostics.lossLimited` and the widget shows `content.lossLimitedNote`.
 - `SpeedTestWidget` now accepts [`beforeStart`](docs/library/README.md#check-a-session-before-starting) to approve or decline each run. The check times out after 10 seconds by default. Set `beforeStartTimeoutMs` to change the limit.
+- XHR uploads use PUT instead of POST when one PUT succeeds before the workers start. WebKit on Linux (WPE and WebKitGTK) opens a new connection for every XHR POST, which read uploads 20% to 74% low; with PUT they read 0.1% to 5.7% low. If that first PUT fails in any way, the whole test uses POST, so POST-only servers keep working, one request slower to start. Upload endpoints should accept PUT and POST with the same body and list PUT in `Access-Control-Allow-Methods`. Diagnostics report `uploadMethod` and `uploadMethodFallback`. Real Safari (CFNetwork) is untested.
 - Set `targets.downloadReceipts` to count downloads at the server, SACKed data included, so data the receiver holds back after a loss no longer skews long, lossy paths. Diagnostics report `downloadCounting`, `downloadCountingFallback` and `downloadReceiptsStartMs`. Download requests carry `cometTest` in place of `cometRun`, and `UploadCountingFallback` is now `CountingFallback`.
 
 ## 0.6.0 - 2026-12-20
