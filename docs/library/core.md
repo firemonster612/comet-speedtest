@@ -1,7 +1,7 @@
 # @comet-speedtest/core
 
 `@comet-speedtest/core` runs a browser speed test and returns a typed result. It
-owns the run lifecycle so you do not have to: idle latency, target reachability,
+owns the run lifecycle so you do not have to: target reachability, idle latency,
 download throughput, upload throughput, latency under load, bufferbloat grading,
 diagnostics, and final scoring. You bring the configuration and the UI; the
 package does the measurement.
@@ -539,8 +539,10 @@ fetch-stream again. When the retry fails too, the problem was not the transport
 fetch-stream again.
 
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
-  flags a run that lost origins.
+  flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
+  `measuredFromWarmup: true` means the cap left no measured window and the
+  estimator used the available warmup data.
 - `workersRequested` / `workersStarted` - parallel worker counts per direction.
 - `capabilityReport` - which browser features were available (streaming, workers,
   abort support). `fetchRequestStreaming` is true only when the browser really

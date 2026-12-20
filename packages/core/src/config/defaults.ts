@@ -3,6 +3,16 @@ import type { RuntimeConfig } from "./runtimeConfig";
 export const minimumDefaultWorkers = 4;
 export const maxWorkers = 32;
 
+export function defaultMaxBytes(): number {
+  type NetworkNavigator = Navigator & {
+    connection?: { saveData?: boolean; type?: string };
+  };
+  const connection = (globalThis.navigator as NetworkNavigator | undefined)?.connection;
+  return connection?.saveData === true || connection?.type === "cellular"
+    ? 250_000_000
+    : 1_000_000_000;
+}
+
 export const defaultRuntimeConfig: RuntimeConfig = {
   brand: {
     name: "Comet",
@@ -60,13 +70,11 @@ export const defaultRuntimeConfig: RuntimeConfig = {
   targetSelection: null,
   test: {
     download: {
-      maxBytes: 1_000_000_000,
       transport: "auto",
       maxDurationMs: null,
       firstByteTimeoutMs: 3000,
     },
     upload: {
-      maxBytes: 1_000_000_000,
       transport: "auto",
       allowFallback: true,
       fallbackTransport: "xhr-chunked",

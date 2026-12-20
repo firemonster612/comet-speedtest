@@ -5,16 +5,16 @@
 ### Transport and data use
 
 - Download and upload accept ordered URL lists. Round 1 passed 55 of 72 condition-direction pairs on eight HTTP/2 ports, up from 46 on one.
-- Comet probes each data origin after idle latency and reports blocked ports in diagnostics and the widget. Round 1 still passed 50 pairs with two ports.
+- Before idle latency, Comet probes all selected origins in parallel with the configured latency method and timeout. A blocked latency port falls back to the first reachable download URL. Diagnostics and the widget flag restricted runs. Round 1 still passed 50 pairs with two ports.
 - Workers cycle through reachable URLs, defaulting to one per reachable origin with a minimum of four and a maximum of 32. Round 2 needed 32 uploads to reach 1 Gbit/s link accuracy at 0.1% loss.
 - Fetch uploads stream from the first request. At 50 Mbit/s and 200 ms RTT, round 1 mean upload rose from 14.9 to 41.3 Mbit/s.
 - The first-byte deadline now allows at least 20 idle RTTs when enabled. Round 2 observed a successful 4.8-second startup at 600 ms RTT.
 - A separate latency origin kept probes off busy connections in round 1, cutting median error against ping from roughly 150 ms to 2 ms.
-- The default sampling schedule stays at 18 seconds per phase. Round 2's 30-second trial averaged 3.06 GB per run. Each phase now stops at 1 GB of reported data, or 250 MB on cellular or Save-Data connections. Set `maxBytes` to `null` to opt out.
+- The default sampling schedule stays at 18 seconds per phase. Round 2's 30-second trial averaged 3.06 GB per run. The default cap is 1 GB per phase, or 250 MB on cellular or Save-Data connections. Set `maxBytes` to override it or `null` to opt out. If the cap ends warmup early, Comet reports the available data and sets `measuredFromWarmup`.
 
 ### Breaking TypeScript changes
 
-- Normalized download and upload targets are arrays. Omitted worker counts resolve at run time. Hand-built diagnostics now need `origins`, `restricted` and `dataLimit`.
+- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `origins`, `restricted` and `dataLimit`.
 
 - `SpeedTestState` is now a readonly union keyed by `status`. All snapshot
   fields and runtime values stay the same. A complete snapshot requires a

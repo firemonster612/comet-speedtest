@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -346,8 +346,7 @@
-         signal.aborted ||
-         plan.dataLimit.reached ||
-         uploadTransport !== "fetch-stream" ||
+@@ -326,8 +326,7 @@
+         request.signal.aborted ||
+         request.progress.dataLimit.reached ||
+         request.uploadTransport !== "fetch-stream" ||
 -        !this.config.test.upload.allowFallback ||
 -        !diagnostics.capabilityReport.xhrUpload
 +        !this.config.test.upload.allowFallback

@@ -186,7 +186,8 @@ export interface NormalizedDownloadThroughputConfig {
   workers?: number;
   transport: DownloadTransportPreference;
   maxDurationMs: number | null;
-  maxBytes: number | null;
+  /** Omitted until the run checks for cellular or Save-Data. */
+  maxBytes?: number | null;
   firstByteTimeoutMs: number;
 }
 
@@ -199,7 +200,8 @@ export interface NormalizedUploadThroughputConfig {
   fallbackChunkSizeBytes: number;
   streamChunkSizeBytes: number;
   maxDurationMs: number | null;
-  maxBytes: number | null;
+  /** Omitted until the run checks for cellular or Save-Data. */
+  maxBytes?: number | null;
   firstByteTimeoutMs: number;
 }
 

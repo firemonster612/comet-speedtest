@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -299,7 +299,7 @@
+@@ -295,7 +295,7 @@
      const emit: PhaseEventSink = {
        sample: (sample) => open && this.emitSample(sample),
        window: (window) => open && this.emitEvent({ type: "window", window }),
@@ -9,4 +9,4 @@ diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/eng
 +      latency: (sample) => this.emitLatency(sample),
      };
      try {
-       if (this.adapter) {
+       if (!this.adapter) return await runWorkerPhase({ ...request, emit });

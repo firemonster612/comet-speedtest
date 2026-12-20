@@ -54,11 +54,11 @@ function runDownload(options: {
     phase: "download",
     config,
     runId: "run-1",
-    plan: {
+    workerTargets: config.targets.download,
+    idleRttMs: 0,
+    latencyTarget: config.targets.latency,
+    progress: {
       origins: { advertised: 1, reachable: 1, used: 0 },
-      workerTargets: config.targets.download,
-      idleRttMs: 0,
-      latencyTarget: config.targets.latency,
       dataLimit: { maxBytes: null, reached: false },
       bytesReported: 0,
     },

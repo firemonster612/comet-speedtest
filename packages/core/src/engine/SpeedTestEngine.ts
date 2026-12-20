@@ -37,10 +37,11 @@ import {
 import {
   type DeterministicPhaseAdapter,
   type PhaseEventSink,
+  type WorkerPhaseOptions,
   type ThroughputPhaseResult,
   runWorkerPhase,
 } from "./phases";
-import { planPhases, probeOrigins, type PhasePlan } from "./phaseTargets";
+import { countOrigins, planPhases, probeOrigins } from "./phaseTargets";
 import {
   buildFailureOutcome,
   buildSuccessResult,
@@ -51,6 +52,8 @@ import {
   resolveRunTransports,
   transportMissingError,
 } from "./runHelpers";
+
+type PhaseRequest = Omit<WorkerPhaseOptions, "emit">;
 
 export interface SpeedTestEngineOptions {
   baseUrl?: string;
@@ -126,9 +129,16 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.measurementBasis = measurementBasisFor(transports.actual);
       diagnostics.fallbackReasons = transports.fallbackReasons;
 
+      const { signal } = controller;
+      const blocked =
+        this.config.test.latency.reachabilityCheck && !this.adapter
+          ? await probeOrigins(this.config, selection, signal)
+          : new Map<string, string>();
+      const targets = planPhases(this.config, diagnostics, blocked);
+
       if (selection.phases.includes("idle-latency")) {
-        this.enterPhase("idle-latency", controller.signal);
-        idleResult = await this.runIdleLatency(controller.signal);
+        this.enterPhase("idle-latency", signal);
+        idleResult = await this.runIdleLatency(targets.latency, signal);
         this.emitEvent({
           type: "phase-complete",
           phase: "idle-latency",
@@ -136,27 +146,30 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         });
       }
 
-      const idleRttMs = idleResult?.medianMs ?? 0;
-      const blocked =
-        this.config.test.latency.reachabilityCheck && !this.adapter
-          ? await probeOrigins(this.config, selection, idleRttMs, controller.signal)
-          : new Map<string, string>();
-      const plans = planPhases(this.config, diagnostics, idleRttMs, blocked);
+      const request = (phase: ThroughputPhase): PhaseRequest => {
+        const transport = transports.actual[phase];
+        if (!transport) throw transportMissingError(phase);
+        return {
+          phase,
+          config: this.config,
+          runId,
+          signal,
+          uploadTransport: transport,
+          loadedLatency: selection.loadedLatency[phase],
+          workerTargets: targets[phase],
+          latencyTarget: targets.latency,
+          idleRttMs: idleResult?.medianMs ?? 0,
+          progress: {
+            origins: diagnostics.origins[phase],
+            dataLimit: diagnostics.dataLimit[phase],
+            bytesReported: 0,
+          },
+        };
+      };
 
       if (selection.phases.includes("download")) {
-        const downloadTransport = transports.actual.download;
-        if (!downloadTransport) {
-          throw transportMissingError("download");
-        }
-        this.enterPhase("download", controller.signal);
-        downloadResult = await this.runThroughput(
-          "download",
-          runId,
-          downloadTransport,
-          selection.loadedLatency.download,
-          plans.download,
-          controller.signal,
-        );
+        this.enterPhase("download", signal);
+        downloadResult = await this.runThroughput(request("download"));
         diagnostics.workersStarted.download = downloadResult.workersStarted;
         diagnostics.httpProtocol.download = downloadResult.httpProtocol ?? null;
         diagnostics.errors.push(...downloadResult.workerErrors);
@@ -168,18 +181,10 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       }
 
       if (selection.phases.includes("upload")) {
-        const uploadTransport = transports.actual.upload;
-        if (!uploadTransport) {
-          throw transportMissingError("upload");
-        }
-        this.enterPhase("upload", controller.signal);
+        this.enterPhase("upload", signal);
         uploadResult = await this.runUploadWithRuntimeFallback(
-          runId,
-          uploadTransport,
-          selection.loadedLatency.upload,
-          plans.upload,
+          request("upload"),
           diagnostics,
-          controller.signal,
         );
         diagnostics.workersStarted.upload = uploadResult.workersStarted;
         diagnostics.httpProtocol.upload = uploadResult.httpProtocol ?? null;
@@ -266,7 +271,10 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     return cloneSpeedTestState(this.state);
   }
 
-  private async runIdleLatency(signal: AbortSignal): Promise<LatencyResult> {
+  private async runIdleLatency(
+    target: string,
+    signal: AbortSignal,
+  ): Promise<LatencyResult> {
     let open = true;
     const emit = (sample: LatencySample): void => {
       if (open) {
@@ -276,25 +284,13 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     try {
       return await (this.adapter
         ? this.adapter.runIdleLatency({ config: this.config, signal, emit })
-        : runIdleLatency(
-            this.config.targets.latency,
-            this.config.test.latency,
-            emit,
-            signal,
-          ));
+        : runIdleLatency(target, this.config.test.latency, emit, signal));
     } finally {
       open = false;
     }
   }
 
-  private async runThroughput(
-    phase: "download" | "upload",
-    runId: string,
-    uploadTransport: "fetch-stream" | "xhr-chunked",
-    loadedLatency: boolean,
-    plan: PhasePlan,
-    signal: AbortSignal,
-  ) {
+  private async runThroughput(request: PhaseRequest) {
     let open = true;
     const emit: PhaseEventSink = {
       sample: (sample) => open && this.emitSample(sample),
@@ -302,50 +298,34 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       latency: (sample) => open && this.emitLatency(sample),
     };
     try {
-      if (this.adapter) {
-        plan.origins.used = new Set(
-          plan.workerTargets.map((url) => new URL(url).origin),
-        ).size;
-      }
-      const options = {
+      if (!this.adapter) return await runWorkerPhase({ ...request, emit });
+      const { phase, config, signal, loadedLatency, workerTargets } = request;
+      request.progress.origins.used = countOrigins(workerTargets);
+      return await this.adapter.runPhase({
         phase,
-        config: this.config,
+        config,
         signal,
         loadedLatency,
+        workerTargets,
         emit,
-        workerTargets: plan.workerTargets,
-      };
-      return await (this.adapter
-        ? this.adapter.runPhase(options)
-        : runWorkerPhase({ ...options, runId, uploadTransport, plan }));
+      });
     } finally {
       open = false;
     }
   }
 
   private async runUploadWithRuntimeFallback(
-    runId: string,
-    uploadTransport: "fetch-stream" | "xhr-chunked",
-    loadedLatency: boolean,
-    plan: PhasePlan,
+    request: PhaseRequest,
     diagnostics: SpeedTestDiagnostics,
-    signal: AbortSignal,
   ) {
     const { latestSample, latestLatencySample } = this.state;
     try {
-      return await this.runThroughput(
-        "upload",
-        runId,
-        uploadTransport,
-        loadedLatency,
-        plan,
-        signal,
-      );
+      return await this.runThroughput(request);
     } catch (error) {
       if (
-        signal.aborted ||
-        plan.dataLimit.reached ||
-        uploadTransport !== "fetch-stream" ||
+        request.signal.aborted ||
+        request.progress.dataLimit.reached ||
+        request.uploadTransport !== "fetch-stream" ||
         !this.config.test.upload.allowFallback ||
         !diagnostics.capabilityReport.xhrUpload
       ) {
@@ -358,14 +338,10 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.fallbackReasons.push(reason);
       this.state = updateProgress(this.state, { latestSample, latestLatencySample });
       this.emitEvent({ type: "phase-reset", phase: "upload", reason });
-      const upload = await this.runThroughput(
-        "upload",
-        runId,
-        "xhr-chunked",
-        loadedLatency,
-        plan,
-        signal,
-      );
+      const upload = await this.runThroughput({
+        ...request,
+        uploadTransport: "xhr-chunked",
+      });
       this.fetchUploadFailure = failure;
       return upload;
     }

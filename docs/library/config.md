@@ -268,14 +268,15 @@ each cross-origin endpoint.
 
 ### Reachability and restricted results
 
-After idle latency, Comet sends a HEAD request to each distinct data origin
-in parallel. It uses the first selected URL on that origin. Any HTTP response
-proves connectivity, including a 405 from a POST-only endpoint. The timeout
-is four times the median idle RTT, bounded to 1–3 seconds. Without an idle
-reading it uses one second. A separate latency endpoint uses its configured
-method and timeout. For multi-URL phases, a blocked latency port leaves the
-data test available. Loaded probes use the first reachable phase URL in
-that case.
+Before idle latency, Comet probes each distinct origin needed for the run
+in parallel, including the latency origin. It uses the first selected URL on
+each origin and the same `test.latency.method` and `test.latency.timeoutMs`
+for all requests (HEAD and 2500 ms by default). Any HTTP response proves
+connectivity, including a 405 from a POST-only endpoint.
+
+If the latency origin is blocked, idle and loaded latency use the first
+reachable download URL. An upload-only run uses the first reachable upload
+URL instead. Either fallback marks the run as restricted.
 
 Comet skips origins that time out or fail at the network or CORS layer for
 this run. It checks again on the next run. If a selected phase loses all its
@@ -414,17 +415,21 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
   window. The default sampling schedule takes 18 seconds per phase.
 - `maxBytes` defaults to 1,000,000,000 bytes per phase. If
   `navigator.connection.saveData` is true or `navigator.connection.type` is
-  `"cellular"`, Comet limits the budget to 250,000,000 bytes or the configured
-  amount, whichever is smaller. Set `null` to disable the cap on any network.
+  `"cellular"`, the default drops to 250,000,000 bytes. An explicit number
+  overrides either default. Set `null` to disable the cap on any network.
   The counter includes warmup and any failed streaming upload before an XHR
   retry. Workers report in batches, so bytes already in flight can put actual
   data use above the limit.
 
-At either limit, the estimator uses the measured windows available. A phase
-without a measured window fails. `diagnostics.dataLimit.download` and
-`.upload` record the effective `maxBytes` and whether the cap ended the phase
-(`reached`). The widget shows `content.dataLimitNotice` once if either cap
-ended a phase.
+The estimator uses the measured windows available. If a byte cap leaves
+none, Comet estimates throughput from the available windows, including
+warmup and a short final window. The phase's `diagnostics.dataLimit` entry
+sets `measuredFromWarmup: true` in that case. A duration limit alone still
+requires a measured window.
+
+`diagnostics.dataLimit.download` and `.upload` report the effective
+`maxBytes` and whether the cap ended the phase (`reached`). The widget shows
+`content.dataLimitNotice` once if either cap ended a phase.
 
 Other settings include the sampling schedule and latency probes.
 

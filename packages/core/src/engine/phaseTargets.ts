@@ -10,36 +10,17 @@ import type {
   ThroughputPhase,
 } from "../results/resultTypes";
 
-export interface PhasePlan {
-  workerTargets: string[];
-  origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
-  idleRttMs: number;
-  latencyTarget: string;
-  dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
-  bytesReported: number;
-}
-
-export function dataLimit(maxBytes: number | null): PhasePlan["dataLimit"] {
-  type NetworkNavigator = Navigator & {
-    connection?: { saveData?: boolean; type?: string };
-  };
-  const connection = (globalThis.navigator as NetworkNavigator | undefined)?.connection;
-  const conservative = connection?.saveData === true || connection?.type === "cellular";
-  return {
-    maxBytes:
-      conservative && maxBytes !== null ? Math.min(maxBytes, 250_000_000) : maxBytes,
-    reached: false,
-  };
-}
-
 function origin(url: string): string {
   return new URL(url).origin;
+}
+
+export function countOrigins(urls: string[]): number {
+  return new Set(urls.map(origin)).size;
 }
 
 export async function probeOrigins(
   config: NormalizedSpeedTestConfig,
   selection: NormalizedTestSelectionConfig,
-  idleRttMs: number,
   signal: AbortSignal,
 ): Promise<Map<string, string>> {
   signal.throwIfAborted();
@@ -61,43 +42,27 @@ export async function probeOrigins(
         : selection.loadedLatency[phase],
     );
   if (checkLatency) targets.set(latencyOrigin, config.targets.latency);
-  const timeoutMs = Math.min(3000, Math.max(1000, Math.ceil(4 * idleRttMs)));
   const blocked = new Map<string, string>();
   await Promise.all(
     [...targets].map(async ([key, url]) => {
-      const probe = await probeReachability(
-        url,
-        checkLatency && key === latencyOrigin
-          ? latency
-          : { ...latency, method: "HEAD", timeoutMs },
-        signal,
-      );
+      const probe = await probeReachability(url, latency, signal);
       if (!probe.reachable) blocked.set(key, probe.reason ?? "no response");
     }),
   );
-  // On networks that only allow 443, the dedicated probe port can be
-  // blocked alongside the extra data ports. Keep the single-URL gate.
-  const multiple = selection.phases.some(
-    (phase) => phase !== "idle-latency" && config.targets[phase].length > 1,
-  );
-  if (checkLatency && blocked.has(latencyOrigin) && !multiple) {
-    throw unreachable(config.targets.latency, blocked.get(latencyOrigin));
-  }
   return blocked;
 }
 
 export function planPhases(
   config: NormalizedSpeedTestConfig,
   diagnostics: SpeedTestDiagnostics,
-  idleRttMs: number,
   blocked: Map<string, string>,
-): Record<ThroughputPhase, PhasePlan> {
-  function plan(phase: ThroughputPhase): PhasePlan {
+) {
+  function plan(phase: ThroughputPhase): string[] {
     const advertised = diagnostics.testSelection.phases.includes(phase)
       ? config.targets[phase]
       : [];
     const urls = advertised.filter((url) => !blocked.has(origin(url)));
-    const reachable = new Set(urls.map(origin)).size;
+    const reachable = countOrigins(urls);
     const count =
       reachable === 0
         ? 0
@@ -109,33 +74,27 @@ export function planPhases(
     );
     diagnostics.workersRequested[phase] = count;
     diagnostics.origins[phase] = {
-      advertised: new Set(advertised.map(origin)).size,
+      advertised: countOrigins(advertised),
       reachable,
       used: 0,
     };
-    return {
-      workerTargets,
-      origins: diagnostics.origins[phase],
-      idleRttMs,
-      latencyTarget: blocked.has(origin(config.targets.latency))
-        ? (urls[0] ?? config.targets.latency)
-        : config.targets.latency,
-      dataLimit: diagnostics.dataLimit[phase],
-      bytesReported: 0,
-    };
+    return workerTargets;
   }
-  const plans = { download: plan("download"), upload: plan("upload") };
-  diagnostics.restricted = Object.values(diagnostics.origins).some(
-    ({ reachable, advertised }) => reachable < advertised,
-  );
+  const targets = { download: plan("download"), upload: plan("upload") };
+  diagnostics.restricted = blocked.size > 0;
   for (const phase of diagnostics.testSelection.phases) {
     if (phase === "idle-latency") continue;
-    if (!plans[phase].workerTargets.length) {
+    if (!targets[phase].length) {
       const target = config.targets[phase][0]!;
       throw unreachable(target, blocked.get(origin(target)));
     }
   }
-  return plans;
+  const latency = config.targets.latency;
+  const reason = blocked.get(origin(latency));
+  if (reason === undefined) return { ...targets, latency };
+  const fallback = targets.download[0] ?? targets.upload[0];
+  if (!fallback) throw unreachable(latency, reason);
+  return { ...targets, latency: fallback };
 }
 
 function unreachable(target: string, reason: string | undefined): SpeedTestError {

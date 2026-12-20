@@ -1,4 +1,9 @@
-import { defaultRuntimeConfig, minimumDefaultWorkers, maxWorkers } from "./defaults";
+import {
+  defaultMaxBytes,
+  defaultRuntimeConfig,
+  minimumDefaultWorkers,
+  maxWorkers,
+} from "./defaults";
 
 /**
  * Single source of truth for the tunable `test` section fields.
@@ -362,6 +367,7 @@ export function testSectionKeys(section: TestSection): string[] {
 export function testFieldDefault(
   spec: TestFieldSpec,
 ): number | string | boolean | null {
+  if (spec.key === "maxBytes") return defaultMaxBytes();
   if (spec.key === "workers") return minimumDefaultWorkers;
   const section = defaultRuntimeConfig.test?.[spec.section] as
     | Record<string, number | string | boolean | null>

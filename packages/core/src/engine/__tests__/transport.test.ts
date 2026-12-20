@@ -4,7 +4,10 @@ import type { RuntimeDownloadThroughputConfig } from "../../config";
 import { createTestSpeedTest } from "../../testing";
 import type { WorkerCommand, WorkerEvent } from "../../workers/workerProtocol";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const a = "https://a.test/d";
 const b = "https://b.test/d";
@@ -39,6 +42,7 @@ function download(
   target: string | string[],
   options: RuntimeDownloadThroughputConfig = {},
   warmupWindowCount = 0,
+  samplesPerWindow = 1,
 ) {
   const starts = stubDownloadWorkers();
   vi.stubGlobal("fetch", async (url: string) => {
@@ -52,7 +56,7 @@ function download(
       download: options,
       sampling: {
         intervalMs: 100,
-        samplesPerWindow: 1,
+        samplesPerWindow,
         warmupWindowCount,
         measuredWindowCount: 2,
       },
@@ -145,24 +149,99 @@ it("respects an explicit opt-out on cellular connections", async () => {
   });
 });
 
-it("identifies a byte limit reached before a measured window", async () => {
-  const { engine } = download(a, { maxBytes: 1000 }, 2);
-  expect(await engine.run()).toMatchObject({
-    ok: false,
-    error: { code: "download-failed", message: expect.stringContaining("maxBytes") },
-    partial: { diagnostics: { dataLimit: { download: { reached: true } } } },
+it("uses the partial warmup window if the cap ends the phase immediately", async () => {
+  const { engine, starts } = download([a, b], { maxBytes: 1000 }, 2, 4);
+  const outcome = await engine.run();
+  expect(outcome).toMatchObject({
+    ok: true,
+    result: {
+      download: { bytesTransferred: 1000, windows: [{ sampleCount: 1, warmup: true }] },
+      diagnostics: {
+        origins: { download: { used: 1 } },
+        dataLimit: { download: { reached: true, measuredFromWarmup: true } },
+      },
+    },
   });
+  expect(outcome.ok && outcome.result.download?.bitsPerSecond).toBeGreaterThan(0);
+  expect(starts).toEqual([a]);
 });
 
-it("continues on 443 when the extra data and latency ports are blocked", async () => {
+it("uses the latency method and timeout before idle latency", async () => {
+  vi.useFakeTimers();
+  stubDownloadWorkers();
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+    requests.push(init.method!);
+    return new Promise((resolve, reject) => {
+      setTimeout(() => resolve(new Response(null, { status: 204 })), 1500);
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+    });
+  });
+  const engine = createTestSpeedTest({
+    targets: { download: a, upload: "/unused" },
+    test: {
+      selection: { phases: ["idle-latency", "download"], loadedLatency: false },
+      latency: { method: "GET", idleRequests: 1 },
+      download: { maxBytes: 1000 },
+    },
+  });
+  const run = engine.run();
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(requests).toEqual(["GET", "GET"]);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(await run).toMatchObject({ ok: true });
+});
+
+it("fails a dead server after one timeout without taking idle samples", async () => {
+  vi.useFakeTimers();
+  stubDownloadWorkers();
+  const fetch = vi.fn(
+    (_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      }),
+  );
+  vi.stubGlobal("fetch", fetch);
+  const engine = createTestSpeedTest({ targets: { download: a, upload: a } });
+  const run = engine.run();
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(await run).toMatchObject({ ok: false, error: { code: "target-unreachable" } });
+});
+
+it("wakes the sampler without AbortSignal.any", async () => {
+  const any = AbortSignal.any;
+  Reflect.set(AbortSignal, "any", undefined);
+  try {
+    expect(await download(a, { maxBytes: 1000 }).engine.run()).toMatchObject({
+      ok: true,
+    });
+  } finally {
+    Reflect.set(AbortSignal, "any", any);
+  }
+});
+
+it.each([{ type: "cellular" }, { saveData: true }])(
+  "preserves explicit byte limits with %j",
+  async (connection) => {
+    vi.stubGlobal("navigator", { connection });
+    const maxBytes = 1_000_000_000;
+    expect(await download(a, { maxBytes }).engine.run()).toMatchObject({
+      ok: true,
+      result: { diagnostics: { dataLimit: { download: { maxBytes } } } },
+    });
+  },
+);
+
+it("uses the first reachable download for idle latency when only the latency port is blocked", async () => {
   const starts = stubDownloadWorkers();
   vi.stubGlobal("fetch", async (url: string) => {
-    if (url !== a) throw new TypeError("blocked");
+    if (url !== a && url !== b) throw new TypeError("blocked");
     return new Response(null, { status: 204 });
   });
   const engine = createTestSpeedTest({
     targets: {
-      download: [a, "https://a.test:8444/d"],
+      download: [a, b],
       upload: "/unused",
       latency: "https://a.test:8452/ping",
     },
@@ -176,11 +255,12 @@ it("continues on 443 when the extra data and latency ports are blocked", async (
   expect(await engine.run()).toMatchObject({
     ok: true,
     result: {
+      latency: { idle: { samples: [{ ok: true }] } },
       diagnostics: {
         restricted: true,
-        origins: { download: { advertised: 2, reachable: 1, used: 1 } },
+        origins: { download: { advertised: 2, reachable: 2, used: 2 } },
       },
     },
   });
-  expect(starts).toEqual([a, a, a, a]);
+  expect(starts).toEqual([a, b, a, b]);
 });

@@ -299,12 +299,7 @@ describe("@comet-speedtest/core engine integration", () => {
         },
         test: testOverrides,
       });
-      await probeOrigins(
-        config,
-        config.test.selection,
-        0,
-        new AbortController().signal,
-      );
+      await probeOrigins(config, config.test.selection, new AbortController().signal);
       expect(probed).toEqual(expected.map((url) => expect.stringContaining(url)));
     } finally {
       vi.unstubAllGlobals();

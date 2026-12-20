@@ -1,0 +1,11 @@
+diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
+--- a/packages/core/src/engine/SpeedTestEngine.ts
++++ b/packages/core/src/engine/SpeedTestEngine.ts
+@@ -324,7 +324,6 @@
+     } catch (error) {
+       if (
+         request.signal.aborted ||
+-        request.progress.dataLimit.reached ||
+         request.uploadTransport !== "fetch-stream" ||
+         !this.config.test.upload.allowFallback ||
+         !diagnostics.capabilityReport.xhrUpload

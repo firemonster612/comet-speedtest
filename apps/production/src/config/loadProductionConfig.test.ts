@@ -24,7 +24,7 @@ describe("loadProductionConfig", () => {
 
     expect(config.diagnostics.source).toBe("/comet.config.json");
     expect(config.targets.download).toEqual(["http://localhost:3000/download.bin"]);
-    expect(config.test.download.maxBytes).toBe(1_000_000_000);
+    expect(config.test.download.maxBytes).toBeUndefined();
   });
 
   it("surfaces load failures before the widget is rendered", async () => {

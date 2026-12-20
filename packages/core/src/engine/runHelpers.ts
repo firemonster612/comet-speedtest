@@ -3,6 +3,7 @@ import {
   type NormalizedSpeedTestConfig,
   type NormalizedTestSelectionConfig,
 } from "../config";
+import { defaultMaxBytes } from "../config/defaults";
 import { gradeBufferbloat } from "../results/bufferbloat";
 import type {
   CapabilityReport,
@@ -19,7 +20,10 @@ import type {
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
 import { toSpeedTestError } from "./lifecycle";
 import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phases";
-import { dataLimit } from "./phaseTargets";
+
+function dataLimit(maxBytes: number | null = defaultMaxBytes()) {
+  return { maxBytes, reached: false };
+}
 
 export function createRunDiagnostics(input: {
   config: NormalizedSpeedTestConfig;

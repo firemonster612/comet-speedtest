@@ -34,8 +34,8 @@
     {
       "property": "OneTerminalPerRun",
       "change": "an adapter result that arrives after the run settled is still handled",
-      "find": "PhaseOk(r) ==\n  /\\ pc[r] = \"phase\"",
-      "replace": "PhaseOk(r) ==\n  /\\ pc[r] \\in {\"phase\", \"settled\"}"
+      "find": "PhaseComplete(r, kind) ==\n  /\\ pc[r] = \"phase\"",
+      "replace": "PhaseComplete(r, kind) ==\n  /\\ pc[r] \\in {\"phase\", \"settled\"}"
     },
     {
       "property": "ReleasedBeforeTerminal",
@@ -170,6 +170,36 @@
       "change": "A stopped run's outcome is reported as a failure, not aborted.",
       "patch": "patches/stopped-run-reported-as-failure.patch",
       "scenario": "stop from the finalize listener"
+    },
+    {
+      "kind": "mutation",
+      "change": "A blocked latency origin fails the run even with reachable downloads.",
+      "patch": "patches/latency-gate-ignores-multiple.patch",
+      "scenario": "blocked latency falls back to the first reachable download"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed stream retries after exhausting the upload budget.",
+      "patch": "patches/limit-allows-upload-fallback.patch",
+      "scenario": "failed streams cannot retry after exhausting the upload budget"
+    },
+    {
+      "kind": "mutation",
+      "change": "The sampler continues after reaching the byte limit.",
+      "patch": "patches/limit-does-not-end-loop.patch",
+      "scenario": "upload reaches its cap during warmup"
+    },
+    {
+      "kind": "mutation",
+      "change": "Waking the sampler at the byte limit throws.",
+      "patch": "patches/limit-wake-throws.patch",
+      "scenario": "upload reaches its cap during warmup"
+    },
+    {
+      "kind": "mutation",
+      "change": "Workers start after the phase reaches its byte limit.",
+      "patch": "patches/workers-start-after-limit.patch",
+      "scenario": "upload reaches its cap during warmup"
     }
   ]
 }

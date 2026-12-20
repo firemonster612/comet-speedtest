@@ -130,6 +130,10 @@ describe("buildRuntimeConfigJsonSchema", () => {
     for (const field of testFieldSchema) {
       const node = testProps[field.section]?.properties[field.key];
       expect(node, `schema missing test.${field.section}.${field.key}`).toBeDefined();
+      if (field.key === "workers") {
+        expect(node).not.toHaveProperty("default");
+        expect(node?.description).toContain("reachable");
+      }
       if (field.min !== undefined) {
         expect(node?.minimum).toBe(field.min);
       }

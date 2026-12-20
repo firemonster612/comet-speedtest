@@ -1,7 +1,7 @@
 # @comet-speedtest/core
 
 Browser-first speed-test engine for custom clients. The package owns the run
-lifecycle: idle latency, target reachability, download throughput, upload
+lifecycle: target reachability, idle latency, download throughput, upload
 throughput, latency under load, bufferbloat grading, diagnostics, and final
 scoring. It also owns the runtime config (`comet.config.json`): loading,
 validation, normalization, export, and its JSON Schema. You bring the config and

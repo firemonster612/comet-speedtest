@@ -25,7 +25,7 @@
 (*                                                                         *)
 (* Abstractions: an adapter phase (or the worker phase it stands for) ends *)
 (* in success or failure at any time, aborted or not; idle latency has no  *)
-(* fallback. Failed probes settle before the first throughput phase.      *)
+(* fallback. Failed probes settle before the first selected phase.        *)
 (* EngineTrace expands successful probes into worker assignments. Byte   *)
 (* limits are an early phase settlement. Transports are "auto".           *)
 (***************************************************************************)
@@ -220,11 +220,10 @@ Reject(r) ==
 \* The engine calling the adapter: runIdleLatency or runPhase (attempt a).
 Invoke(r, p, a) == [Obs("invoke", r, p) EXCEPT !.a = a]
 
-\* A selected phase has no reachable data origin. Keep any idle result,
-\* without entering a data phase or trying the upload fallback.
+\* The preflight check failed before the first selected phase.
 NoTargets(r) ==
   /\ pc[r] = "started" /\ ~ab[r]
-  /\ NextPhase(r) \in Throughput /\ entered[r] \cap Throughput = {}
+  /\ entered[r] = {}
   /\ ("upload" \in sel[r] => tr[r] # "none")
   /\ SettleState(r, "error", done[r])
   /\ out' = <<Obs("target-unreachable", r, ""), Terminal(r, "error")>>
@@ -261,15 +260,22 @@ Settlement(r, kind) == [Obs(kind, r, cur[r]) EXCEPT !.a = attempt[r]]
 (* The adapter call for cur[r] resolves (observed first), and the engine
    emits phase-complete. A successful xhr retry after the runtime fallback
    makes later runs start on xhr. *)
-PhaseOk(r) ==
+PhaseComplete(r, kind) ==
   /\ pc[r] = "phase"
   /\ pc' = [pc EXCEPT ![r] = "started"]
   /\ done' = [done EXCEPT ![r] = @ \cup {cur[r]}]
   /\ cur' = [cur EXCEPT ![r] = ""]
   /\ sticky' = (sticky \/ (cur[r] = "upload" /\ resets[r] > 0))
-  /\ out' = <<Settlement(r, "ok"), Obs("phase-complete", r, cur[r])>>
+  /\ out' = <<Settlement(r, kind), Obs("phase-complete", r, cur[r])>>
   /\ UNCHANGED <<status, active, calls, fetchOk, xhrOk, allowFb, sel, entered,
                  attempt, ab, tr, tr0, stickyAt, resets, terms, outc, partial>>
+
+PhaseOk(r) == PhaseComplete(r, "ok")
+
+\* Even a short warmup window yields a result when the byte limit ends a phase.
+PhaseLimit(r) ==
+  /\ cur[r] \in Throughput /\ ~ab[r]
+  /\ PhaseComplete(r, "limit")
 
 (* The adapter call rejects (observed first, with or without partial data).
    A fetch-stream upload that fails while the run is not aborted falls back
@@ -297,12 +303,12 @@ PhaseFail(r, withPartial) ==
           /\ UNCHANGED <<sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt,
                          resets>>
 
-\* A data limit reached during warmup leaves no measured window. The
-\* exhausted budget rules out a second attempt even for a fetch upload.
-LimitBeforeMeasurement(r) ==
+\* A transport failure can coincide with the last byte report. An
+\* exhausted upload budget precludes a second attempt.
+FailedAtLimit(r) ==
   /\ pc[r] = "phase" /\ cur[r] \in Throughput /\ ~ab[r]
   /\ SettleState(r, "error", done[r])
-  /\ out' = <<Settlement(r, "limit"), Terminal(r, "error")>>
+  /\ out' = <<Settlement(r, "fail-at-limit"), Terminal(r, "error")>>
   /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done,
                  cur, attempt, ab, tr, tr0, stickyAt, resets>>
 
@@ -358,7 +364,7 @@ Next ==
   \/ Stop
   \/ \E s \in Sinks : \E k \in EmitChoices : Emit(s, k)
   \/ \E r \in Runs :
-       \/ NoTargets(r) \/ LimitBeforeMeasurement(r)
+       \/ NoTargets(r) \/ PhaseLimit(r) \/ FailedAtLimit(r)
        \/ Reject(r) \/ Advance(r) \/ PhaseOk(r) \/ Finish(r) \/ Return(r)
        \/ \E w \in BOOLEAN : PhaseFail(r, w)
 

@@ -16,9 +16,9 @@ describe("normalizeConfig", () => {
     });
 
     expect(normalized.test.download).toMatchObject({
-      maxBytes: 1_000_000_000,
       firstByteTimeoutMs: 3000,
     });
+    expect(normalized.test.download.maxBytes).toBeUndefined();
     expect(normalized.test.upload.firstByteTimeoutMs).toBe(3000);
     expect(normalized.test.latency.reachabilityCheck).toBe(true);
     expect(normalized.test.sampling).toMatchObject({
@@ -85,6 +85,7 @@ describe("normalizeConfig", () => {
     expect(normalized.result.submitUrl).toBe("https://x.test/results");
     expect(normalized.test.latency.reachabilityCheck).toBe(false);
     expect(normalized.test.download.firstByteTimeoutMs).toBe(0);
+    expect(normalized.test.download.maxBytes).toBeUndefined();
     expect(normalized.test.upload.firstByteTimeoutMs).toBe(8000);
     expect(normalized.test.selection).toEqual({
       phases: ["download", "upload"],
