@@ -204,6 +204,7 @@ it("lets one of 32 slow-starting uploads carry a 10 Mbit/s phase", async () => {
         latencyTarget: config.targets.latency,
         progress: {
           startedAt: performance.now(),
+          connections: { start: 0, final: 0, steps: [] },
           origins: { advertised: 32, reachable: 32, used: 0 },
           dataLimit: { maxBytes: null, reached: false },
           bytesReported: 0,
