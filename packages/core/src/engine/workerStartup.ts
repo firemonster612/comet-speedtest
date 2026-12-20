@@ -38,6 +38,7 @@ export class WorkerStartup {
   payload(id: string, at: number): void {
     const deadline = this.pending.get(id);
     if (deadline === undefined) return;
+    this.run.joined();
     this.arrivals.push(at);
     if (at > deadline) this.counts.late++;
     this.started = Math.max(this.started, Math.min(at, deadline));

@@ -11,8 +11,8 @@ import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 export class MeasurementRun {
   private readonly collector: SampleCollector;
-  private readonly clientRate = new ArrivalRate();
-  readonly serverRate = new ArrivalRate();
+  private readonly clientRate: ArrivalRate;
+  readonly serverRate: ArrivalRate;
   workerStart = -Infinity;
   private clientBytes = 0;
   private readonly receipts: SpeedSample[] = [];
@@ -26,7 +26,11 @@ export class MeasurementRun {
     private readonly sampling: NormalizedSamplingConfig,
     private readonly includeRawSamples: boolean,
     private readonly clock: () => number,
+    /** How far each end of the rate window may move; see {@link ArrivalRate}. */
+    readonly boundarySpanMs = 0,
   ) {
+    this.clientRate = new ArrivalRate(boundarySpanMs);
+    this.serverRate = new ArrivalRate(boundarySpanMs);
     this.startedAt = clock();
     this.collector = new SampleCollector(phase, sampling, this.startedAt);
   }
@@ -34,13 +38,18 @@ export class MeasurementRun {
   record(event: ByteEvent): void {
     this.collector.record(event);
     this.clientBytes += event.bytes;
-    if (
-      event.at >= this.workerStart &&
-      event.at >= this.startedAt + this.sampling.warmupMs &&
-      event.bytes > 0
-    ) {
-      this.clientRate.record(event.at, this.clientBytes);
+    const warm = this.startedAt + this.sampling.warmupMs;
+    if (event.bytes > 0 && event.at >= this.workerStart) {
+      if (event.at >= warm - this.boundarySpanMs) {
+        this.clientRate.record(event.at, this.clientBytes, event.at >= warm);
+      }
     }
+  }
+
+  /** A worker sent its first bytes; earlier lead-in readings ran without it. */
+  joined(): void {
+    this.clientRate.dropLeadIn();
+    this.serverRate.dropLeadIn();
   }
 
   resetClock(at: number): void {

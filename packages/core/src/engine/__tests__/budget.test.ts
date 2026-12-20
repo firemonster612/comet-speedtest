@@ -170,7 +170,8 @@ it("allows each phase to receive data after two idle probes time out", async () 
       latency: { idle: { medianMs: 40 } },
       diagnostics: { stopReason: { download: "budget", upload: "budget" } },
       download: { bytesTransferred: 4000 },
-      upload: { bytesTransferred: 4000 },
+      // An upload uses all six HTTP/1.1 sockets of its origin.
+      upload: { bytesTransferred: 6000 },
     },
   });
 });

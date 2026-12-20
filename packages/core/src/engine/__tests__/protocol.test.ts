@@ -75,14 +75,15 @@ async function upload(
   return { starts, ...outcome.result.diagnostics };
 }
 
-it.each([plain, tls])("uses XHR directly for HTTP/1.1 on %s", async (url) => {
+it.each([plain, tls])("uses XHR on every HTTP/1.1 socket of %s", async (url) => {
   expect(await upload([url], {}, { [tls]: "http/1.1" })).toMatchObject({
+    workersRequested: { upload: 6 },
     actualTransports: { upload: "xhr-chunked" },
     measurementBasis: { upload: "xhr upload progress events" },
     fallbackReasons: [],
     transport: "h1",
     connections: {
-      upload: [{ origin: new URL(url).origin, protocol: "http/1.1", connections: 4 }],
+      upload: [{ origin: new URL(url).origin, protocol: "http/1.1", connections: 6 }],
     },
   });
 });

@@ -102,11 +102,10 @@ export class UploadReceipts {
           this.clockOffset = this.firstReceiptAt - nowMs;
           this.baseline = receipt;
         }
-        if (
-          serverMs + this.clockOffset >=
-          Math.max(this.run.workerStart, progressAt + this.warmupMs)
-        ) {
-          this.run.serverRate.record(serverMs, bytes);
+        const at = serverMs + this.clockOffset;
+        const warm = progressAt + this.warmupMs;
+        if (at >= this.run.workerStart && at >= warm - this.run.boundarySpanMs) {
+          this.run.serverRate.record(serverMs, bytes, at >= warm);
         }
         this.latest = receipt;
       } catch {

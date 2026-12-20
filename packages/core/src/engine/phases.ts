@@ -109,6 +109,8 @@ export async function runWorkerPhase(
     sampling,
     options.config.result.includeRawSamples,
     nowMs,
+    // Loss recovery holds data back for one or two round trips.
+    Math.max(500, Math.ceil(3 * options.idleRttMs)),
   );
   const receipts = endpoint
     ? new UploadReceipts(run, sampling.warmupMs, progress.startedAt)
