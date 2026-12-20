@@ -1,8 +1,12 @@
-diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
---- a/packages/core/src/engine/uploadReceipts.ts
-+++ b/packages/core/src/engine/uploadReceipts.ts
-@@ -35,3 +35,3 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -44,7 +44,7 @@ export class Receipts {
+   ) {}
+ 
    get failed(): boolean {
 -    return this.latest ? this.errors >= 3 : performance.now() >= this.deadline;
 +    return this.latest ? this.errors >= 4 : performance.now() >= this.deadline;
    }
+ 
+   // A byte or time limit may force browser counting before polling fails.

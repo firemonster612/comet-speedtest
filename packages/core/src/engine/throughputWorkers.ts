@@ -2,7 +2,7 @@ import { createPreloadedWorker } from "../workers/createWorker";
 import type { WorkerPool } from "../workers/workerPool";
 import { nowMs } from "./lifecycle";
 import type { WorkerPhaseOptions } from "./phases";
-import { withTestId } from "./uploadReceipts";
+import { withTestId } from "./receipts";
 import type { WorkerStartup } from "./workerStartup";
 
 export async function startWorkers(
@@ -34,8 +34,7 @@ export async function startWorkers(
             type: "start-download",
             job: {
               workerId,
-              target,
-              runId: options.runId,
+              target: withTestId(target, options.runId),
               reportIntervalMs,
             },
           }

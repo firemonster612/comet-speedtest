@@ -188,6 +188,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         this.enterPhase("download", signal);
         downloadResult = await this.runThroughput(request("download"));
         diagnostics.stopReason.download = downloadResult.stopReason ?? null;
+        diagnostics.downloadReceiptsStartMs = downloadResult.receiptsStartMs ?? null;
+        diagnostics.downloadCountingFallback = downloadResult.countingFallback ?? null;
+        if (downloadResult.counting === "server") {
+          diagnostics.downloadCounting = "server";
+          diagnostics.measurementBasis.download = "server download receipts";
+        }
         diagnostics.workersStarted.download = downloadResult.workersStarted;
         diagnostics.httpProtocol.download = downloadResult.httpProtocol ?? null;
         diagnostics.errors.push(...downloadResult.workerErrors);
@@ -205,10 +211,9 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           diagnostics,
         );
         diagnostics.stopReason.upload = uploadResult.stopReason ?? null;
-        diagnostics.uploadReceiptsStartMs = uploadResult.uploadReceiptsStartMs ?? null;
-        diagnostics.uploadCountingFallback =
-          uploadResult.uploadCountingFallback ?? null;
-        if (uploadResult.uploadCounting === "server") {
+        diagnostics.uploadReceiptsStartMs = uploadResult.receiptsStartMs ?? null;
+        diagnostics.uploadCountingFallback = uploadResult.countingFallback ?? null;
+        if (uploadResult.counting === "server") {
           diagnostics.uploadCounting = "server";
           diagnostics.measurementBasis.upload = "server upload receipts";
         }

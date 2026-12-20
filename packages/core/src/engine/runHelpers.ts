@@ -72,6 +72,9 @@ export function createRunDiagnostics(input: {
   const { config, selection, selectedThroughputPhases, capabilities } = input;
   return {
     stopReason: { download: null, upload: null },
+    downloadCounting: "client",
+    downloadCountingFallback: null,
+    downloadReceiptsStartMs: null,
     uploadCounting: "client",
     uploadCountingFallback: null,
     uploadReceiptsStartMs: null,

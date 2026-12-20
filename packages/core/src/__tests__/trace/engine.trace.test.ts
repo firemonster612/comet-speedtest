@@ -35,7 +35,7 @@ declare module "vitest" {
   interface TaskMeta {
     /** The spec constants this trace is checked under, then its observations. */
     trace?: [
-      { constants: Record<string, number | number[] | boolean[] | string[]> },
+      { constants: Record<string, number | string | number[] | boolean[] | string[]> },
       ...TraceLine[],
     ];
   }
@@ -112,7 +112,8 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         ? { autoMaxBytes: network.burst * 1_000_000, firstByteTimeoutMs: 100 }
         : { maxBytes: network.budget, firstByteTimeoutMs: 100 };
       config.targets = { download: urls, upload: urls, latency: "https://l.test/ping" };
-      if (network.receipts) config.targets.uploadReceipts = "https://l.test/receipts";
+      if (network.receipts)
+        config.targets[`${network.phase}Receipts`] = "https://l.test/receipts";
       config.test = {
         selection: { loadedLatency: false },
         download: phase,
@@ -202,8 +203,11 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         });
       }
       if (event.type === "result") {
-        const { restricted, dataLimit, stopReason, uploadCounting } =
-          event.result.diagnostics;
+        const { diagnostics } = event.result;
+        const { restricted, dataLimit, stopReason } = diagnostics;
+        const { phase } = this.network;
+        const download = phase === "download";
+        const counting = download ? diagnostics.downloadCounting : diagnostics.uploadCounting;
         if (this.network.mixed) {
           const { transport, connections, actualTransports } = event.result.diagnostics;
           this.trace.push({
@@ -243,15 +247,17 @@ class EngineRecorder implements DeterministicPhaseAdapter {
           });
         }
         const limit = dataLimit[this.network.phase];
-        if (uploadCounting === "server") {
+        if (counting === "server") {
           this.trace.push({
             k: "rate",
             r: 1,
-            p: "upload",
-            a: Math.round(event.result.upload!.bitsPerSecond),
+            p: phase,
+            a: Math.round(event.result[phase]!.bitsPerSecond),
           });
         }
-        const fallback = event.result.diagnostics.uploadCountingFallback;
+        const fallback = download
+          ? diagnostics.downloadCountingFallback
+          : diagnostics.uploadCountingFallback;
         if (fallback) {
           this.trace.push({
             k: "receipt-fallback",
@@ -262,11 +268,14 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         }
         this.trace.push({
           k: "diagnostics",
-          a: event.result.diagnostics.uploadReceiptsStartMs ?? 0,
+          a:
+            (download
+              ? diagnostics.downloadReceiptsStartMs
+              : diagnostics.uploadReceiptsStartMs) ?? 0,
           r: 1,
           ps: [
-            stopReason[this.network.phase] ?? "missing",
-            uploadCounting,
+            stopReason[phase] ?? "missing",
+            counting,
             ...(restricted ? ["restricted"] : []),
             ...(limit.reached ? ["limit"] : []),
             ...(limit.measuredFromWarmup ? ["warmup"] : []),
@@ -380,6 +389,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       WorkerFailures: this.network?.workerFailures ? 1 : 0,
       MinimumMs: this.network?.minimum ?? 500,
       ReceiptShape: this.network?.receipts ?? 0,
+      ReceiptPhase: this.network?.phase ?? "upload",
       ReceiptErrors: this.network?.errors ?? [],
       FetchChoices: [this.caps.fetch],
       XhrChoices: [this.caps.xhr],
@@ -768,7 +778,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         trace.push({
           k: "poll-timeout",
           r: 1,
-          p: "upload",
+          p: network.phase,
           a: performance.now() - start,
         });
         throw init.signal!.reason;
@@ -776,7 +786,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
       const i = ++polls;
       const p =
         testId && target.searchParams.get("cometTest") === testId
-          ? "upload"
+          ? network.phase
           : "invalid";
       // Keep the trend and tolerance cases below 5% dispersion at their
       // first decision. Shape 4 has a flat cumulative rate but swinging bins.
@@ -986,6 +996,17 @@ const networks: Record<string, Network> = {
     budget: 5000,
     receipts: 1,
     errors: [2, 3, 5, 6],
+  },
+  "download receipts stop after three measured bins": {
+    phase: "download",
+    budget: 5000,
+    receipts: 1,
+  },
+  "three consecutive download receipt errors select the worker timeline": {
+    phase: "download",
+    budget: 5000,
+    receipts: 1,
+    errors: [2, 3, 5, 6, 7],
   },
   "workers skip the blocked origin after idle latency": {
     phase: "download",

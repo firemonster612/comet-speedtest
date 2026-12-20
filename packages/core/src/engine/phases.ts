@@ -2,6 +2,7 @@ import type { NormalizedSpeedTestConfig } from "../config";
 import { absolutePhaseLimitMs, automaticByteFloor } from "../config/defaults";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
+  CountingFallback,
   LatencyResult,
   LatencySample,
   SpeedSample,
@@ -20,16 +21,16 @@ import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
 import { countOrigins, pageProtocol } from "./phaseTargets";
+import { Receipts, withTestId } from "./receipts";
 import { startWorkers } from "./throughputWorkers";
-import { UploadReceipts, withTestId } from "./uploadReceipts";
 import { WorkerStartup } from "./workerStartup";
 
 export interface ThroughputPhaseResult {
   throughput: ThroughputResult;
   stopReason?: StopReason | null;
-  uploadCounting?: "client" | "server";
-  uploadReceiptsStartMs?: number | null;
-  uploadCountingFallback?: SpeedTestDiagnostics["uploadCountingFallback"];
+  counting?: "client" | "server";
+  receiptsStartMs?: number | null;
+  countingFallback?: CountingFallback | null;
   loadedLatency: LatencyResult | null;
   workersStarted: number;
   workerErrors: SpeedTestError[];
@@ -102,18 +103,21 @@ export async function runWorkerPhase(
   let budgetReached = false;
   const { dataLimit } = progress;
   const wait = composeAbortSignal({ signal: options.signal });
-  const endpoint = options.phase === "upload" && options.config.targets.uploadReceipts;
+  const { downloadReceipts, uploadReceipts } = options.config.targets;
+  const endpoint = options.phase === "download" ? downloadReceipts : uploadReceipts;
   const sampling = samplingForPath(options.config.test.sampling, options.idleRttMs);
+  const holdbackSpanMs = holdbackSpan(options.idleRttMs);
   const run = new MeasurementRun(
     options.phase,
     sampling,
     options.config.result.includeRawSamples,
     nowMs,
-    // Loss recovery holds data back for one or two round trips.
-    Math.max(500, Math.ceil(3 * options.idleRttMs)),
+    holdbackSpanMs,
+    // Download receipts include SACKed data, so nothing is held back.
+    options.phase === "download" ? 0 : holdbackSpanMs,
   );
   const receipts = endpoint
-    ? new UploadReceipts(run, sampling.warmupMs, progress.startedAt)
+    ? new Receipts(run, options.phase, sampling.warmupMs, progress.startedAt)
     : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
@@ -351,17 +355,27 @@ export async function runWorkerPhase(
   }
 
   const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
-  if (receipts && result.uploadCounting === "client") {
-    result.uploadCountingFallback = receipts.fallback();
+  if (receipts && result.counting === "client") {
+    result.countingFallback = receipts.fallback();
   }
   if (receipts?.firstReceiptAt != null) {
-    result.uploadReceiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
+    result.receiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
   }
   for (const window of result.throughput.windows ?? []) {
     options.emit.window(window);
   }
 
   return result;
+}
+
+/**
+ * Receiver holdback workaround: how far each end of a rate window may move to
+ * skip data that loss recovery held back from in-order counts, which lag the
+ * wire for one or two round trips. Delete once every count includes SACKed
+ * data, as download receipts do.
+ */
+function holdbackSpan(idleRttMs: number): number {
+  return Math.max(500, Math.ceil(3 * idleRttMs));
 }
 
 function buildThroughputPhaseResult(input: {
@@ -376,8 +390,9 @@ function buildThroughputPhaseResult(input: {
   loadedLatency: boolean;
   httpProtocol: string | null;
 }): ThroughputPhaseResult {
-  const { throughput, measuredFromWarmup, stopReason, uploadCounting } =
-    input.run.finish(input.budgetReached);
+  const { throughput, measuredFromWarmup, stopReason, counting } = input.run.finish(
+    input.budgetReached,
+  );
   input.startup.finish(
     throughput.windows?.find((w) => !w.warmup)?.startedAtMs,
     nowMs(),
@@ -386,7 +401,7 @@ function buildThroughputPhaseResult(input: {
   if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
   return {
     stopReason,
-    uploadCounting,
+    counting,
     workersStarted: input.workersStarted,
     httpProtocol: input.httpProtocol,
     loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,

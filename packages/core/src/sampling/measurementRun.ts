@@ -28,9 +28,11 @@ export class MeasurementRun {
     private readonly clock: () => number,
     /** How far each end of the rate window may move; see {@link ArrivalRate}. */
     readonly boundarySpanMs = 0,
+    /** The same for server receipts. */
+    readonly serverSpanMs = boundarySpanMs,
   ) {
     this.clientRate = new ArrivalRate(boundarySpanMs);
-    this.serverRate = new ArrivalRate(boundarySpanMs);
+    this.serverRate = new ArrivalRate(serverSpanMs);
     this.startedAt = clock();
     this.collector = new SampleCollector(phase, sampling, this.startedAt);
   }
@@ -127,7 +129,7 @@ export class MeasurementRun {
       windows,
       measuredFromWarmup,
       stopReason: budget ? ("budget" as const) : this.stopReason,
-      uploadCounting: this.server ? ("server" as const) : ("client" as const),
+      counting: this.server ? ("server" as const) : ("client" as const),
     };
   }
 }

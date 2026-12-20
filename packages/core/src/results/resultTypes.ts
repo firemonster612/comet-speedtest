@@ -102,7 +102,7 @@ export interface CapabilityReport {
 }
 
 export type StopReason = "stable" | "cap" | "trend" | "budget" | "dataLimit";
-export interface UploadCountingFallback {
+export interface CountingFallback {
   reason:
     | "http-429"
     | "http-error"
@@ -112,15 +112,24 @@ export interface UploadCountingFallback {
     | "no-first-receipt"
     | "insufficient-receipts";
   status?: number;
-  /** Elapsed from upload phase start to the switch to browser counting. */
+  /** Elapsed from phase start to the switch to browser counting. */
   atMs: number;
 }
 
 export interface SpeedTestDiagnostics {
   stopReason: Record<ThroughputPhase, StopReason | null>;
+  /**
+   * `server` when download receipts counted what reached the client's
+   * sockets, SACKed data included, rather than the browser's in-order reads.
+   */
+  downloadCounting: "server" | "client";
+  /** Null unless a configured receipt endpoint gave way to browser counts. */
+  downloadCountingFallback?: CountingFallback | null;
+  /** Elapsed from download phase start to the first successful receipt. */
+  downloadReceiptsStartMs: number | null;
   uploadCounting: "server" | "client";
   /** Null unless a configured receipt endpoint gave way to browser counts. */
-  uploadCountingFallback?: UploadCountingFallback | null;
+  uploadCountingFallback?: CountingFallback | null;
   /** Elapsed from upload phase start to the first successful receipt. */
   uploadReceiptsStartMs: number | null;
   userAgent: string;

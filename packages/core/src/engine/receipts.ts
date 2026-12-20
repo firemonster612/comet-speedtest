@@ -1,4 +1,8 @@
-import type { SpeedSample, UploadCountingFallback } from "../results/resultTypes";
+import type {
+  CountingFallback,
+  SpeedSample,
+  ThroughputPhase,
+} from "../results/resultTypes";
 import type { MeasurementRun } from "../sampling/measurementRun";
 import { bitsPerSecond } from "../sampling/sampleCollector";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
@@ -17,11 +21,15 @@ interface Receipt {
 
 const pollMs = 250;
 
-export class UploadReceipts {
+/**
+ * Polls a server byte counter for one phase: the upload sink's reads, or the
+ * bytes each download socket delivered. Rates come from server timestamps.
+ */
+export class Receipts {
   private latest?: Receipt;
   private baseline?: Receipt;
   private errors = 0;
-  private failure?: UploadCountingFallback;
+  private failure?: CountingFallback;
   private deadline = Infinity;
   firstReceiptAt: number | null = null;
   // Align warmup and the chart to client events. Rates always use
@@ -30,6 +38,7 @@ export class UploadReceipts {
 
   constructor(
     private readonly run: MeasurementRun,
+    private readonly phase: ThroughputPhase,
     private readonly warmupMs: number,
     private readonly startedAt: number,
   ) {}
@@ -39,7 +48,7 @@ export class UploadReceipts {
   }
 
   // A byte or time limit may force browser counting before polling fails.
-  fallback(): UploadCountingFallback {
+  fallback(): CountingFallback {
     if (this.failure) return this.failure;
     if (!this.latest && this.failed) {
       return { reason: "no-first-receipt", atMs: this.deadline - this.startedAt };
@@ -52,7 +61,7 @@ export class UploadReceipts {
 
   async poll(url: string, signal: AbortSignal, idleRttMs: number): Promise<void> {
     const progressAt = performance.now();
-    // Receipt requests share the saturated uplink. Allow for queueing
+    // Receipt requests share the saturated link. Allow for queueing
     // without extending the phase or the overall test budget.
     const pollTimeout = Math.max(2000, Math.ceil(6 * idleRttMs));
     this.deadline = progressAt + Math.max(3000, 8 * idleRttMs);
@@ -94,7 +103,7 @@ export class UploadReceipts {
               serverMs < previous.serverMs ||
               (bytes > previous.bytes && serverMs === previous.serverMs)))
         ) {
-          throw new Error("Invalid upload receipt");
+          throw new Error("Invalid receipt");
         }
         this.errors = 0;
         if (!this.baseline) {
@@ -104,12 +113,12 @@ export class UploadReceipts {
         }
         const at = serverMs + this.clockOffset;
         const warm = progressAt + this.warmupMs;
-        if (at >= this.run.workerStart && at >= warm - this.run.boundarySpanMs) {
+        if (at >= this.run.workerStart && at >= warm - this.run.serverSpanMs) {
           this.run.serverRate.record(serverMs, bytes, at >= warm);
         }
         this.latest = receipt;
       } catch {
-        // The sink returns 404 until it reads the first upload byte.
+        // The server returns 404 until it counts the first byte.
         // During startup only the deadline can disable receipts.
         if (!this.latest || signal.aborted) continue;
         this.errors++;
@@ -136,7 +145,7 @@ export class UploadReceipts {
     const durationMs = end.serverMs - start.serverMs;
     const bytes = end.bytes - start.bytes;
     return {
-      phase: "upload",
+      phase: this.phase,
       warmup,
       startedAtMs: start.serverMs + this.clockOffset,
       endedAtMs: end.serverMs + this.clockOffset,
@@ -152,7 +161,7 @@ function pollFailure(
   response: Response | undefined,
   timedOut: boolean,
   atMs: number,
-): UploadCountingFallback {
+): CountingFallback {
   if (timedOut) return { reason: "timeout", atMs };
   if (!response) return { reason: "network", atMs };
   if (response.ok) return { reason: "invalid-receipt", atMs };

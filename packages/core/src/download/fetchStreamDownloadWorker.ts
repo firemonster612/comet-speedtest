@@ -7,9 +7,8 @@ const PREFETCH_RATIO = 0.9;
 // socket contention against the browser's HTTP/1.1 per-origin connection limit.
 const PREFETCH_MIN_TTFB_MS = 5;
 
-function buildCacheBustPrefix(target: string, runId: string, workerId: string): string {
+function buildCacheBustPrefix(target: string, workerId: string): string {
   const url = new URL(target);
-  url.searchParams.set("cometRun", runId);
   url.searchParams.set("worker", workerId);
   const base = url.toString();
   return `${base}${base.includes("?") ? "&" : "?"}t=`;
@@ -17,7 +16,7 @@ function buildCacheBustPrefix(target: string, runId: string, workerId: string): 
 
 runMeasurementWorker("start-download", async (job, runtime) => {
   runtime.post({ type: "ready", workerId: job.workerId });
-  const urlPrefix = buildCacheBustPrefix(job.target, job.runId, job.workerId);
+  const urlPrefix = buildCacheBustPrefix(job.target, job.workerId);
   const reporter = createByteReporter({
     workerId: job.workerId,
     phase: "download",
