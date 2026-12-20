@@ -1,7 +1,7 @@
 # Lean proofs of Comet's sampling and latency math
 
 Machine-checked Lean 4 proofs of the invariants callers rely on in Comet's
-percentile, windowing, steady-state, latency and bufferbloat code, plus a
+percentile, throughput, latency and bufferbloat code, plus a
 differential test that ties the Lean model to the shipped TypeScript.
 
 ```sh
@@ -24,9 +24,7 @@ warm run about 3 s.
 - **Proofs** (`Comet/Proofs/*.lean`) use `JsNum Rat`: exact rationals.
 - **Execution** uses `JsNum Float`: IEEE doubles with JavaScript semantics for
   `Math.max`/`Math.min` (NaN propagation, `+0 > -0`), `===`, `Math.floor`/`ceil`
-  and array indexing. `Math.log`/`Math.exp` use a port of the fdlibm routines
-  V8 uses (`Comet/Fdlibm.lean`), because glibc's differ in the last bit on a few
-  percent of inputs.
+  and array indexing. The regression and stability decision run on doubles.
 - **Mutants** (`Comet/Mutants/*.lean`): every guarantee has at least one broken
   copy of the modeled function (off-by-one, missing filter, flipped comparison)
   and a theorem `<guarantee>.catches_<bug>` proving, by a kernel-checked
@@ -42,8 +40,8 @@ warm run about 3 s.
   Float model as `lake exe comet-model`, runs it and the real TS (imported from
   `packages/core/src`) on the same seeded inputs, and fails on any bit-level
   difference. Inputs cover empty arrays, NaN, ±Infinity, -0, subnormals,
-  out-of-range and fractional percentiles, null medians, zero/negative window
-  durations, partial windows, and rate series shaped like slow-start ramps,
+  out-of-range and fractional percentiles, null medians, unequal durations,
+  warmup bins and rate series shaped like slow-start ramps,
   idle starts, oscillating chunks, bursts and fades. All NaNs count as equal.
 
 ## What is proved
@@ -51,27 +49,21 @@ warm run about 3 s.
 All theorems are in `Comet.Guarantees` and hold over exact rationals. "Within
 range" means inside every interval containing the inputs, i.e. in `[min, max]`.
 
-| Theorem                             | Guarantee                                                                                                                         | TS function                                                      | Mutant it catches                                             |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| `percentile_in_range`               | a percentile of non-empty data lies within the data's range, for any `p`                                                          | `percentile` (`sampling/percentile.ts`)                          | rank scaled by `length` instead of `length - 1`               |
-| `percentile_monotone_in_p`          | `p ≤ q` implies `percentile(xs, p) ≤ percentile(xs, q)`                                                                           | `percentile`                                                     | interpolation weight `upper - rank`                           |
-| `percentile_append_max_no_lower`    | a new sample ≥ every existing sample never lowers a percentile                                                                    | `percentile`                                                     | sort skipped                                                  |
-| `steady_state_in_range`             | non-negative window rates give a steady-state rate within their range, for every `Math.log`/`exp`/`sqrt`                          | `estimateSteadyState` (`sampling/steadyState.ts`)                | `Math.max(1, …)` duration floor removed                       |
-| `final_uses_first_measured_windows` | the final speed is computed from exactly the first `measuredWindowCount` non-warmup windows                                       | `finalBitsPerSecond` (`sampling/windows.ts`)                     | loop runs while `length <= limit`; warmup windows not skipped |
-| `final_in_measured_range`           | the final speed lies within the measured windows' range (steady-state: given non-negative rates)                                  | `finalBitsPerSecond`                                             | steady-state estimated over all windows                       |
-| `warmup_is_first_windows`           | windows are numbered `0, 1, …` and the warmup windows are exactly the first `warmupWindowCount`                                   | `buildWindows` (`sampling/windows.ts`)                           | warmup flag compares the sample index                         |
-| `throughput_sign`                   | for `bytes ≥ 0`, `durationMs > 0`: throughput ≥ 0, and = 0 exactly when bytes = 0                                                 | `bitsPerSecond` (`sampling/sampleCollector.ts`)                  | divides by `durationMs - 1`                                   |
-| `latency_stats_ordered`             | min ≤ median ≤ p95 ≤ max, with min/max the true extremes of successful samples                                                    | `aggregateLatency` (`latency/latencyProbe.ts`)                   | sort skipped                                                  |
-| `latency_mean_in_range`             | the mean lies within the successful samples' range                                                                                | `aggregateLatency`                                               | failed probes added to the sum                                |
-| `latency_iqm_in_range`              | the interquartile mean lies within the successful samples' range                                                                  | `aggregateLatency` → `interquartileMeanFromSorted`               | edge weight `q - lo`                                          |
-| `latency_jitter`                    | jitter is reported once there are 2 successful samples, and is never negative                                                     | `aggregateLatency`                                               | `Math.abs` dropped                                            |
-| `added_latency_nonneg`              | added latency under load is never negative                                                                                        | `gradeBufferbloat` → `gradeDirection` (`results/bufferbloat.ts`) | `Math.max(0, …)` dropped                                      |
-| `grade_monotone`                    | more added latency never earns a better grade                                                                                     | `gradeBufferbloat` → grade lookup                                | `added > underMs`                                             |
-| `overall_is_worst_direction`        | the overall reading is missing only when both directions are, and otherwise has at least each direction's added latency and grade | `gradeBufferbloat` → `worstDirection`                            | keeps the better direction                                    |
-
-`finalBitsPerSecond_eq`, `buildWindows_index_warmup` and `selectMeasured_eq`
-(behind the window-selection guarantees) are proved for every number type,
-doubles included.
+| Theorem                          | Guarantee                                                                                                                         | TS function                                                      | Mutant it catches                               |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------- |
+| `percentile_in_range`            | a percentile of non-empty data lies within the data's range, for any `p`                                                          | `percentile` (`sampling/percentile.ts`)                          | rank scaled by `length` instead of `length - 1` |
+| `percentile_monotone_in_p`       | `p ≤ q` implies `percentile(xs, p) ≤ percentile(xs, q)`                                                                           | `percentile`                                                     | interpolation weight `upper - rank`             |
+| `percentile_append_max_no_lower` | a new sample ≥ every existing sample never lowers a percentile                                                                    | `percentile`                                                     | sort skipped                                    |
+| `measured_bits`                  | rate times measured milliseconds equals 8000 times measured bytes for positive total duration                                     | `finalBitsPerSecond`                                             | unweighted mean of bin rates                    |
+| `skips_warmup`                   | prepending a warmup bin cannot change the measured rate                                                                           | `finalBitsPerSecond`                                             | includes warmup                                 |
+| `throughput_sign`                | for `bytes ≥ 0`, `durationMs > 0`: throughput ≥ 0, and = 0 exactly when bytes = 0                                                 | `bitsPerSecond` (`sampling/sampleCollector.ts`)                  | divides by `durationMs - 1`                     |
+| `latency_stats_ordered`          | min ≤ median ≤ p95 ≤ max, with min/max the true extremes of successful samples                                                    | `aggregateLatency` (`latency/latencyProbe.ts`)                   | sort skipped                                    |
+| `latency_mean_in_range`          | the mean lies within the successful samples' range                                                                                | `aggregateLatency`                                               | failed probes added to the sum                  |
+| `latency_iqm_in_range`           | the interquartile mean lies within the successful samples' range                                                                  | `aggregateLatency` → `interquartileMeanFromSorted`               | edge weight `q - lo`                            |
+| `latency_jitter`                 | jitter is reported once there are 2 successful samples, and is never negative                                                     | `aggregateLatency`                                               | `Math.abs` dropped                              |
+| `added_latency_nonneg`           | added latency under load is never negative                                                                                        | `gradeBufferbloat` → `gradeDirection` (`results/bufferbloat.ts`) | `Math.max(0, …)` dropped                        |
+| `grade_monotone`                 | more added latency never earns a better grade                                                                                     | `gradeBufferbloat` → grade lookup                                | `added > underMs`                               |
+| `overall_is_worst_direction`     | the overall reading is missing only when both directions are, and otherwise has at least each direction's added latency and grade | `gradeBufferbloat` → `worstDirection`                            | keeps the better direction                      |
 
 The brief's candidate "adding a sample above the result can't lower it" is
 false for linear-interpolation percentiles: `percentile([0, 10], 25) = 2.5`,
@@ -87,14 +79,8 @@ interpolation arguments cannot be carried out over it. The generic model is
 the bridge: the definition proved over `Rat` is the same one executed over
 `Float` and compared bit for bit with the TS.
 
-Assumptions, all stated in the theorems:
-
-- **Steady state** and **final speed (steady-state method)**: window rates are
-  non-negative. `bitsPerSecond` of non-negative bytes guarantees this.
-- **Throughput**: `durationMs > 0`. `SampleCollector` floors durations at 1 ms.
-- **Steady state** holds for any `Math.log`/`exp`/`sqrt`: the proof uses the
-  final clamp to `[minRate, maxRate]` and the duration-weighted fallbacks, not
-  the internals of the trimming and log-gating heuristics.
+The throughput sign proof assumes nonnegative bytes and a positive duration.
+The conservation proof requires positive total measured time.
 
 ## What is not proved
 
@@ -110,23 +96,22 @@ Assumptions, all stated in the theorems:
   implementation-defined. The model insertion-sorts every input; that matches
   the engine's stable sort on NaN-free inputs, so the differential test keeps
   NaN out of inputs longer than 64.
-- **Estimation quality.** Nothing about how well steady-state trimming,
-  coalescing or log-gating estimate the true rate; only the range guarantee.
-- **`buildWindows` partitioning** (each sample in exactly one window) and window
-  rates' sign beyond `bitsPerSecond`.
+- **Estimation quality.** The differential test compares the regression,
+  stability decisions and final rates. The proofs cover the rate calculation.
+  Neither establishes accuracy on a particular network.
 
 ## Files
 
-| Path                                  | Role                                   |
-| ------------------------------------- | -------------------------------------- |
-| `Comet/Num.lean`, `Comet/Fdlibm.lean` | number model, JS `Math` semantics      |
-| `Comet/Model/*.lean`                  | the TS transcriptions                  |
-| `Comet/Proofs/*.lean`                 | lemmas and `Comet.Guarantees` theorems |
-| `Comet/Mutants/*.lean`                | broken copies and their refutations    |
-| `Audit.lean`                          | axiom and mutant-coverage audit        |
-| `Main.lean`, `differential.mjs`       | model executable and differential test |
-| `run.mjs`                             | the runner                             |
-| `sync.json`                           | SHA-256 of the covered TS files        |
+| Path                            | Role                                   |
+| ------------------------------- | -------------------------------------- |
+| `Comet/Num.lean`                | number model, JS `Math` semantics      |
+| `Comet/Model/*.lean`            | the TS transcriptions                  |
+| `Comet/Proofs/*.lean`           | lemmas and `Comet.Guarantees` theorems |
+| `Comet/Mutants/*.lean`          | broken copies and their refutations    |
+| `Audit.lean`                    | axiom and mutant-coverage audit        |
+| `Main.lean`, `differential.mjs` | model executable and differential test |
+| `run.mjs`                       | the runner                             |
+| `sync.json`                     | SHA-256 of the covered TS files        |
 
 When a covered TS file changes: update the model in `Comet/Model`, fix any
 proof or mutant that breaks, run `node formal/lean/run.mjs`, then re-hash
