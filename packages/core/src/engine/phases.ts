@@ -319,6 +319,7 @@ export async function runWorkerPhase(
     workers.stop("phase complete");
     loadedLatency.stop("phase complete");
   }
+  if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
 
   const completed = {
     phase: options.phase,

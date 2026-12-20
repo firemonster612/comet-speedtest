@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 
+import { normalizeConfig } from "../../config";
+import { MeasurementRun } from "../../sampling/measurementRun";
 import { createTestSpeedTest } from "../../testing";
 import type { WorkerCommand, WorkerEvent } from "../../workers/workerProtocol";
+import { Receipts } from "../receipts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -333,3 +336,37 @@ it("falls back when the server registered fewer downloads than responded", async
     },
   });
 });
+
+it.each([
+  [2, "server"],
+  [1, "client"],
+])(
+  "checks at the end that a response after the last poll was registered (%i registered)",
+  async (registered, counting) => {
+    vi.useFakeTimers();
+    let requests = 1;
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(Response.json({ bytes: 100, serverMs: 10, nowMs: 11, requests })),
+    );
+    const { sampling } = normalizeConfig({
+      targets: { download: "/d", upload: "/u" },
+    }).test;
+    const run = new MeasurementRun("download", sampling, false, () => 0);
+    const receipts = new Receipts(run, "download", "https://probe.test/r", 0, 0);
+    const stop = new AbortController();
+    receipts.responded();
+    const polling = receipts.poll(stop.signal, 0);
+    await vi.advanceTimersByTimeAsync(300);
+    stop.abort();
+    await polling;
+    run.sample(0, (warmup) => receipts.sample(warmup));
+    // The second request responded after the last poll left.
+    receipts.responded();
+    requests = registered;
+    await receipts.confirm(new AbortController().signal, 0);
+    expect(run.finish().counting).toBe(counting);
+    if (counting === "client") {
+      expect(receipts.fallback()).toMatchObject({ reason: "registration-mismatch" });
+    }
+  },
+);

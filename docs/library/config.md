@@ -304,7 +304,8 @@ registered, for example `{"bytes":420000,"serverMs":1340,"nowMs":1343,"requests"
 Register a request before sending its response. If a receipt reports fewer
 requests than had responded before Comet sent the poll, the server missed a
 download and would count low, so Comet switches to browser counts with
-`registration-mismatch`.
+`registration-mismatch`. When responses arrived after the last poll, Comet
+polls once more as the phase ends, so every response is checked.
 
 Count what reached the client's sockets on every download origin: bytes the
 client acknowledged in order plus data it acknowledged selectively (SACK).

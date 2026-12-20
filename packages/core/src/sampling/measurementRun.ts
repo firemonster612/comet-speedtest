@@ -102,6 +102,11 @@ export class MeasurementRun {
     return this.server ? sample : client;
   }
 
+  /** Server counts gave out after the last bin. */
+  useClientCounts(): void {
+    this.server = false;
+  }
+
   private samples(): SpeedSample[] {
     return this.server ? this.receipts : this.collector.getSamples();
   }

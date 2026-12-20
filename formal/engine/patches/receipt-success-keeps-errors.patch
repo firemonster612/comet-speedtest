@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -125,7 +125,7 @@ export class Receipts {
+@@ -127,7 +127,7 @@ export class Receipts {
            this.failure = { reason: "registration-mismatch", atMs };
            return;
          }
 -        this.errors = 0;
 +
+         this.checked = responded;
          if (!this.baseline) {
            this.firstReceiptAt = performance.now();
-           this.clockOffset = this.firstReceiptAt - nowMs;
