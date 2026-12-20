@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/sampling/windows.ts b/packages/core/src/sampling/windows.ts
+--- a/packages/core/src/sampling/windows.ts
++++ b/packages/core/src/sampling/windows.ts
+@@ -81,7 +81,7 @@
+         .reduce((best, r) =>
+           r.bytes - rate * r.at > best.bytes - rate * best.at ? r : best,
+         );
+-    const start = ahead(first.at - this.spanMs, first.at + this.spanMs);
++    const start = moveEnd ? ahead(first.at - this.spanMs, first.at + this.spanMs) : first;
+     const end = moveEnd
+       ? ahead(Math.max(start.at, last.at - this.spanMs), last.at)
+       : last;

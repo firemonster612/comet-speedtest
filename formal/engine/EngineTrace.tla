@@ -85,7 +85,7 @@ Received(i) ==
                           ELSE 380 + (i-7)*55
     [] ReceiptShape = 3 -> 500*i + 5*i*(i+1)
     [] ReceiptShape = 4 -> IF i <= 5 THEN <<50,120,190,220,250>>[i] ELSE 50*i
-    [] ReceiptShape = 5 -> 50*i + (IF i >= 2 THEN 2 ELSE 0) + (IF i >= 11 THEN 1 ELSE 0)
+    [] ReceiptShape = 5 -> 50*i + (IF i >= 2 THEN 2 ELSE 0) - (IF i >= 11 THEN 1 ELSE 0)
     [] OTHER -> 50*i
 Poll(i) ==
   IF i \in ReceiptErrors THEN Obs("404",i,ReceiptPhase)
@@ -133,10 +133,10 @@ Span == IF 3*IdleRttMs > 500 THEN 3*IdleRttMs ELSE 500
 Rate(a, b) == LET ms == 200*(b-a)
                   bits == (Received(b)-Received(a))*8000
               IN (2*bits+ms) \div (2*ms)
-\* A run clipped by its budget averages every server bin; these scripts have
-\* no warmup bins. Otherwise the rate runs from the first reading at or after
-\* warmup to the last, then each end moves within Span (server time) to the
-\* reading furthest ahead of that rate. Lead-in readings start Span before warmup.
+\* The rate runs from the first reading at or after warmup to the last, then
+\* each end moves within Span (server time) to the reading furthest ahead of
+\* that rate. Lead-in readings start Span before warmup. A run clipped by its
+\* budget moves only the start, so its rate still ends on the last receipt.
 RateEvent ==
   IF Client THEN <<>>
   ELSE LET last == LastGood(Through(EndTick))
@@ -149,7 +149,7 @@ RateEvent ==
            start == Best({i \in reads : 200*(i-first) >= -Span /\ 200*(i-first) <= Span})
            end == Best({i \in reads : i >= start /\ 200*(last-i) <= Span})
        IN <<Value("rate",ReceiptPhase,
-                  IF BudgetHit(EndTick) THEN Rate(First, last)
+                  IF BudgetHit(EndTick) THEN (IF last > start THEN Rate(start, last) ELSE Rate(first, last))
                   ELSE IF end > start THEN Rate(start, end) ELSE Rate(first, last))>>
 Tick(t) ==
   LET i == Through(t) IN

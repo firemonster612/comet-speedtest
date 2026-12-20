@@ -108,9 +108,9 @@ export class MeasurementRun {
 
   finish(budgetReached = false) {
     const budget = budgetReached && this.stopReason !== "dataLimit";
-    // A clipped upload can miss part of a rate cycle, so average whole server
-    // bins. Missed polls count as no bin.
-    const useBins =
+    // A clipped upload can miss part of a rate cycle, so its rate runs to the
+    // last receipt. The start still moves past data TCP held back.
+    const clipped =
       budget && this.server && this.receipts.some((sample) => !sample.warmup);
     const samples = this.samples();
     const windows = buildWindows(this.phase, samples);
@@ -118,10 +118,12 @@ export class MeasurementRun {
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
-    const rate = useBins ? null : this.server ? this.serverRate : this.clientRate;
+    const rate = clipped
+      ? this.serverRate.clippedBitsPerSecond
+      : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond:
-        rate?.bitsPerSecond ??
+        rate ??
         finalBitsPerSecond(
           measuredFromWarmup ? samples.map((s) => ({ ...s, warmup: false })) : samples,
         ),

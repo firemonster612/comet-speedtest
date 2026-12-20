@@ -372,14 +372,20 @@
     {
       "kind": "mutation",
       "patch": "patches/no-budget.patch",
-      "scenario": "the run budget precedes stability and averages whole receipt bins",
+      "scenario": "the run budget precedes stability and ends the rate on the last receipt",
       "change": "Ignore the run deadline when the rate also meets the stability rule."
     },
     {
       "kind": "mutation",
       "patch": "patches/clip-uses-window.patch",
-      "scenario": "the run budget precedes stability and averages whole receipt bins",
-      "change": "A budget-clipped upload reports the shifted rate window instead of whole server bins."
+      "scenario": "the run budget precedes stability and ends the rate on the last receipt",
+      "change": "A budget-clipped upload moves the end of its rate window too."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/clip-start-fixed.patch",
+      "scenario": "the run budget precedes stability and ends the rate on the last receipt",
+      "change": "A budget-clipped upload starts its rate at the first measured receipt."
     },
     {
       "kind": "mutation",

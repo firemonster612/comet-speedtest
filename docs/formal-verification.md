@@ -169,10 +169,10 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    missing payload errors, and late uploads that continue to send bytes.
    Eleven scenarios log upload receipt bytes, server timestamps and 404s.
    One records 3 seconds left after probes. The budget and stability rules
-   both trigger at that point. The spec checks that the budget wins and
-   the reported rate averages whole receipt bins. Two extra bytes in the
-   first bin make that 2,012 bit/s, where the shifted rate window would
-   report 2,004 bit/s.
+   both trigger at that point. The spec checks that the budget wins and the
+   rate's start moves past held-back data while its end stays on the last
+   receipt. Two extra bytes early and one short last receipt make that
+   1,993 bit/s, where whole bins read 2,004 and the shifted window 2,000.
    A variable-rate trace checks that a flat cumulative average alone cannot
    end the upload while the measured bin rates vary by more than 5%.
    They check the first successful receipt time, the initial 3000 ms or
@@ -256,8 +256,9 @@ scenario a patch relies on fails the run.
 | `short-rtt-cap.patch`                      | mutation   | End the phase before ten round trips of measurement.                                                                                                             | 2/52            | eight idle RTTs allow a late first receipt                                   |
 | `early-rtt-stability.patch`                | mutation   | Accept stability before ten round trips of measurement.                                                                                                          | 1/52            | eight idle RTTs allow a late first receipt                                   |
 | `rate-includes-early-receipts.patch`       | mutation   | Count arrivals before the warmup ends.                                                                                                                           | 1/52            | variable receipts cannot stop on a flat average                              |
-| `no-budget.patch`                          | mutation   | Ignore the run deadline when the rate also meets the stability rule.                                                                                             | 1/52            | the run budget precedes stability and averages whole receipt bins            |
-| `clip-uses-window.patch`                   | mutation   | A budget-clipped upload reports the shifted rate window instead of whole server bins.                                                                            | 1/52            | the run budget precedes stability and averages whole receipt bins            |
+| `no-budget.patch`                          | mutation   | Ignore the run deadline when the rate also meets the stability rule.                                                                                             | 1/52            | the run budget precedes stability and ends the rate on the last receipt      |
+| `clip-uses-window.patch`                   | mutation   | A budget-clipped upload moves the end of its rate window too.                                                                                                    | TBD             | the run budget precedes stability and ends the rate on the last receipt      |
+| `clip-start-fixed.patch`                   | mutation   | A budget-clipped upload starts its rate at the first measured receipt.                                                                                           | TBD             | the run budget precedes stability and ends the rate on the last receipt      |
 | `ignore-registration-mismatch.patch`       | mutation   | Keep server counting when the server registered fewer downloads than responded.                                                                                  | 1/52            | a download the server never registered selects the worker timeline           |
 | `ignore-h1-budget.patch`                   | mutation   | Every origin gets one connection even on HTTP/1.1.                                                                                                               | 1/52            | an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts |
 | `stream-over-h1.patch`                     | mutation   | The engine starts streaming fetch on a known HTTP/1.1 upload.                                                                                                    | 1/52            | an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts |

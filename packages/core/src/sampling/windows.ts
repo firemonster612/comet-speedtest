@@ -59,6 +59,18 @@ export class ArrivalRate {
   }
 
   get bitsPerSecond(): number | null {
+    return this.rate(true);
+  }
+
+  /**
+   * The rate to the last reading, for a run the time budget cut short: only
+   * the start moves, so a clipped rate cycle still counts whole.
+   */
+  get clippedBitsPerSecond(): number | null {
+    return this.rate(false);
+  }
+
+  private rate(moveEnd: boolean): number | null {
     const first = this.readings[this.first];
     const last = this.readings.at(-1)!;
     if (!first || last.at <= first.at) return null;
@@ -70,7 +82,9 @@ export class ArrivalRate {
           r.bytes - rate * r.at > best.bytes - rate * best.at ? r : best,
         );
     const start = ahead(first.at - this.spanMs, first.at + this.spanMs);
-    const end = ahead(Math.max(start.at, last.at - this.spanMs), last.at);
+    const end = moveEnd
+      ? ahead(Math.max(start.at, last.at - this.spanMs), last.at)
+      : last;
     return end.at > start.at
       ? bitsPerSecond(end.bytes - start.bytes, end.at - start.at)
       : bitsPerSecond(last.bytes - first.bytes, last.at - first.at);

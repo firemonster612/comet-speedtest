@@ -798,10 +798,11 @@ function stubNetwork(trace: TraceLine[], network: Network) {
       if (network.receipts === 2) received += falling[i - 1] ?? 55;
       else if (network.receipts === 3) received += 500 + 10 * i;
       else if (network.receipts === 4) received += swinging[i - 1] ?? 50;
-      // Two extra bytes in the first bin separate whole bins (2,012 bit/s)
-      // from the shifted rate window (2,004 bit/s).
+      // Two extra bytes early and one short last receipt separate whole bins
+      // (2,004 bit/s), the shifted window (2,000) and the clipped rate, whose
+      // end stays on the last receipt (1,993).
       else if (network.receipts === 5 && i === 2) received += 52;
-      else if (network.receipts === 5 && i === 11) received += 51;
+      else if (network.receipts === 5 && i === 11) received += 49;
       else received += 50;
       if (network.errors?.includes(i)) {
         trace.push({ k: "404", r: i, p });
@@ -990,7 +991,7 @@ const networks: Record<string, Network> = {
   },
   // The ramp delivers 6,900 bytes before the time cap.
   "rising receipts run to the cap": { phase: "upload", budget: 10000, receipts: 3 },
-  "the run budget precedes stability and averages whole receipt bins": {
+  "the run budget precedes stability and ends the rate on the last receipt": {
     phase: "upload",
     budget: 5000,
     runBudgetMs: 3000,

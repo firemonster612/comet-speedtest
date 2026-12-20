@@ -61,4 +61,15 @@ describe("ArrivalRate", () => {
   it("moves the start to before the hold and reads the wire rate", () => {
     expect(heldBack(500)).toBe(8000);
   });
+
+  it("keeps a clipped rate's end on the last reading", () => {
+    // 1 byte/ms on the wire; the last 200 ms are still held back at the end.
+    const rate = new ArrivalRate(500);
+    for (let at = 500; at <= 3000; at += 50)
+      rate.record(at, Math.min(at, 2800), at >= 1000);
+    expect(rate.bitsPerSecond).toBe(8000);
+    expect(rate.clippedBitsPerSecond).toBeCloseTo(
+      (8000 * (2800 - 1500)) / (3000 - 1500),
+    );
+  });
 });
