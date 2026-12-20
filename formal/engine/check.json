@@ -5,6 +5,7 @@
     "packages/core/src/engine/lifecycle.ts",
     "packages/core/src/engine/runHelpers.ts",
     "packages/core/src/engine/phases.ts",
+    "packages/core/src/engine/phaseTargets.ts",
     "packages/core/src/engine/eventBus.ts",
     "packages/core/src/config/selection.ts",
     "packages/core/src/transport/registry.ts"
@@ -33,8 +34,8 @@
     {
       "property": "OneTerminalPerRun",
       "change": "an adapter result that arrives after the run settled is still handled",
-      "find": "PhaseOk(r) ==\n  /\\ pc[r] = \"phase\"",
-      "replace": "PhaseOk(r) ==\n  /\\ pc[r] \\in {\"phase\", \"settled\"}"
+      "find": "PhaseComplete(r, kind) ==\n  /\\ pc[r] = \"phase\"",
+      "replace": "PhaseComplete(r, kind) ==\n  /\\ pc[r] \\in {\"phase\", \"settled\"}"
     },
     {
       "property": "ReleasedBeforeTerminal",
@@ -98,6 +99,12 @@
     }
   ],
   "codePatches": [
+    {
+      "kind": "mutation",
+      "change": "Every worker uses the first reachable origin.",
+      "patch": "patches/first-origin-only.patch",
+      "scenario": "workers skip the blocked origin after idle latency"
+    },
     {
       "kind": "regression",
       "change": "#4 (88bdf95): settle before publishing. A result listener that started the next run got RunActiveError, because settleRun emitted before it released the engine.",
@@ -163,6 +170,36 @@
       "change": "A stopped run's outcome is reported as a failure, not aborted.",
       "patch": "patches/stopped-run-reported-as-failure.patch",
       "scenario": "stop from the finalize listener"
+    },
+    {
+      "kind": "mutation",
+      "change": "A blocked latency origin fails the run even with reachable downloads.",
+      "patch": "patches/latency-gate-ignores-multiple.patch",
+      "scenario": "blocked latency falls back to the first reachable download"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed stream retries after exhausting the upload budget.",
+      "patch": "patches/limit-allows-upload-fallback.patch",
+      "scenario": "failed streams cannot retry after exhausting the upload budget"
+    },
+    {
+      "kind": "mutation",
+      "change": "The sampler continues after reaching the byte limit.",
+      "patch": "patches/limit-does-not-end-loop.patch",
+      "scenario": "upload reaches its cap during warmup"
+    },
+    {
+      "kind": "mutation",
+      "change": "Waking the sampler at the byte limit throws.",
+      "patch": "patches/limit-wake-throws.patch",
+      "scenario": "upload reaches its cap during warmup"
+    },
+    {
+      "kind": "mutation",
+      "change": "Workers start after the phase reaches its byte limit.",
+      "patch": "patches/workers-start-after-limit.patch",
+      "scenario": "upload reaches its cap during warmup"
     }
   ]
 }

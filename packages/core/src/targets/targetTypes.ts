@@ -7,8 +7,8 @@ export interface TargetProfileInput {
   label?: string;
   metadata?: Record<string, unknown>;
   targets?: RuntimeTargets;
-  download?: string;
-  upload?: string;
+  download?: RuntimeTargets["download"];
+  upload?: RuntimeTargets["upload"];
   latency?: string;
 }
 

@@ -11,3 +11,7 @@ export function isResolvableUrl(value: string, baseUrl: string): boolean {
     return false;
   }
 }
+
+export function targetUrls(target: string | string[]): string[] {
+  return typeof target === "string" ? [target] : target;
+}

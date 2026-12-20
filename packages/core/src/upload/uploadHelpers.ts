@@ -1,7 +1,3 @@
-/** Once a single worker sustains >= 8 Mbps (~32 Mbps across 4 workers), OS
- * send buffers drain well inside warmup, so promote to continuous / max-chunk mode. */
-export const FAST_UPLOAD_WORKER_BPS = 8_000_000;
-
 export function makeUploadBuffer(size: number): Uint8Array<ArrayBuffer> {
   const chunk = new Uint8Array(size);
   for (let index = 0; index < chunk.length; index += 4096) {

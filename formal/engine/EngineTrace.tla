@@ -21,11 +21,82 @@ TraceInit ==
   /\ Init
   /\ l = 1
 
+\* Budget = 0 selects adapter traces. Network traces use one idle probe,
+\* then a single throughput phase. Each worker reports one byte. Reports
+\* either arrive during startup or together after FirstByteMs.
+CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, Warmup, WorkerFailures
+Origins == <<"a", "b", "c", "l">>
+Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
+Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
+Reachable == Eligible("a") \o Eligible("b") \o Eligible("c")
+Unexpected == <<Obs("unexpected", 1, "")>>
+Value(k, p, a) == [Obs(k, 1, p) EXCEPT !.a = a]
+
+\* Both the sampling interval and the configured first-byte timeout are 100 ms.
+Deadline == IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100
+TimedOut == FirstByteMs > Deadline
+Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
+Bytes == IF TimedOut THEN 0 ELSE Started
+Limited == Bytes >= Budget
+Failed == TimedOut \/ WorkerFailures = 1
+Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE 2
+
+Worker(i) == Value("worker", Reachable[1 + ((i-1) % Len(Reachable))], i)
+Transfers(p) ==
+  IF FirstByteMs = 0 THEN
+    [j \in 1..(2 * Started) |->
+      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, j \div 2)]
+  ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..Bytes |-> Value("bytes", p, i)]
+
+PhaseStart(e) ==
+  IF Len(Reachable) = 0 THEN Unexpected
+  ELSE CASE e.p = "idle-latency" ->
+              Probes \o <<e, Obs("idle", 1, IF "l" \in Blocked THEN Reachable[1] ELSE "l"),
+                          Value("latency-sample", e.p, IdleRttMs)>>
+         [] e.p \in Throughput ->
+              <<e>> \o Transfers(e.p)
+              \o [i \in 1..Samples |-> Value("sample", e.p, Bytes)]
+              \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)]
+         [] OTHER -> <<e>>
+
+\* Only the settlement implied by the network inputs can match. The
+\* settlement carries the phase's cumulative byte count, not the attempt.
+PhaseEnd(o) ==
+  LET e == o[1]
+      expected == CASE e.p = "idle-latency" -> "ok"
+                    [] TimedOut -> "fail"
+                    [] WorkerFailures = 1 -> "fail-at-limit"
+                    [] Limited -> "limit"
+                    [] OTHER -> "ok"
+  IN IF e.k # expected THEN Unexpected
+     ELSE IF e.p = "idle-latency" THEN <<Value("ok", e.p, 0)>> \o Tail(o)
+     ELSE IF Failed THEN <<Value("fail", e.p, Bytes),
+                           Value("elapsed", e.p, IF TimedOut THEN Deadline ELSE FirstByteMs)>>
+                         \o Tail(o)
+     ELSE <<Value(e.k, e.p, Bytes)>> \o Tail(o)
+
+Flags ==
+  (IF Blocked = {} THEN {} ELSE {"restricted"})
+  \cup (IF Limited THEN {"limit"} ELSE {})
+  \cup (IF Limited /\ Warmup > 0 THEN {"warmup"} ELSE {})
+
+Observed(o) ==
+  LET k == o[1].k IN
+  IF Budget = 0 THEN o
+  ELSE CASE k = "target-unreachable" ->
+              IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
+         [] k = "phase-start" -> PhaseStart(o[1])
+         [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit"} -> PhaseEnd(o)
+         [] k = "result" -> <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags]>> \o o
+         [] k \in EmitKinds -> Unexpected
+         [] OTHER -> o
+
 TraceNext ==
   /\ Next
-  /\ l + Len(out') - 1 <= Len(Trace)
-  /\ \A i \in 1..Len(out') : Trace[l + i - 1] = out'[i]
-  /\ l' = l + Len(out')
+  /\ LET events == Observed(out') IN
+       /\ l + Len(events) - 1 <= Len(Trace)
+       /\ \A i \in 1..Len(events) : Trace[l + i - 1] = events[i]
+       /\ l' = l + Len(events)
 
 TraceSpec == TraceInit /\ [][TraceNext]_<<vars, l>>
 

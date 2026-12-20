@@ -13,6 +13,7 @@ export type Clock = () => number;
 
 export interface ThroughputAssembly {
   throughput: ThroughputResult;
+  measuredFromWarmup: boolean;
   samples: SpeedSample[];
   windows: SpeedWindow[];
 }
@@ -61,11 +62,28 @@ export class MeasurementRun {
   }
 
   /** Build the windows and final percentile result from everything recorded so far. */
-  finish(): ThroughputAssembly {
+  finish(limitReached = false): ThroughputAssembly {
     const samples = this.collector.getSamples();
-    const windows = buildWindows(this.phase, samples, this.sampling);
+    let windows = buildWindows(this.phase, samples, this.sampling);
+    const measuredFromWarmup =
+      limitReached && !windows.some((window) => !window.warmup);
+    if (measuredFromWarmup) {
+      // Keep the original warmup labels for consumers, including a short last window.
+      windows = buildWindows(this.phase, samples, {
+        ...this.sampling,
+        includePartialWindowAtLeastRatio: 0,
+      });
+    }
     const throughput: ThroughputResult = {
-      bitsPerSecond: finalBitsPerSecond(windows, this.sampling),
+      bitsPerSecond: measuredFromWarmup
+        ? finalBitsPerSecond(
+            windows.map((window) => ({ ...window, warmup: false })),
+            {
+              ...this.sampling,
+              measuredWindowCount: windows.length,
+            },
+          )
+        : finalBitsPerSecond(windows, this.sampling),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),
       method: this.sampling.method,
@@ -79,6 +97,6 @@ export class MeasurementRun {
     if (this.includeRawSamples) {
       throughput.samples = samples;
     }
-    return { throughput, samples, windows };
+    return { throughput, samples, windows, measuredFromWarmup };
   }
 }

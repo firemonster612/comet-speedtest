@@ -2,6 +2,7 @@ import { configInvalidError } from "./configErrors";
 import { defaultRuntimeConfig } from "./defaults";
 import type {
   NormalizedTargetProfile,
+  NormalizedTargets,
   NormalizedTargetSelectionConfig,
   NormalizedTestSelectionConfig,
   NormalizedRuntimeTheme,
@@ -14,7 +15,7 @@ import type {
 } from "./runtimeConfig";
 import { runtimeSectionKeys, testSectionKeys, themePaletteKeys } from "./schema";
 import { normalizeTestSelection } from "./selection";
-import { defaultBaseUrl } from "./urls";
+import { defaultBaseUrl, targetUrls } from "./urls";
 import { validateConfig } from "./validateRuntimeConfig";
 
 /** Every config `normalizeConfig` returned. Copies of one, even frozen, are not. */
@@ -83,14 +84,14 @@ function absoluteUrl(value: string, baseUrl: string): string {
   return new URL(value, baseUrl).toString();
 }
 
-function normalizeTargets(
-  targets: RuntimeTargets,
-  baseUrl: string,
-): Required<RuntimeTargets> {
+function normalizeTargets(targets: RuntimeTargets, baseUrl: string): NormalizedTargets {
+  const resolve = (target: string | string[]) =>
+    targetUrls(target).map((url) => absoluteUrl(url, baseUrl));
+  const download = resolve(targets.download);
   return {
-    download: absoluteUrl(targets.download, baseUrl),
-    upload: absoluteUrl(targets.upload, baseUrl),
-    latency: absoluteUrl(targets.latency ?? targets.download, baseUrl),
+    download,
+    upload: resolve(targets.upload),
+    latency: targets.latency ? absoluteUrl(targets.latency, baseUrl) : download[0]!,
   };
 }
 

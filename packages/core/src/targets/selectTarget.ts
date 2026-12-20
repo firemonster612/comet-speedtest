@@ -1,4 +1,5 @@
 import { type NormalizedSpeedTestConfig, normalizeConfigWithTargets } from "../config";
+import { targetUrls } from "../config/urls";
 import { discardResponseBody } from "../latency/latencyProbe";
 import { composeAbortSignal } from "../shared/abortSignals";
 import type {
@@ -40,7 +41,9 @@ function validateProfile(profile: TargetProfile): void {
   if (!profile.id.trim()) {
     throw new Error("Target profile id is required.");
   }
-  if (!profile.targets.download.trim() || !profile.targets.upload.trim()) {
+  const missing = (target: string | string[]) =>
+    !target.length || targetUrls(target).some((url) => !url.trim());
+  if (missing(profile.targets.download) || missing(profile.targets.upload)) {
     throw new Error(
       `Target profile "${profile.id}" requires download and upload URLs.`,
     );
@@ -52,7 +55,7 @@ async function measureLatency(
   options: Required<Pick<TargetSelectionOptions, "fetch" | "now" | "method">> &
     Pick<TargetSelectionOptions, "signal" | "timeoutMs">,
 ): Promise<TargetSelectionCandidateDiagnostic> {
-  const url = profile.targets.latency ?? profile.targets.download;
+  const url = profile.targets.latency ?? targetUrls(profile.targets.download)[0]!;
   const abort = composeAbortSignal({
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),

@@ -1,0 +1,106 @@
+import type {
+  NormalizedSpeedTestConfig,
+  NormalizedTestSelectionConfig,
+} from "../config";
+import { maxWorkers, minimumDefaultWorkers } from "../config/defaults";
+import { probeReachability } from "../latency/latencyProbe";
+import type {
+  SpeedTestDiagnostics,
+  SpeedTestError,
+  ThroughputPhase,
+} from "../results/resultTypes";
+
+function origin(url: string): string {
+  return new URL(url).origin;
+}
+
+export function countOrigins(urls: string[]): number {
+  return new Set(urls.map(origin)).size;
+}
+
+export async function probeOrigins(
+  config: NormalizedSpeedTestConfig,
+  selection: NormalizedTestSelectionConfig,
+  signal: AbortSignal,
+): Promise<Map<string, string>> {
+  signal.throwIfAborted();
+  const targets = new Map<string, string>();
+  for (const phase of selection.phases) {
+    if (phase === "idle-latency") continue;
+    for (const url of config.targets[phase]) {
+      if (!targets.has(origin(url))) targets.set(origin(url), url);
+    }
+  }
+  const latency = config.test.latency;
+  const latencyOrigin = origin(config.targets.latency);
+  const checkLatency =
+    latency.enabled &&
+    !targets.has(latencyOrigin) &&
+    selection.phases.some((phase) =>
+      phase === "idle-latency"
+        ? latency.idleRequests > 0
+        : selection.loadedLatency[phase],
+    );
+  if (checkLatency) targets.set(latencyOrigin, config.targets.latency);
+  const blocked = new Map<string, string>();
+  await Promise.all(
+    [...targets].map(async ([key, url]) => {
+      const probe = await probeReachability(url, latency, signal);
+      if (!probe.reachable) blocked.set(key, probe.reason ?? "no response");
+    }),
+  );
+  return blocked;
+}
+
+export function planPhases(
+  config: NormalizedSpeedTestConfig,
+  diagnostics: SpeedTestDiagnostics,
+  blocked: Map<string, string>,
+) {
+  function plan(phase: ThroughputPhase): string[] {
+    const advertised = diagnostics.testSelection.phases.includes(phase)
+      ? config.targets[phase]
+      : [];
+    const urls = advertised.filter((url) => !blocked.has(origin(url)));
+    const reachable = countOrigins(urls);
+    const count =
+      reachable === 0
+        ? 0
+        : (config.test[phase].workers ??
+          Math.min(maxWorkers, Math.max(minimumDefaultWorkers, reachable)));
+    const workerTargets = Array.from(
+      { length: count },
+      (_, index) => urls[index % urls.length]!,
+    );
+    diagnostics.workersRequested[phase] = count;
+    diagnostics.origins[phase] = {
+      advertised: countOrigins(advertised),
+      reachable,
+      used: 0,
+    };
+    return workerTargets;
+  }
+  const targets = { download: plan("download"), upload: plan("upload") };
+  diagnostics.restricted = blocked.size > 0;
+  for (const phase of diagnostics.testSelection.phases) {
+    if (phase === "idle-latency") continue;
+    if (!targets[phase].length) {
+      const target = config.targets[phase][0]!;
+      throw unreachable(target, blocked.get(origin(target)));
+    }
+  }
+  const latency = config.targets.latency;
+  const reason = blocked.get(origin(latency));
+  if (reason === undefined) return { ...targets, latency };
+  const fallback = targets.download[0] ?? targets.upload[0];
+  if (!fallback) throw unreachable(latency, reason);
+  return { ...targets, latency: fallback };
+}
+
+function unreachable(target: string, reason: string | undefined): SpeedTestError {
+  return {
+    code: "target-unreachable",
+    message: `Couldn't reach the test server at ${target} (${reason}). Check that the URL is correct, the server is running, and that it allows requests from this page (CORS).`,
+    recoverable: true,
+  };
+}

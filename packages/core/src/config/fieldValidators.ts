@@ -298,3 +298,30 @@ export function loadedLatencyIssue(
     booleanIssue(issues, `${path}.${phase}`, value[phase]);
   }
 }
+
+export function phaseUrlIssue(
+  issues: ValidationIssue[],
+  path: string,
+  value: unknown,
+  baseUrl: string,
+): void {
+  if (!Array.isArray(value)) {
+    urlIssue(issues, path, value, baseUrl, true);
+    return;
+  }
+  if (!value.length) {
+    issues.push({ path, message: "Expected at least one URL.", severity: "error" });
+  }
+  const seen = new Set<string>();
+  for (const [i, url] of value.entries()) {
+    const field = `${path}.${i}`;
+    const before = issues.length;
+    urlIssue(issues, field, url, baseUrl, true);
+    if (issues.length !== before) continue;
+    const resolved = new URL(url, baseUrl).href;
+    if (seen.has(resolved)) {
+      issues.push({ path: field, message: "Duplicate target URL.", severity: "error" });
+    }
+    seen.add(resolved);
+  }
+}

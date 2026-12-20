@@ -1,21 +1,15 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
-index a1a1f7b..f3fb224 100644
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -166,14 +166,15 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
-         if (!uploadTransport) {
-           throw transportMissingError("upload");
-         }
--        this.enterPhase("upload", controller.signal);
+@@ -183,9 +183,10 @@
+       if (selection.phases.includes("upload")) {
+-        this.enterPhase("upload", signal);
 -        uploadResult = await this.runUploadWithRuntimeFallback(
 +        const uploading = this.runUploadWithRuntimeFallback(
-           runId,
-           uploadTransport,
-           selection.loadedLatency.upload,
+           request("upload"),
            diagnostics,
-           controller.signal,
          );
-+        this.enterPhase("upload", controller.signal);
++        this.enterPhase("upload", signal);
 +        uploadResult = await uploading;
          diagnostics.workersStarted.upload = uploadResult.workersStarted;
          diagnostics.httpProtocol.upload = uploadResult.httpProtocol ?? null;

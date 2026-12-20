@@ -262,7 +262,7 @@ describe("SpeedTestEngine lifecycle", () => {
     vi.mocked(probeReachability).mockRejectedValueOnce(new Error("probe bug"));
     const engine = createTestSpeedTest(config, { capabilities });
 
-    const outcome = await engine.run();
+    const outcome = await engine.run({ selection: { phases: ["download"] } });
 
     expect(outcome).toMatchObject({
       ok: false,

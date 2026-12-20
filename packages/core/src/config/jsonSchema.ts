@@ -69,7 +69,15 @@ function testFieldNode(field: TestFieldSpec): JsonSchemaNode {
   if (field.max !== undefined) {
     node.maximum = field.max;
   }
-  node.default = testFieldDefault(field);
+  if (field.key === "workers") {
+    node.description =
+      "Defaults to one worker per reachable origin, with at least 4 and at most 32.";
+  } else if (field.key === "maxBytes") {
+    node.description =
+      "Defaults to 1 GB per phase, or 250 MB on cellular or Save-Data. Set null for no limit.";
+  } else {
+    node.default = testFieldDefault(field);
+  }
   return node;
 }
 
@@ -113,28 +121,31 @@ function themePaletteSchema(defaults?: Record<string, string>): JsonSchemaNode {
   };
 }
 
+const targetUrl = { type: "string", minLength: 1 };
+const phaseUrls = [
+  targetUrl,
+  { type: "array", minItems: 1, uniqueItems: true, items: targetUrl },
+];
+
 const targetsSchema: JsonSchemaNode = {
   type: "object",
   additionalProperties: false,
   required: ["download", "upload"],
   properties: {
     download: {
-      type: "string",
-      minLength: 1,
-      description:
-        "URL serving a large static file or stream for download measurement.",
+      oneOf: phaseUrls,
+      description: "URL or ordered list of URLs serving a large file or stream.",
       default: defaultRuntimeConfig.targets.download,
     },
     upload: {
-      type: "string",
-      minLength: 1,
-      description: "URL accepting POST bodies, draining them, and discarding them.",
+      oneOf: phaseUrls,
+      description: "URL or ordered list of URLs that drain and discard POST bodies.",
       default: defaultRuntimeConfig.targets.upload,
     },
     latency: {
-      type: "string",
-      minLength: 1,
-      description: "Optional fast HEAD/GET probe URL; defaults to the download URL.",
+      ...targetUrl,
+      description:
+        "Optional fast HEAD/GET probe URL. Defaults to the first download URL.",
     },
   },
 };

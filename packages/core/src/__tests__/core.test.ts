@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { normalizeConfig, type RuntimeConfig, RuntimeConfigError } from "../config";
 import { aggregateLatency } from "../diagnostics";
-import { assertTargetsReachable } from "../engine/runHelpers";
+import { probeOrigins } from "../engine/phaseTargets";
 import { createSpeedTest } from "../index";
 import type {
   CapabilityReport,
@@ -85,7 +85,9 @@ describe("@comet-speedtest/core engine integration", () => {
 
     const engine = createSpeedTest(parsed, { baseUrl: "https://speed.example.test/" });
 
-    expect(engine.getConfig().targets.download).toBe("https://speed.example.test/d");
+    expect(engine.getConfig().targets.download).toEqual([
+      "https://speed.example.test/d",
+    ]);
   });
 
   it("re-normalizes an edited copy of a normalized config instead of trusting its hash", () => {
@@ -98,7 +100,9 @@ describe("@comet-speedtest/core engine integration", () => {
 
     const engine = createSpeedTest(edited, { baseUrl });
 
-    expect(engine.getConfig().targets.download).toBe("https://speed.example.test/two");
+    expect(engine.getConfig().targets.download).toEqual([
+      "https://speed.example.test/two",
+    ]);
     expect(engine.getConfig().diagnostics.configHash).not.toBe(
       original.diagnostics.configHash,
     );
@@ -278,7 +282,7 @@ describe("@comet-speedtest/core engine integration", () => {
           loadedLatency: { download: true, upload: false },
         },
       },
-      ["https://speed.example.test/download", "https://speed.example.test/latency"],
+      ["https://speed.example.test/download"],
     ],
   ])("probes only required targets for %s", async (_label, testOverrides, expected) => {
     const probed: string[] = [];
@@ -295,11 +299,7 @@ describe("@comet-speedtest/core engine integration", () => {
         },
         test: testOverrides,
       });
-      await assertTargetsReachable(
-        config,
-        config.test.selection,
-        new AbortController().signal,
-      );
+      await probeOrigins(config, config.test.selection, new AbortController().signal);
       expect(probed).toEqual(expected.map((url) => expect.stringContaining(url)));
     } finally {
       vi.unstubAllGlobals();

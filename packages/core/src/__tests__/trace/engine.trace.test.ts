@@ -9,7 +9,7 @@
  * each adapter call it settles), an event the engine dispatches, or how a
  * run() promise settles.
  */
-import { describe, it, type TaskMeta } from "vitest";
+import { describe, it, type TaskMeta, vi } from "vitest";
 
 import type { RuntimeConfig, SpeedTestRunPhase } from "../../config";
 import type { SpeedTestEngine, SpeedTestEvent } from "../../results/resultTypes";
@@ -21,6 +21,7 @@ import {
   type PhaseOptions,
   SyntheticMeasurementAdapter,
 } from "../../testing";
+import type { WorkerCommand, WorkerEvent } from "../../workers/workerProtocol";
 
 interface TraceLine {
   k: string;
@@ -33,7 +34,10 @@ interface TraceLine {
 declare module "vitest" {
   interface TaskMeta {
     /** The spec constants this trace is checked under, then its observations. */
-    trace?: [{ constants: Record<string, number | boolean[]> }, ...TraceLine[]];
+    trace?: [
+      { constants: Record<string, number | boolean[] | string[]> },
+      ...TraceLine[],
+    ];
   }
 }
 
@@ -87,7 +91,10 @@ class EngineRecorder implements DeterministicPhaseAdapter {
   private calling = 0;
   private readonly caps: Required<Caps>;
 
-  constructor({ fetch = true, xhr = true, fallback = true }: Caps) {
+  constructor(
+    { fetch = true, xhr = true, fallback = true }: Caps,
+    private readonly network?: Network,
+  ) {
     this.caps = { fetch, xhr, fallback };
     const config: RuntimeConfig = {
       targets: { download: "/d", upload: "/u", latency: "/l" },
@@ -97,8 +104,26 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         sampling: { samplesPerWindow: 1, measuredWindowCount: 1, warmupWindowCount: 0 },
       },
     };
+    if (network) {
+      const urls = ["a", "b", "c"].map((id) => `https://${id}.test/data`);
+      const phase = { maxBytes: network.budget, firstByteTimeoutMs: 100 };
+      config.targets = { download: urls, upload: urls, latency: "https://l.test/ping" };
+      config.test = {
+        selection: { loadedLatency: false },
+        download: phase,
+        upload: phase,
+        latency: { idleRequests: 1 },
+        sampling: {
+          intervalMs: 100,
+          samplesPerWindow: 1,
+          measuredWindowCount: 2,
+          warmupWindowCount: network.warmup ?? 0,
+        },
+      };
+      stubNetwork(this.trace, network);
+    }
     this.engine = createTestSpeedTest(config, {
-      measurementAdapter: this,
+      ...(network ? {} : { measurementAdapter: this }),
       capabilities: {
         fetchResponseStreaming: true,
         fetchRequestStreaming: fetch,
@@ -135,7 +160,49 @@ class EngineRecorder implements DeterministicPhaseAdapter {
     return (runId && this.runIds.get(runId)) || this.calling;
   }
 
+  private sampledBytes = 0;
+  private phaseStarted = 0;
+
   private logEvent(event: SpeedTestEvent): void {
+    if (this.network) {
+      if (event.type === "phase-start") this.phaseStarted = performance.now();
+      if (event.type === "phase-complete") {
+        const bytes =
+          event.phase === "idle-latency" ? 0 : event.result.bytesTransferred;
+        this.trace.push({
+          k: bytes >= this.network.budget ? "limit" : "ok",
+          r: 1,
+          p: event.phase,
+          a: bytes,
+        });
+      }
+      if (
+        event.type === "phase-reset" ||
+        (event.type === "error" && event.error.phase)
+      ) {
+        const p = event.type === "phase-reset" ? event.phase : event.error.phase!;
+        this.trace.push({ k: "fail", r: 1, p, a: this.sampledBytes });
+        this.trace.push({
+          k: "elapsed",
+          r: 1,
+          p,
+          a: performance.now() - this.phaseStarted,
+        });
+      }
+      if (event.type === "result") {
+        const { restricted, dataLimit } = event.result.diagnostics;
+        const limit = dataLimit[this.network.phase];
+        this.trace.push({
+          k: "diagnostics",
+          r: 1,
+          ps: [
+            ...(restricted ? ["restricted"] : []),
+            ...(limit.reached ? ["limit"] : []),
+            ...(limit.measuredFromWarmup ? ["warmup"] : []),
+          ],
+        });
+      }
+    }
     switch (event.type) {
       case "start":
         this.runIds.set(event.runId, this.calling);
@@ -147,7 +214,13 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         this.trace.push({ k: event.type, r: this.currentRun(), p: event.phase });
         return;
       case "sample":
-        this.trace.push({ k: "sample", r: this.currentRun(), p: event.sample.phase });
+        if (this.network) this.sampledBytes += event.sample.bytes;
+        this.trace.push({
+          k: "sample",
+          r: this.currentRun(),
+          p: event.sample.phase,
+          a: this.sampledBytes,
+        });
         return;
       case "window":
         this.trace.push({ k: "window", r: this.currentRun(), p: event.window.phase });
@@ -155,6 +228,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       case "latency-sample":
         this.trace.push({
           k: "latency-sample",
+          a: this.network ? event.sample.latencyMs : 0,
           r: this.currentRun(),
           p: event.sample.phase === "idle" ? "idle-latency" : event.sample.phase,
         });
@@ -163,6 +237,8 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         this.trace.push({ k: "result", r: this.currentRun(), p: "complete" });
         return;
       case "error":
+        if (event.error.code === "target-unreachable")
+          this.trace.push({ k: event.error.code, r: this.currentRun() });
         this.trace.push({
           k: "error",
           r: this.currentRun(),
@@ -174,14 +250,14 @@ class EngineRecorder implements DeterministicPhaseAdapter {
     }
   }
 
-  call(selection: Selection): void {
+  call(selection: Selection): Promise<void> {
     this.runCalls += 1;
     const r = this.runCalls;
     const ps = selection === "invalid" ? ["invalid"] : selection;
     this.trace.push({ k: "call", r, ps });
     // Names the run for "start" and for failSelection's error, which carry no runId.
     this.calling = r;
-    this.engine
+    return this.engine
       .run({ selection: { phases: selection === "invalid" ? [] : selection } })
       .then(
         (outcome) => {
@@ -212,6 +288,12 @@ class EngineRecorder implements DeterministicPhaseAdapter {
   finish(): NonNullable<TaskMeta["trace"]> {
     const constants = {
       MaxCalls: this.runCalls,
+      Blocked: this.network?.blocked ?? [],
+      Budget: this.network?.budget ?? 0,
+      IdleRttMs: this.network?.idleRttMs ?? 0,
+      FirstByteMs: this.network?.firstByteMs ?? 0,
+      Warmup: this.network?.warmup ?? 0,
+      WorkerFailures: this.network?.workerFailures ? 1 : 0,
       FetchChoices: [this.caps.fetch],
       XhrChoices: [this.caps.xhr],
       FallbackChoices: [this.caps.fallback],
@@ -558,3 +640,119 @@ describe("engine traces", () => {
     });
   }
 });
+
+interface Network {
+  phase: "download" | "upload";
+  budget: number;
+  blocked?: string[];
+  idleRttMs?: number;
+  firstByteMs?: number;
+  warmup?: number;
+  workerFailures?: boolean;
+}
+
+// One byte per worker. Record browser inputs independently of the engine's
+// samples and final byte total so the trace can check all three agree.
+function stubNetwork(trace: TraceLine[], network: Network) {
+  const id = (url: string) => new URL(url).hostname.split(".")[0]!;
+  let bytes = 0;
+  vi.stubGlobal("fetch", async (url: string) => {
+    const idle = trace.some(({ k }) => k === "phase-start");
+    trace.push({ k: idle ? "idle" : "probe", r: 1, p: id(url) });
+    if (network.blocked?.includes(id(url))) throw new TypeError("blocked");
+    if (idle && network.idleRttMs) {
+      await new Promise((resolve) => setTimeout(resolve, network.idleRttMs));
+    }
+    return new Response(null, { status: 204 });
+  });
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
+      postMessage(command: WorkerCommand) {
+        if (command.type !== "start-download" && command.type !== "start-upload")
+          return;
+        const { workerId, target } = command.job;
+        trace.push({
+          k: "worker",
+          r: 1,
+          p: id(target),
+          a: Number(workerId.split("-")[1]) + 1,
+        });
+        const send = () => {
+          if (!this.onmessage) return;
+          const phase = network.phase;
+          trace.push({ k: "bytes", r: 1, p: phase, a: ++bytes });
+          this.emit({
+            type: "bytes",
+            phase,
+            workerId,
+            bytes: 1,
+            at: performance.now(),
+          });
+          if (network.workerFailures) {
+            this.emit({ type: "error", workerId, error: { message: "stream failed" } });
+          }
+        };
+        if (network.firstByteMs) setTimeout(send, network.firstByteMs);
+        else send();
+      }
+      private emit(data: WorkerEvent) {
+        this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
+      }
+      terminate() {}
+    },
+  );
+}
+
+const networks: Record<string, Network> = {
+  "workers skip the blocked origin after idle latency": {
+    phase: "download",
+    budget: 4,
+    blocked: ["b"],
+  },
+  "all data origins blocked before idle latency": {
+    phase: "download",
+    budget: 4,
+    blocked: ["a", "b", "c"],
+  },
+  "blocked latency falls back to the first reachable download": {
+    phase: "download",
+    budget: 4,
+    blocked: ["a", "l"],
+  },
+  "upload reaches its cap during warmup": { phase: "upload", budget: 2, warmup: 2 },
+  "failed streams cannot retry after exhausting the upload budget": {
+    phase: "upload",
+    budget: 4,
+    workerFailures: true,
+  },
+  "first data arrives inside the scaled deadline": {
+    phase: "download",
+    budget: 5,
+    idleRttMs: 20,
+    firstByteMs: 350,
+  },
+  "the watchdog expires after twenty idle RTTs": {
+    phase: "download",
+    budget: 5,
+    idleRttMs: 20,
+    firstByteMs: 450,
+  },
+};
+
+for (const [name, network] of Object.entries(networks)) {
+  it(name, async ({ task }) => {
+    vi.useFakeTimers();
+    try {
+      const rec = new EngineRecorder({}, network);
+      const run = rec.call(["idle-latency", network.phase]);
+      await vi.runAllTimersAsync();
+      await run;
+      task.meta.trace = rec.finish();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+}

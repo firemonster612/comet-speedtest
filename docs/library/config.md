@@ -16,9 +16,10 @@ There are two config shapes, and the distinction matters:
 - **`RuntimeConfig`** is the loose, author-facing shape. Almost every field is
   optional. This is what a person writes in `comet.config.json`, and what
   `validateConfig` checks.
-- **`NormalizedSpeedTestConfig`** is the strict, engine-facing shape. Every field
-  is present, relative URLs are resolved to absolute, the theme is fully
-  expanded, and the object is deep-frozen. This is what `createSpeedTest` actually
+- **`NormalizedSpeedTestConfig`** is the strict, engine-facing shape. Relative
+  URLs resolve to absolute URLs, the theme expands, and the engine freezes
+  the object. An omitted worker count stays unset until the run checks which
+  origins respond. This is what `createSpeedTest` actually
   runs against.
 
 `normalizeConfig` turns the first into the second. `createSpeedTest` can do that
@@ -82,7 +83,7 @@ const config = normalizeConfig({
 });
 ```
 
-`targets.latency` is optional; when omitted it defaults to the download target.
+`targets.latency` is optional; when omitted it defaults to the first download URL.
 Everything else (theme, content, test knobs, result submission) takes documented
 defaults, so the minimal target config is a complete config.
 
@@ -201,7 +202,7 @@ shape ready for `createSpeedTest`:
 import { loadAndNormalizeConfig } from "@comet-speedtest/core";
 
 const config = await loadAndNormalizeConfig({ url: "/comet.config.json" });
-console.log(config.targets.download); // absolute URL
+console.log(config.targets.download); // array of absolute URLs
 ```
 
 Both default `url` to `/comet.config.json`, so you can call them with no
@@ -229,28 +230,68 @@ failed load.
 
 ```ts
 interface RuntimeTargets {
-  download: string; // serves a large static file
-  upload: string; // accepts and discards the request body
-  latency?: string; // responds quickly to HEAD/GET; defaults to download
+  download: string | string[];
+  upload: string | string[];
+  latency?: string;
 }
 ```
 
-The endpoints your config points at must behave a specific way:
+A single URL still works. For multiple connections, give each phase an ordered,
+nonempty list. Comet rejects duplicate URLs within a phase after resolving
+relative paths. Normalized configs always hold arrays for download and upload,
+including in target profiles.
 
-- **download** serves a large static file. The run streams it and measures how
-  fast it arrives.
-- **upload** accepts a request body, reads it completely until EOF/abort, and
-  discards it before replying `204`. Returning early without draining the body
-  aborts HTTP/2 streaming uploads. It must also answer the reachability probe:
-  a `HEAD` (or `GET`, matching `test.latency.method`) with any quick response.
-  A `403` or `405` still counts as reachable, but the browser logs it as a
-  console error. The bundled discard server and `@comet-speedtest/mock` reply `204`.
-- **latency** responds quickly to a `HEAD` or `GET`. The run measures round-trip
-  time. If you omit it, the download URL is used.
+```json
+{
+  "targets": {
+    "download": ["https://speed.example.com/d", "https://speed.example.com:8444/d"],
+    "upload": ["https://speed.example.com/u", "https://speed.example.com:8444/u"],
+    "latency": "https://speed.example.com:8452/ping"
+  }
+}
+```
 
-Prefer same-origin endpoints. They avoid CORS entirely. If your endpoints are
-cross-origin, configure CORS on them carefully - the browser will block the run
-otherwise.
+Chrome typically shares one HTTP/2 connection across requests to the same
+origin. Use different ports or hostnames to open independent connections.
+Chrome can coalesce hostnames on the same IP when one certificate covers
+both. Different ports avoid that problem. Allow CORS from the page on
+each cross-origin endpoint.
+
+- **Download** serves a large file or a stream.
+- **Upload** reads and discards POST bodies until EOF or cancellation.
+  A fetch upload streams continuously from its first request until the worker
+  stops. Replying before draining the body interrupts the stream.
+- **Latency** responds quickly to HEAD or GET. It defaults to the first
+  download URL. A separate origin keeps loaded-latency probes off the bulk
+  connections. In round 1, median absolute error against simultaneous ping
+  fell from about 150 ms to 2 ms.
+
+### Reachability and restricted results
+
+Before idle latency, Comet probes each distinct origin needed for the run
+in parallel, including the latency origin. It uses the first selected URL on
+each origin and the same `test.latency.method` and `test.latency.timeoutMs`
+for all requests (HEAD and 2500 ms by default). Any HTTP response proves
+connectivity, including a 405 from a POST-only endpoint.
+
+If the latency origin is blocked, idle and loaded latency use the first
+reachable download URL. An upload-only run uses the first reachable upload
+URL instead. Either fallback marks the run as restricted.
+
+Comet skips origins that time out or fail at the network or CORS layer for
+this run. It checks again on the next run. If a selected phase loses all its
+origins, the run fails with `target-unreachable`. Otherwise workers cycle
+through the reachable URLs in order. With two URLs and four workers, the
+assignments are A, B, A, B. Each phase defaults to one worker per reachable
+origin, with at least four and at most 32. Set `test.download.workers` or
+`test.upload.workers` to an integer from 1 to 32 to override that count.
+
+`result.diagnostics.origins.download` and `.upload` report the counts
+`advertised`, `reachable` and `used`. A worker override can leave reachable
+origins unused. Only a failed reachability check sets `diagnostics.restricted`.
+The widget then displays `content.restrictedNotice` under the result.
+With `test.latency.reachabilityCheck: false`, Comet assumes every origin
+is available.
 
 ### HTTP protocol (HTTP/2 recommended)
 
@@ -361,14 +402,37 @@ directions. A caller can override this per run via `engine.run({ selection })`
 `test` also carries the measurement parameters. All have defaults, so set only
 what you need to change.
 
-- `test.download` - `workers` (default 4), `transport` (`"auto"` by default),
-  `maxDurationMs`, `firstByteTimeoutMs`. `maxDurationMs` must leave time for the
-  first measured window, about `(warmupWindowCount + 1) * samplesPerWindow *
-intervalMs`. A phase that ends before then fails instead of reporting 0 bps.
-- `test.upload` - `workers` (default 4), `transport` (`"auto"`), and
-  fallback-related fields (`allowFallback`, `fallbackTransport`, chunk sizes),
-  plus `maxDurationMs` and `firstByteTimeoutMs` (same `maxDurationMs` rule as
-  download).
+Both `test.download` and `test.upload` accept `workers`, `transport` (default
+`"auto"`) and these limits. Upload also accepts `allowFallback`,
+`fallbackTransport` and chunk sizes.
+
+- `firstByteTimeoutMs` sets the minimum deadline for the first data. Comet
+  waits for the greater of this value (default 3000 ms) and 20 times the
+  median idle RTT. Without an idle reading it uses the configured value.
+  Zero disables the watchdog.
+- `maxDurationMs` defaults to `null`. Allow at least
+  `(warmupWindowCount + 1) * samplesPerWindow * intervalMs` for one measured
+  window. The default sampling schedule takes 18 seconds per phase.
+- `maxBytes` defaults to 1,000,000,000 bytes per phase. If
+  `navigator.connection.saveData` is true or `navigator.connection.type` is
+  `"cellular"`, the default drops to 250,000,000 bytes. An explicit number
+  overrides either default. Set `null` to disable the cap on any network.
+  The counter includes warmup and any failed streaming upload before an XHR
+  retry. Workers report in batches, so bytes already in flight can put actual
+  data use above the limit.
+
+The estimator uses the measured windows available. If a byte cap leaves
+none, Comet estimates throughput from the available windows, including
+warmup and a short final window. The phase's `diagnostics.dataLimit` entry
+sets `measuredFromWarmup: true` in that case. A duration limit alone still
+requires a measured window.
+
+`diagnostics.dataLimit.download` and `.upload` report the effective
+`maxBytes` and whether the cap ended the phase (`reached`). The widget shows
+`content.dataLimitNotice` once if either cap ended a phase.
+
+Other settings include the sampling schedule and latency probes.
+
 - `test.sampling` - `method` (`"steady-state"` by default, or `"percentile"`),
   `intervalMs` (500 ms), `samplesPerWindow` (2), `measuredWindowCount` (16),
   `warmupWindowCount` (2), `percentile` (75, used with `"percentile"`),
@@ -377,14 +441,7 @@ intervalMs`. A phase that ends before then fails instead of reporting 0 bps.
   (`"HEAD"` or `"GET"`; with `"GET"` each probe's response body is cancelled once
   its headers arrive, so probes don't compete with the throughput phases),
   `enabled` (latency phase on by default), and
-  `reachabilityCheck` (a single pre-flight probe per target, sent with
-  `method`, that fails the run fast if a target cannot be reached at all;
-  independent of `enabled`).
-
-The two flags worth knowing without reading the schema: download and upload each
-use 4 parallel workers by default, and transport is `"auto"` (the engine picks
-the best available and falls back if needed, recording the reason in the result
-diagnostics).
+  `reachabilityCheck` (on by default, independent of `enabled`).
 
 ## Result submission
 
@@ -493,7 +550,7 @@ defaults and override selectively.
 - **Expecting unknown fields to fail by default.** They do not - they are
   warnings carried in `diagnostics.unknownFields`. Pass `strict: true` to make
   them errors.
-- **Forgetting that `targets.latency` defaults to `targets.download`.** If you
+- **Sharing latency probes with the first download origin.** If you
   want a dedicated latency endpoint, set it explicitly.
 - **Pointing at cross-origin endpoints without CORS.** Same-origin endpoints
   avoid the problem; cross-origin ones need CORS configured on the server.

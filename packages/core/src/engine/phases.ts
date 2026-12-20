@@ -4,17 +4,19 @@ import type {
   LatencyResult,
   LatencySample,
   SpeedSample,
+  SpeedTestDiagnostics,
   SpeedTestError,
   SpeedWindow,
   ThroughputPhase,
   ThroughputResult,
 } from "../results/resultTypes";
 import { MeasurementRun } from "../sampling/measurementRun";
-import { abortableDelay } from "../shared/abortSignals";
+import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
+import { countOrigins } from "./phaseTargets";
 
 export interface ThroughputPhaseResult {
   throughput: ThroughputResult;
@@ -57,6 +59,7 @@ export interface IdleLatencyOptions {
 }
 
 export interface PhaseOptions {
+  workerTargets: string[];
   phase: ThroughputPhase;
   config: NormalizedSpeedTestConfig;
   signal: AbortSignal;
@@ -64,15 +67,26 @@ export interface PhaseOptions {
   emit: PhaseEventSink;
 }
 
-export async function runWorkerPhase(options: {
-  phase: ThroughputPhase;
-  config: NormalizedSpeedTestConfig;
+export interface WorkerPhaseOptions extends PhaseOptions {
   runId: string;
+  latencyTarget: string;
+  idleRttMs: number;
   uploadTransport: "fetch-stream" | "xhr-chunked";
-  loadedLatency: boolean;
-  signal: AbortSignal;
-  emit: PhaseEventSink;
-}): Promise<ThroughputPhaseResult> {
+  /** Shared by both attempts of a streaming upload that falls back to XHR. */
+  progress: {
+    origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
+    dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
+    bytesReported: number;
+  };
+}
+
+export async function runWorkerPhase(
+  options: WorkerPhaseOptions,
+): Promise<ThroughputPhaseResult> {
+  const { workerTargets, progress } = options;
+  const { dataLimit } = progress;
+  // Wake the sampler on the first report over budget, without aborting the run.
+  const wait = composeAbortSignal({ signal: options.signal });
   const sampling = options.config.test.sampling;
   const run = new MeasurementRun(
     options.phase,
@@ -101,7 +115,11 @@ export async function runWorkerPhase(options: {
     }
     if (event.type === "bytes" && event.phase === options.phase) {
       run.record(event);
-      totalBytesObserved += event.bytes;
+      progress.bytesReported += event.bytes;
+      if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
+        dataLimit.reached = true;
+        wait.abort();
+      }
     }
     if (event.type === "latency" && event.phase === options.phase) {
       const endedAtMs = nowMs();
@@ -127,20 +145,23 @@ export async function runWorkerPhase(options: {
   let workersStarted = 0;
   let readyThroughputWorkers = 0;
   let workerProtocol: string | null = null;
-  // Cumulative bytes seen across the whole phase. The unreachable/hung-connection
-  // guards key off this, never off a single sample — so a stream that transfers,
-  // dips to a 0 window, then resumes is never mistaken for a dead connection.
-  let totalBytesObserved = 0;
-  // If not one byte has arrived this long after the phase started, the endpoint is
-  // unreachable or not serving data; fail fast rather than running a silent zero run.
-  // Configurable per phase; 0 disables the early watchdog (the end-of-phase
-  // zero-transfer backstop still applies).
-  const firstByteTimeoutMs = options.config.test[options.phase].firstByteTimeoutMs;
+  // A retry shares the byte budget but must transfer data of its own.
+  const startingBytes = progress.bytesReported;
+  // Allow for handshake and slow start on long paths. A disabled watchdog
+  // still leaves the zero-transfer check at the end of the phase.
+  const firstByteTimeoutMs =
+    throughputConfig.firstByteTimeoutMs === 0
+      ? 0
+      : Math.max(
+          throughputConfig.firstByteTimeoutMs,
+          Math.ceil(20 * options.idleRttMs),
+        );
   const allWorkersFailed = (): boolean =>
-    throughputErrors.length >= throughputConfig.workers;
+    throughputErrors.length >= workerTargets.length;
   let thrown: unknown = null;
   try {
-    for (let worker = 0; worker < throughputConfig.workers; worker += 1) {
+    for (const [worker, target] of workerTargets.entries()) {
+      if (dataLimit.reached) break;
       const workerId = `${options.phase}-${worker}`;
       const handle = await createWorker(
         options.phase === "download"
@@ -158,7 +179,7 @@ export async function runWorkerPhase(options: {
               type: "start-download",
               job: {
                 workerId,
-                target: options.config.targets.download,
+                target,
                 runId: options.runId,
                 reportIntervalMs,
               },
@@ -167,7 +188,7 @@ export async function runWorkerPhase(options: {
               type: "start-upload",
               job: {
                 workerId,
-                target: options.config.targets.upload,
+                target,
                 runId: options.runId,
                 chunkSizeBytes:
                   options.uploadTransport === "fetch-stream"
@@ -180,7 +201,11 @@ export async function runWorkerPhase(options: {
       );
     }
 
-    if (options.loadedLatency && options.config.test.latency.enabled) {
+    if (
+      !dataLimit.reached &&
+      options.loadedLatency &&
+      options.config.test.latency.enabled
+    ) {
       const workerId = `${options.phase}-latency`;
       const handle = await createWorker("loaded-latency", workerId);
       loadedLatency.start(
@@ -190,7 +215,7 @@ export async function runWorkerPhase(options: {
           type: "start-loaded-latency",
           job: {
             workerId,
-            target: options.config.targets.latency,
+            target: options.latencyTarget,
             phase: options.phase,
             intervalMs: options.config.test.latency.loadedIntervalMs,
             timeoutMs: options.config.test.latency.timeoutMs,
@@ -207,12 +232,16 @@ export async function runWorkerPhase(options: {
     while (!options.signal.aborted && sampleCount < run.totalSamples) {
       const targetAt = sampleAnchor + (sampleCount + 1) * sampling.intervalMs;
       const waitMs = Math.max(0, targetAt - nowMs());
-      await abortableDelay(waitMs, options.signal);
+      try {
+        await abortableDelay(waitMs, wait.signal);
+      } catch (error) {
+        if (!dataLimit.reached) throw error;
+      }
       const sampledAt = nowMs();
       const maxDurationReached =
         throughputConfig.maxDurationMs !== null &&
         sampledAt - phaseStarted >= throughputConfig.maxDurationMs;
-      if (totalBytesObserved === 0 && firstByteTimeoutMs > 0) {
+      if (progress.bytesReported === startingBytes && firstByteTimeoutMs > 0) {
         if (sampledAt - phaseStarted >= firstByteTimeoutMs) {
           throw new Error(
             `No ${options.phase} data arrived within ${firstByteTimeoutMs} ms; the endpoint looks unreachable or isn't serving test data.`,
@@ -230,14 +259,19 @@ export async function runWorkerPhase(options: {
       const sample = run.sample(sampledAt);
       sampleCount += 1;
       options.emit.sample(sample);
-      if (allWorkersFailed() || maxDurationReached) {
+      if (dataLimit.reached || allWorkersFailed() || maxDurationReached) {
         break;
       }
     }
   } catch (error) {
     thrown = error;
   } finally {
+    wait.dispose();
     workersStarted = readyThroughputWorkers;
+    progress.origins.used = Math.max(
+      progress.origins.used,
+      countOrigins(workerTargets.slice(0, workers.size())),
+    );
     workers.stop("phase complete");
     loadedLatency.stop("phase complete");
   }
@@ -252,8 +286,7 @@ export async function runWorkerPhase(options: {
         workersStarted,
         throughputErrors,
         loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
-        httpProtocol:
-          workerProtocol ?? pageProtocol(options.config.targets[options.phase]),
+        httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
       }),
     );
   }
@@ -268,27 +301,31 @@ export async function runWorkerPhase(options: {
   // Backstop for when the phase completes its samples before the first-byte
   // watchdog could fire (e.g. a very short run): zero cumulative bytes means the
   // server never sent anything, which is a failure, not a real 0 Mbps result.
-  if (totalBytesObserved === 0) {
+  if (progress.bytesReported === startingBytes) {
     throw new Error(
       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,
     );
   }
 
   const result = buildThroughputPhaseResult({
+    dataLimit,
     phase: options.phase,
     run,
     latency,
     workersStarted,
     throughputErrors,
     loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
-    httpProtocol: workerProtocol ?? pageProtocol(options.config.targets[options.phase]),
+    httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
   });
-  if (!result.throughput.windows?.some((window) => !window.warmup)) {
+  if (
+    !result.throughput.windows?.some((window) => !window.warmup) &&
+    !dataLimit.measuredFromWarmup
+  ) {
     throw new Error(
       noMeasuredWindowMessage(options.phase, throughputConfig.maxDurationMs, sampling),
     );
   }
-  for (const window of result.throughput.windows) {
+  for (const window of result.throughput.windows ?? []) {
     options.emit.window(window);
   }
 
@@ -298,13 +335,15 @@ export async function runWorkerPhase(options: {
 function buildThroughputPhaseResult(input: {
   phase: ThroughputPhase;
   run: MeasurementRun;
+  dataLimit?: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
   latency: LatencyCollector;
   workersStarted: number;
   throughputErrors: Error[];
   loadedLatency: boolean;
   httpProtocol: string | null;
 }): ThroughputPhaseResult {
-  const { throughput } = input.run.finish();
+  const { throughput, measuredFromWarmup } = input.run.finish(input.dataLimit?.reached);
+  if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
   return {
     workersStarted: input.workersStarted,
     httpProtocol: input.httpProtocol,

@@ -170,13 +170,13 @@ describe("useSpeedTest", () => {
     await act(async () => {
       root.render(<Harness config={config} baseUrl="https://a.example.test/" />);
     });
-    expect(controller.config.targets.download).toBe("https://a.example.test/d");
+    expect(controller.config.targets.download).toEqual(["https://a.example.test/d"]);
 
     await act(async () => {
       root.render(<Harness config={config} baseUrl="https://b.example.test/" />);
     });
     expect(engines).toHaveLength(2);
-    expect(controller.config.targets.download).toBe("https://b.example.test/d");
+    expect(controller.config.targets.download).toEqual(["https://b.example.test/d"]);
   });
 
   it("keys an edited copy of a normalized config by its contents, not its diagnostics", async () => {
@@ -199,7 +199,7 @@ describe("useSpeedTest", () => {
       root.render(<Harness config={edited("https://x.example.test/two", "2")} />);
     });
     expect(engines).toHaveLength(1);
-    expect(controller.config.targets.download).toBe("https://x.example.test/two");
+    expect(controller.config.targets.download).toEqual(["https://x.example.test/two"]);
 
     // Freezing a copy doesn't make it a normalized config.
     await act(async () => {
@@ -208,7 +208,9 @@ describe("useSpeedTest", () => {
       );
     });
     expect(engines).toHaveLength(2);
-    expect(controller.config.targets.download).toBe("https://x.example.test/three");
+    expect(controller.config.targets.download).toEqual([
+      "https://x.example.test/three",
+    ]);
   });
 
   it("returns ok outcomes on completion and failure, and null on concurrent starts", async () => {

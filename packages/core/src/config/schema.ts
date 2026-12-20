@@ -1,4 +1,9 @@
-import { defaultRuntimeConfig } from "./defaults";
+import {
+  defaultMaxBytes,
+  defaultRuntimeConfig,
+  minimumDefaultWorkers,
+  maxWorkers,
+} from "./defaults";
 
 /**
  * Single source of truth for the tunable `test` section fields.
@@ -91,6 +96,18 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
     kind: "string",
   },
   {
+    section: "content",
+    key: "restrictedNotice",
+    label: "Blocked ports notice",
+    kind: "string",
+  },
+  {
+    section: "content",
+    key: "dataLimitNotice",
+    label: "Data limit notice",
+    kind: "string",
+  },
+  {
     section: "result",
     key: "submitUrl",
     label: "Submit URL",
@@ -125,7 +142,7 @@ export const testFieldSchema: readonly TestFieldSpec[] = [
     label: "Download workers",
     kind: "integer",
     min: 1,
-    max: 32,
+    max: maxWorkers,
   },
   {
     section: "download",
@@ -133,6 +150,14 @@ export const testFieldSchema: readonly TestFieldSpec[] = [
     label: "Download transport",
     kind: "enum",
     allowed: ["auto", "fetch-stream"],
+  },
+  {
+    section: "download",
+    key: "maxBytes",
+    label: "Download max bytes",
+    kind: "nullableInteger",
+    min: 1,
+    max: Number.MAX_SAFE_INTEGER,
   },
   {
     section: "download",
@@ -158,7 +183,7 @@ export const testFieldSchema: readonly TestFieldSpec[] = [
     label: "Upload workers",
     kind: "integer",
     min: 1,
-    max: 32,
+    max: maxWorkers,
   },
   {
     section: "upload",
@@ -195,6 +220,14 @@ export const testFieldSchema: readonly TestFieldSpec[] = [
     kind: "integer",
     min: 1024,
     max: 16 * 1024 * 1024,
+  },
+  {
+    section: "upload",
+    key: "maxBytes",
+    label: "Upload max bytes",
+    kind: "nullableInteger",
+    min: 1,
+    max: Number.MAX_SAFE_INTEGER,
   },
   {
     section: "upload",
@@ -334,6 +367,8 @@ export function testSectionKeys(section: TestSection): string[] {
 export function testFieldDefault(
   spec: TestFieldSpec,
 ): number | string | boolean | null {
+  if (spec.key === "maxBytes") return defaultMaxBytes();
+  if (spec.key === "workers") return minimumDefaultWorkers;
   const section = defaultRuntimeConfig.test?.[spec.section] as
     | Record<string, number | string | boolean | null>
     | undefined;

@@ -1,5 +1,6 @@
 export interface ComposedAbortSignal {
   signal: AbortSignal;
+  abort: () => void;
   dispose: () => void;
 }
 
@@ -30,6 +31,7 @@ export function composeAbortSignal(options: {
 
   return {
     signal: controller.signal,
+    abort: () => controller.abort(),
     dispose: () => {
       if (timeout) {
         clearTimeout(timeout);

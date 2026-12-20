@@ -61,12 +61,21 @@ export interface RuntimeContent {
   latencyLabel?: string;
   runningStatus?: string;
   completeStatus?: string;
+  restrictedNotice?: string;
+  dataLimitNotice?: string;
 }
 
 export interface RuntimeTargets {
-  download: string;
-  upload: string;
+  /** Workers cycle through an ordered, nonempty list of URLs. */
+  download: string | string[];
+  upload: string | string[];
   latency?: string;
+}
+
+export interface NormalizedTargets {
+  download: string[];
+  upload: string[];
+  latency: string;
 }
 
 export interface RuntimeTargetProfile {
@@ -87,7 +96,9 @@ export interface RuntimeDownloadThroughputConfig {
   workers?: number;
   transport?: DownloadTransportPreference;
   maxDurationMs?: number | null;
-  /** Fail the phase if no bytes arrive this many ms after it starts (0 disables). */
+  /** Stop after this many reported bytes. null disables the data limit. */
+  maxBytes?: number | null;
+  /** Minimum first-byte deadline in ms. Extended to 20 idle RTTs. Zero disables it. */
   firstByteTimeoutMs?: number;
 }
 
@@ -99,7 +110,9 @@ export interface RuntimeUploadThroughputConfig {
   fallbackChunkSizeBytes?: number;
   streamChunkSizeBytes?: number;
   maxDurationMs?: number | null;
-  /** Fail the phase if no bytes arrive this many ms after it starts (0 disables). */
+  /** Stop after this many reported bytes. null disables the data limit. */
+  maxBytes?: number | null;
+  /** Minimum first-byte deadline in ms. Extended to 20 idle RTTs. Zero disables it. */
   firstByteTimeoutMs?: number;
 }
 
@@ -120,8 +133,7 @@ export interface RuntimeLatencyConfig {
   method?: LatencyMethod;
   enabled?: boolean;
   /**
-   * Run a single pre-flight connectivity probe (using `method`/`timeoutMs`) to
-   * each target before the run; fail fast if a target can't be reached at all.
+   * Probe data origins after idle latency and skip unreachable ones.
    * Independent of `enabled`, which only governs the latency measurement phase.
    */
   reachabilityCheck?: boolean;
@@ -161,7 +173,7 @@ export interface NormalizedTargetProfile {
   id: string;
   label?: string;
   metadata?: Record<string, unknown>;
-  targets: Required<RuntimeTargets>;
+  targets: NormalizedTargets;
 }
 
 export interface NormalizedTargetSelectionConfig {
@@ -170,20 +182,26 @@ export interface NormalizedTargetSelectionConfig {
 }
 
 export interface NormalizedDownloadThroughputConfig {
-  workers: number;
+  /** Omitted until the run knows how many origins are reachable. */
+  workers?: number;
   transport: DownloadTransportPreference;
   maxDurationMs: number | null;
+  /** Omitted until the run checks for cellular or Save-Data. */
+  maxBytes?: number | null;
   firstByteTimeoutMs: number;
 }
 
 export interface NormalizedUploadThroughputConfig {
-  workers: number;
+  /** Omitted until the run knows how many origins are reachable. */
+  workers?: number;
   transport: UploadTransportPreference;
   allowFallback: boolean;
   fallbackTransport: "xhr-chunked";
   fallbackChunkSizeBytes: number;
   streamChunkSizeBytes: number;
   maxDurationMs: number | null;
+  /** Omitted until the run checks for cellular or Save-Data. */
+  maxBytes?: number | null;
   firstByteTimeoutMs: number;
 }
 
@@ -223,7 +241,7 @@ export interface NormalizedSpeedTestConfig {
   brand: Required<RuntimeBrand>;
   theme: NormalizedRuntimeTheme;
   content: Required<RuntimeContent>;
-  targets: Required<RuntimeTargets>;
+  targets: NormalizedTargets;
   targetProfiles: NormalizedTargetProfile[];
   targetSelection: NormalizedTargetSelectionConfig | null;
   test: {

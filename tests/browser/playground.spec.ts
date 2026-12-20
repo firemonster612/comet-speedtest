@@ -150,3 +150,23 @@ async function routeFixtureSpeedTest(page: Page): Promise<void> {
     await route.fulfill({ status: 204 });
   });
 }
+
+test("editing one advertised URL preserves its neighbours", async ({ page }) => {
+  await page.route("http://127.0.0.1:4174/multi.json", (route) =>
+    route.fulfill({
+      json: {
+        targets: { download: ["/d", "https://other.test/d"], upload: "/upload" },
+      },
+    }),
+  );
+  await page.goto("http://127.0.0.1:4174/?config=/multi.json");
+  await page.getByLabel("Download URL 2").fill("https://other.test/new");
+  await page.getByRole("tab", { name: "Config" }).click();
+  const exported = await page
+    .getByRole("textbox", { name: "Import or export JSON" })
+    .inputValue();
+  expect(JSON.parse(exported).targets.download).toEqual([
+    "/d",
+    "https://other.test/new",
+  ]);
+});

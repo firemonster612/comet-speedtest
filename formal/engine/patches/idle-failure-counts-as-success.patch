@@ -1,15 +1,12 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
-index a1a1f7b..1f828e7 100644
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -270,7 +270,9 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+@@ -283,7 +283,7 @@
      };
      try {
        return await (this.adapter
 -        ? this.adapter.runIdleLatency({ config: this.config, signal, emit })
-+        ? this.adapter
-+            .runIdleLatency({ config: this.config, signal, emit })
-+            .catch(() => ({}) as LatencyResult)
-         : runIdleLatency(
-             this.config.targets.latency,
-             this.config.test.latency,
++        ? this.adapter.runIdleLatency({ config: this.config, signal, emit }).catch(() => ({}) as LatencyResult)
+         : runIdleLatency(target, this.config.test.latency, emit, signal));
+     } finally {
+       open = false;

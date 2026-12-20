@@ -34,6 +34,15 @@ function result(
       measurementBasis: { download: "final", upload: "final" },
       httpProtocol: { download: "h2", upload: "h2" },
       fallbackReasons: [],
+      restricted: false,
+      origins: {
+        download: { advertised: 1, reachable: 1, used: 1 },
+        upload: { advertised: 1, reachable: 1, used: 1 },
+      },
+      dataLimit: {
+        download: { maxBytes: null, reached: false },
+        upload: { maxBytes: null, reached: false },
+      },
       workersRequested: { download: 1, upload: 1 },
       workersStarted: { download: 1, upload: 1 },
       capabilityReport: {

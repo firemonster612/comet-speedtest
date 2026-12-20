@@ -98,8 +98,9 @@ config before a run: showing validation errors, checking final target URLs,
 reading the `configHash`, selecting a target profile, or exporting it back to
 JSON.
 
-`targets.download` and `targets.upload` are required. `targets.latency` is
-optional and defaults to the download target. Everything else has defaults.
+`targets.download` and `targets.upload` each take a URL or a nonempty list of
+URLs. Workers cycle through their phase's list in order. `targets.latency`
+defaults to the first download URL. Everything else has defaults.
 
 ### Loading, validating, normalizing
 

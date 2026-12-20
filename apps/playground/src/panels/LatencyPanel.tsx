@@ -1,6 +1,7 @@
 import type { RuntimeConfig } from "@comet-speedtest/core";
 import { testSectionFields } from "@comet-speedtest/core/fields";
 
+import { latencyTarget } from "../app/playgroundState";
 import { type ConfigUpdater, Panel, SchemaField, SelectField } from "./shared";
 
 export function LatencyPanel({
@@ -28,7 +29,7 @@ export function LatencyPanel({
             if (mode === "download") {
               delete targets.latency;
             } else {
-              targets.latency = draft.targets.latency ?? draft.targets.download;
+              targets.latency = latencyTarget(draft.targets);
             }
             return { ...draft, targets };
           })

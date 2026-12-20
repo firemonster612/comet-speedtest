@@ -1,8 +1,7 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
-index a1a1f7b..e8c0249 100644
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -293,7 +293,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+@@ -295,7 +295,7 @@
      const emit: PhaseEventSink = {
        sample: (sample) => open && this.emitSample(sample),
        window: (window) => open && this.emitEvent({ type: "window", window }),
@@ -10,4 +9,4 @@ index a1a1f7b..e8c0249 100644
 +      latency: (sample) => this.emitLatency(sample),
      };
      try {
-       return await (this.adapter
+       if (!this.adapter) return await runWorkerPhase({ ...request, emit });

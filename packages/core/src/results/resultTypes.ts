@@ -120,6 +120,15 @@ export interface SpeedTestDiagnostics {
    */
   httpProtocol: Record<ThroughputPhase, string | null>;
   fallbackReasons: string[];
+  restricted: boolean;
+  origins: Record<
+    ThroughputPhase,
+    { advertised: number; reachable: number; used: number }
+  >;
+  dataLimit: Record<
+    ThroughputPhase,
+    { maxBytes: number | null; reached: boolean; measuredFromWarmup?: boolean }
+  >;
   workersRequested: Record<ThroughputPhase, number>;
   workersStarted: Record<ThroughputPhase, number>;
   capabilityReport: CapabilityReport;

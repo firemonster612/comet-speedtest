@@ -14,6 +14,7 @@ import {
   stringIssue,
   unresolvableUrlIssue,
   urlIssue,
+  phaseUrlIssue,
 } from "./fieldValidators";
 import type { RuntimeConfig, ValidationIssue, ValidationResult } from "./runtimeConfig";
 import {
@@ -323,8 +324,9 @@ function targetUrlIssues(
   targets: Record<string, unknown>,
   baseUrl: string,
 ): void {
-  urlIssue(issues, `${path}.download`, targets.download, baseUrl, true);
-  urlIssue(issues, `${path}.upload`, targets.upload, baseUrl, true);
+  for (const phase of throughputRunPhases) {
+    phaseUrlIssue(issues, `${path}.${phase}`, targets[phase], baseUrl);
+  }
   urlIssue(issues, `${path}.latency`, targets.latency, baseUrl);
 }
 

@@ -270,7 +270,7 @@ function numberFieldText(
   if (typeof current === "number" && Number.isFinite(current)) {
     return String(current);
   }
-  if (nullable) {
+  if (nullable && current === null) {
     return "";
   }
   return typeof fallback === "number" && Number.isFinite(fallback)
