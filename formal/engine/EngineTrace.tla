@@ -39,7 +39,12 @@ Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
 Bytes == IF TimedOut THEN 0 ELSE Started
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
-Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE 2
+\* Each non-receipt run gets its configured 100 ms bins starting at
+\* first payload, bounded by the phase ceiling even during warmup.
+BinBudget == IF FirstByteMs > 0 THEN 5 ELSE 2
+Available == (12000 - FirstByteMs + 99) \div 100
+Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1
+           ELSE IF Available < BinBudget THEN Available ELSE BinBudget
 
 Worker(i) == Value("worker", Reachable[1 + ((i-1) % Len(Reachable))], i)
 Transfers(p) ==
@@ -140,7 +145,7 @@ Flags ==
    IF ReceiptShape = 0 THEN StopReason(Limited,TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
   \cup (IF Blocked = {} THEN {} ELSE {"restricted"})
   \cup (IF Limited THEN {"limit"} ELSE {})
-  \cup (IF Limited /\ Warmup > 0 THEN {"warmup"} ELSE {})
+  \cup (IF ReceiptShape = 0 /\ Warmup >= Samples THEN {"warmup"} ELSE {})
 
 Observed(o) ==
   LET k == o[1].k IN

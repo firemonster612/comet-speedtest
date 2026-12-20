@@ -761,6 +761,13 @@ function stubNetwork(trace: TraceLine[], network: Network) {
 }
 
 const networks: Record<string, Network> = {
+  "the absolute ceiling reports a late upload from warmup": {
+    phase: "upload",
+    budget: 5,
+    firstByteMs: 11800,
+    idleRttMs: 600,
+    warmup: 3,
+  },
   "worker startup leaves the first request its full deadline": {
     phase: "upload",
     budget: 5,

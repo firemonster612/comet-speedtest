@@ -435,7 +435,7 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
   The clock starts when the first worker signals it is sending a request.
   Bytes from any worker satisfy the watchdog. Zero disables it.
 - `maxDurationMs` defaults to `null`. Set it to impose an earlier deadline
-  than `test.sampling.capMs`. Allow time for startup, warmup and a measured bin.
+  from phase start, including connection setup.
 - `maxBytes` defaults to 1,000,000,000 bytes per phase. If
   `navigator.connection.saveData` is true or `navigator.connection.type` is
   `"cellular"`, the default drops to 250,000,000 bytes. An explicit number
@@ -444,14 +444,13 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
   retry. Workers report in batches, so bytes already in flight can put actual
   data use above the limit.
 
-The estimator uses the measured windows available. If a byte cap leaves
+The estimator uses the measured windows available. If a byte or time cap leaves
 none, Comet estimates throughput from the available windows, including
 warmup and a short final window. The phase's `diagnostics.dataLimit` entry
-sets `measuredFromWarmup: true` in that case. A duration limit alone still
-requires a measured window.
+sets `measuredFromWarmup: true` in that case.
 
 `diagnostics.dataLimit.download` and `.upload` report the effective
-`maxBytes` and whether the cap ended the phase (`reached`). The widget shows
+`maxBytes` and whether the byte cap ended the phase (`reached`). The widget shows
 `content.dataLimitNotice` once if either cap ended a phase.
 
 ### Sampling
@@ -465,9 +464,11 @@ Both directions use `test.sampling`. The defaults are:
 | `minMeasuredMs` | 500     | Minimum elapsed measurement time before testing stability                  |
 | `stableBins`    | 3       | Number of recent cumulative estimates to compare                           |
 | `tolerance`     | 0.007   | Maximum difference from the latest estimate as a fraction of that estimate |
-| `capMs`         | 8000    | Deadline from phase start, including startup and transport retries         |
+| `capMs`         | 8000    | Time from the first payload byte, shared across transport retries          |
 
-The earliest stable stop at the defaults is 4.5 seconds. A downward slope
+The phase always ends within 12 seconds of phase start, including connection
+setup. The earliest stable stop at the defaults is 4.5 seconds after the
+first payload byte. A downward slope
 more than 1.96 standard errors below zero with a fitted drop greater than 5%
 of the mean keeps the phase going to the cap. A byte limit can end it sooner.
 

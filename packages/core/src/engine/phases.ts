@@ -1,4 +1,5 @@
 import type { NormalizedSpeedTestConfig } from "../config";
+import { absolutePhaseLimitMs } from "../config/defaults";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
   LatencyResult,
@@ -82,6 +83,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
     origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
     dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
     startedAt: number;
+    firstByteAt?: number;
     bytesReported: number;
   };
 }
@@ -123,17 +125,17 @@ export async function runWorkerPhase(
       workerProtocol ??= event.protocol;
     }
     if (event.type === "bytes" && event.phase === options.phase) {
-      if (
-        endpoint &&
-        receipts &&
-        progress.bytesReported === startingBytes &&
-        event.bytes > 0
-      ) {
-        void receipts.poll(
-          withTestId(endpoint, options.runId),
-          wait.signal,
-          options.idleRttMs,
-        );
+      if (firstByteAt === undefined && event.bytes > 0) {
+        firstByteAt = nowMs();
+        progress.firstByteAt ??= firstByteAt;
+        run.resetClock(firstByteAt);
+        if (endpoint && receipts) {
+          void receipts.poll(
+            withTestId(endpoint, options.runId),
+            wait.signal,
+            options.idleRttMs,
+          );
+        }
       }
       run.record(event);
       progress.bytesReported += event.bytes;
@@ -159,11 +161,12 @@ export async function runWorkerPhase(
 
   const throughputConfig = options.config.test[options.phase];
   const reportIntervalMs = 25;
+  let firstByteAt: number | undefined;
   let sampleCount = 0;
   let workersStarted = 0;
   let readyThroughputWorkers = 0;
   // Workers signal readiness when dispatching their first request. The
-  // phase cap includes setup, but worker creation cannot trip the watchdog.
+  // hard deadline includes setup, but worker creation cannot trip the watchdog.
   let firstRequestAt: number | undefined;
   let workerProtocol: string | null = null;
   // A retry shares the byte budget but must transfer data of its own.
@@ -247,15 +250,19 @@ export async function runWorkerPhase(
       );
     }
 
-    const phaseStarted = progress.startedAt;
-    const capMs = Math.min(sampling.capMs, throughputConfig.maxDurationMs ?? Infinity);
-    let sampleAnchor = nowMs();
-    run.resetClock(sampleAnchor);
+    // A transport retry shares both deadlines. Only the absolute ceiling
+    // and an explicit maxDurationMs include connection setup.
+    const ceiling =
+      progress.startedAt +
+      Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
+    const deadline = () =>
+      Math.min(ceiling, (progress.firstByteAt ?? Infinity) + sampling.capMs);
+    const nextBin = () =>
+      firstByteAt === undefined
+        ? nowMs() + Math.min(sampling.intervalMs, sampling.capMs)
+        : firstByteAt + (sampleCount + 1) * sampling.intervalMs;
     while (!options.signal.aborted) {
-      const targetAt = Math.min(
-        phaseStarted + capMs,
-        sampleAnchor + (sampleCount + 1) * sampling.intervalMs,
-      );
+      const targetAt = Math.min(deadline(), nextBin());
       const waitMs = Math.max(0, Math.ceil(targetAt - nowMs()));
       try {
         await abortableDelay(waitMs, wait.signal);
@@ -263,10 +270,10 @@ export async function runWorkerPhase(
         if (!dataLimit.reached) throw error;
       }
       const sampledAt = nowMs();
-      const maxDurationReached =
-        targetAt >= phaseStarted + capMs || sampledAt - phaseStarted >= capMs;
-      if (progress.bytesReported === startingBytes && firstByteTimeoutMs > 0) {
+      const maxDurationReached = sampledAt >= deadline();
+      if (firstByteAt === undefined) {
         if (
+          firstByteTimeoutMs > 0 &&
           firstRequestAt !== undefined &&
           sampledAt - firstRequestAt >= firstByteTimeoutMs
         ) {
@@ -277,12 +284,10 @@ export async function runWorkerPhase(
         if (allWorkersFailed() || maxDurationReached) {
           break;
         }
-        // Keep the clock anchored to transfer start so TLS/HTTP handshake wait
-        // does not consume warmup windows on high-RTT links.
-        sampleAnchor = sampledAt;
-        run.resetClock(sampleAnchor);
         continue;
       }
+      // A byte arriving during the watchdog wait starts a fresh, full bin.
+      if (!dataLimit.reached && !maxDurationReached && sampledAt < nextBin()) continue;
       const sample = run.sample(
         sampledAt,
         receipts && !receipts.failed ? (warmup) => receipts.sample(warmup) : undefined,
@@ -345,14 +350,6 @@ export async function runWorkerPhase(
     loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
     httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
   });
-  if (
-    !result.throughput.windows?.some((window) => !window.warmup) &&
-    !dataLimit.measuredFromWarmup
-  ) {
-    throw new Error(
-      `The ${options.phase} phase ended before a measured window completed. Check maxDurationMs, capMs and warmupMs.`,
-    );
-  }
   if (receipts?.firstReceiptAt != null) {
     result.uploadReceiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
   }

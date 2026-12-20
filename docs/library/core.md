@@ -431,7 +431,7 @@ mebibits.
 A `ThroughputResult` carries these readings.
 
 - `bitsPerSecond` uses all measured bytes divided by elapsed measurement time,
-  converted to bits per second. A byte limit reached during warmup uses the available data.
+  converted to bits per second. A byte or time limit reached during warmup uses the available data.
 - `bytesTransferred` and `durationMs` total the sampled intervals, including
   warmup. Server-counted uploads cover the interval between receipt readings.
 - `sampleIntervalMs` is the nominal bin width. Each window holds one sample.
@@ -545,7 +545,7 @@ fetch-stream again.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
-  `measuredFromWarmup: true` means the cap left no measured window and the
+  `measuredFromWarmup: true` means a byte or time cap left no measured window and the
   estimator used the available warmup data.
 - `workersRequested` / `workersStarted` - parallel worker counts per direction.
 - `capabilityReport` - which browser features were available (streaming, workers,

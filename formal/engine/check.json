@@ -323,6 +323,24 @@
       "patch": "patches/receipt-extends-startup.patch",
       "scenario": "missing first receipt switches at the startup deadline",
       "change": "Polling continues past the 1500 ms startup deadline."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/cap-starts-at-phase.patch",
+      "scenario": "worker startup leaves the first request its full deadline",
+      "change": "The phase cap consumes worker setup time."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/no-absolute-ceiling.patch",
+      "scenario": "the absolute ceiling reports a late upload from warmup",
+      "change": "A late first byte extends the upload past 12 seconds."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/omit-time-capped-warmup.patch",
+      "scenario": "the absolute ceiling reports a late upload from warmup",
+      "change": "Only a byte limit can use warmup samples."
     }
   ]
 }

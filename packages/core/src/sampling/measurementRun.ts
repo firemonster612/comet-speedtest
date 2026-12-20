@@ -74,7 +74,8 @@ export class MeasurementRun {
     const windows = buildWindows(this.phase, samples);
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
-      this.stopReason === "dataLimit" && measuredWindowCount === 0;
+      (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
+      measuredWindowCount === 0;
     const throughput: ThroughputResult = {
       bitsPerSecond: finalBitsPerSecond(
         measuredFromWarmup ? samples.map((s) => ({ ...s, warmup: false })) : samples,

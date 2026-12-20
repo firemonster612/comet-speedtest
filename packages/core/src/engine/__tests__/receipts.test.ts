@@ -123,7 +123,7 @@ it("switches the whole measurement to worker counts after three consecutive 404s
     ok: true,
     polls: 16,
     result: {
-      upload: { bitsPerSecond: 16000, bytesTransferred: 9000 },
+      upload: { bitsPerSecond: 16000, bytesTransferred: 10000 },
       diagnostics: { uploadCounting: "client", stopReason: { upload: "stable" } },
     },
   });

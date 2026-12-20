@@ -4,7 +4,7 @@
 
 ### Shorter measurements
 
-- Idle latency now uses five probes. Each direction measures bytes over time after a 3-second warmup. Three cumulative estimates within 0.7% can end the phase at 4.5 seconds. A significant decline keeps it running to the 8-second cap.
+- Idle latency now uses five probes. Each direction measures bytes over time after a 3-second warmup. Three cumulative estimates within 0.7% can end the phase at 4.5 seconds. A significant decline keeps it running to the 8-second cap from the first payload byte. Each phase has a 12-second ceiling including setup. If time runs out during warmup, Comet reports the available rate and sets `measuredFromWarmup`.
 - Set `targets.uploadReceipts` to count incoming bytes at the server. After the first successful receipt, three consecutive errors switch to client counting. The local mock advertises receipts.
 - Diagnostics include `stopReason` per direction, `uploadCounting` and `uploadReceiptsStartMs`. The widget flags drops over 10% on time-limited results.
 - **Breaking config change.** Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).

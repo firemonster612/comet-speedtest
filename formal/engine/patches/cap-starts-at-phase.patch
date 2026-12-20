@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -258,3 +258,3 @@
+     const deadline = () =>
+-      Math.min(ceiling, (progress.firstByteAt ?? Infinity) + sampling.capMs);
++      Math.min(ceiling, progress.startedAt + sampling.capMs);
+     const nextBin = () =>

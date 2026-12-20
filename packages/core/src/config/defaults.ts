@@ -2,6 +2,7 @@ import type { RuntimeConfig } from "./runtimeConfig";
 
 export const minimumDefaultWorkers = 4;
 export const maxWorkers = 32;
+export const absolutePhaseLimitMs = 12_000;
 
 export function defaultMaxBytes(): number {
   type NetworkNavigator = Navigator & {

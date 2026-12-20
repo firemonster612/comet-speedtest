@@ -1,4 +1,5 @@
 import {
+  absolutePhaseLimitMs,
   defaultMaxBytes,
   defaultRuntimeConfig,
   minimumDefaultWorkers,
@@ -294,7 +295,7 @@ export const testFieldSchema: readonly TestFieldSpec[] = [
     label: "Phase cap ms",
     kind: "integer",
     min: 100,
-    max: 60000,
+    max: absolutePhaseLimitMs,
   },
   // Latency
   { section: "latency", key: "enabled", label: "Enabled", kind: "boolean" },

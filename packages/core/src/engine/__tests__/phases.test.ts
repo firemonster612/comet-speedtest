@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { normalizeConfig } from "../../config";
+import type { SpeedTestDiagnostics } from "../../results/resultTypes";
 import type { WorkerCommand, WorkerEvent } from "../../workers/workerProtocol";
 import { runWorkerPhase } from "../phases";
 
@@ -37,6 +38,9 @@ function runDownload(options: {
   maxDurationMs: number | null;
   warmupMs: number;
   signal?: AbortSignal;
+  idleRttMs?: number;
+  capMs?: number;
+  dataLimit?: SpeedTestDiagnostics["dataLimit"]["download"];
 }) {
   const config = normalizeConfig({
     targets: { download: "https://x.test/d", upload: "https://x.test/u" },
@@ -44,7 +48,8 @@ function runDownload(options: {
       download: { workers: 1, maxDurationMs: options.maxDurationMs },
       sampling: {
         intervalMs: 100,
-        capMs: 100,
+        capMs: options.capMs ?? 100,
+        minMeasuredMs: options.capMs ?? 100,
         warmupMs: options.warmupMs,
       },
     },
@@ -54,12 +59,12 @@ function runDownload(options: {
     config,
     runId: "run-1",
     workerTargets: config.targets.download,
-    idleRttMs: 0,
+    idleRttMs: options.idleRttMs ?? 0,
     latencyTarget: config.targets.latency,
     progress: {
       startedAt: performance.now(),
       origins: { advertised: 1, reachable: 1, used: 0 },
-      dataLimit: { maxBytes: null, reached: false },
+      dataLimit: options.dataLimit ?? { maxBytes: null, reached: false },
       bytesReported: 0,
     },
     uploadTransport: "fetch-stream",
@@ -70,17 +75,57 @@ function runDownload(options: {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 describe("runWorkerPhase", () => {
-  it("fails when maxDurationMs ends the phase before a measured window", async () => {
+  it("reports available bytes when a time cap cuts warmup short", async () => {
     stubWorkers(transferring);
-
-    await expect(runDownload({ maxDurationMs: 1, warmupMs: 1 })).rejects.toThrow(
-      "ended before a measured window completed",
-    );
+    const dataLimit = { maxBytes: null, reached: false };
+    const result = await runDownload({ maxDurationMs: 1, warmupMs: 1000, dataLimit });
+    expect(result.stopReason).toBe("cap");
+    expect(result.throughput.bitsPerSecond).toBeGreaterThan(0);
+    expect(dataLimit).toMatchObject({ reached: false, measuredFromWarmup: true });
   });
+
+  it.each([
+    { firstByteMs: 3500, idleRttMs: 200, durationMs: 8000, measuredWindowCount: 50 },
+    { firstByteMs: 10000, idleRttMs: 600, durationMs: 2000, measuredWindowCount: 0 },
+  ])(
+    "counts from payload at $firstByteMs ms, bounded by 12 s from phase start",
+    async ({ firstByteMs, idleRttMs, durationMs, measuredWindowCount }) => {
+      vi.useFakeTimers();
+      stubWorkers((emit) => {
+        const workerId = "download-0";
+        emit({ type: "ready", workerId });
+        for (let at = firstByteMs; at < firstByteMs + durationMs; at += 100) {
+          setTimeout(
+            () =>
+              emit({ type: "bytes", phase: "download", bytes: 125000, workerId, at }),
+            at,
+          );
+        }
+      });
+      const dataLimit = { maxBytes: null, reached: false };
+      const run = runDownload({
+        maxDurationMs: null,
+        warmupMs: 3000,
+        capMs: 8000,
+        idleRttMs,
+        dataLimit,
+      });
+      const result = expect(run).resolves.toMatchObject({
+        stopReason: "cap",
+        throughput: { durationMs, measuredWindowCount },
+      });
+      await vi.runAllTimersAsync();
+      await result;
+      expect((await run).throughput.bitsPerSecond).toBeGreaterThan(0);
+      if (!measuredWindowCount)
+        expect(dataLimit).toMatchObject({ measuredFromWarmup: true });
+    },
+  );
 
   it("fails when every worker failed, even if maxDurationMs ended the phase", async () => {
     stubWorkers((emit) => {
@@ -132,7 +177,7 @@ it("lets one of 32 slow-starting uploads carry a 10 Mbit/s phase", async () => {
       const workerId = "upload-" + index;
       setTimeout(() => emit({ type: "ready", workerId }), 900 + index * 30);
       if (index !== 0) return;
-      for (let at = 3650; at < 8000; at += 500) {
+      for (let at = 3650; at < 11650; at += 500) {
         setTimeout(
           () => emit({ type: "bytes", phase: "upload", workerId, bytes: 625000, at }),
           at,
