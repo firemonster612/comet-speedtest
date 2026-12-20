@@ -61,17 +61,19 @@ Update the widget by bumping the package version.
 
 ## Props
 
-| Prop          | Type                                                 | Notes                                                                                                       |
-| ------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `config`      | `SpeedTestConfig`                                    | Required. Targets and test settings.                                                                        |
-| `theme`       | `RuntimeTheme`                                       | Palette, font and radius. Overrides the keys it sets in the config's `theme`.                               |
-| `colorScheme` | `"light" \| "dark" \| "system"`                      | Controlled color scheme. Defaults to `theme.colorScheme`, then `"system"`. `"system"` follows the OS live.  |
-| `brand`       | `RuntimeBrand`                                       | Name, `logoUrl`, `logoDarkUrl` (dark mode), `homeUrl` (links the brand), `serverLabel`. Overrides `brand`.  |
-| `content`     | `RuntimeContent`                                     | Title, subtitle, labels and status copy. Overrides the keys it sets in the config's `content`.              |
-| `onStart`     | `({ runId }) => void`                                | Called once a run has started. `runId` is the engine's id for the run, the same one `result.runId` carries. |
-| `onResult`    | `(result: SpeedTestResult) => void \| Promise<void>` | Called with each completed run's result.                                                                    |
-| `onError`     | `(error: SpeedTestError) => void`                    | Called when a run fails, and with code `"aborted"` when the user presses Stop.                              |
-| `children`    | `ReactNode`                                          | The slot. See below.                                                                                        |
+| Prop                   | Type                                                 | Notes                                                                                                       |
+| ---------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `config`               | `SpeedTestConfig`                                    | Required. Targets and test settings.                                                                        |
+| `theme`                | `RuntimeTheme`                                       | Palette, font and radius. Overrides the keys it sets in the config's `theme`.                               |
+| `colorScheme`          | `"light" \| "dark" \| "system"`                      | Controlled color scheme. Defaults to `theme.colorScheme`, then `"system"`. `"system"` follows the OS live.  |
+| `brand`                | `RuntimeBrand`                                       | Name, `logoUrl`, `logoDarkUrl` (dark mode), `homeUrl` (links the brand), `serverLabel`. Overrides `brand`.  |
+| `content`              | `RuntimeContent`                                     | Title, subtitle, labels and status copy. Overrides the keys it sets in the config's `content`.              |
+| `beforeStart`          | `() => boolean \| Promise<boolean>`                  | Checked before every start, including Run again and retries. Return false to stay idle quietly.             |
+| `beforeStartTimeoutMs` | `number`                                             | Maximum wait for the check. Defaults to 10,000 ms.                                                          |
+| `onStart`              | `({ runId }) => void`                                | Called once a run has started. `runId` is the engine's id for the run, the same one `result.runId` carries. |
+| `onResult`             | `(result: SpeedTestResult) => void \| Promise<void>` | Called with each completed run's result.                                                                    |
+| `onError`              | `(error: SpeedTestError) => void`                    | Reports check errors and timeouts, run failures and deliberate stops (`"aborted"`).                         |
+| `children`             | `ReactNode`                                          | The slot. See below.                                                                                        |
 
 To ignore deliberate stops, check the code: `if (error.code !== "aborted") report(error)`.
 

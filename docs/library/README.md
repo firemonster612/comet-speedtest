@@ -40,6 +40,33 @@ To try a UI before your endpoints exist, add **`@comet-speedtest/mock`** as a
 dev dependency: its Vite plugin serves loopback endpoints from the dev server
 ([README](../../packages/mock/README.md)).
 
+## Check a session before starting
+
+`SpeedTestWidget` calls `beforeStart` on every start, including **Run again**
+and retries. The engine waits for `true` before sending any probes. Return
+`false` to leave the widget idle without calling `onError`.
+
+```tsx
+<SpeedTestWidget
+  config={config}
+  beforeStart={async () => {
+    const response = await fetch("/api/session", { cache: "no-store" });
+    if (response.status === 401) return false;
+    if (!response.ok) throw new Error("Could not check the session.");
+    return true;
+  }}
+  beforeStartTimeoutMs={5000}
+  onError={(error) => console.error(error.code, error.message)}
+/>
+```
+
+The button shows “Checking…” and ignores repeat clicks while the check is
+pending. A throw or rejection calls `onError` with code `"internal-error"`
+and the original `cause`. If the check takes longer than `beforeStartTimeoutMs`
+(default 10,000 ms), the widget reports `"timeout"` and enables the button
+again. Neither error starts a run. The widget ignores late answers after a
+timeout or unmount. The host owns cancellation of any request it started.
+
 ## Package docs
 
 The package READMEs ([`packages/core/README.md`](../../packages/core/README.md),
