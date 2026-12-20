@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
+--- a/packages/core/src/engine/uploadReceipts.ts
++++ b/packages/core/src/engine/uploadReceipts.ts
+@@ -6,3 +6,3 @@
+   const url = new URL(target);
+-  url.searchParams.set("cometTest", runId);
++  url.searchParams.set("cometTest", target);
+   return url.href;

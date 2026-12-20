@@ -49,18 +49,19 @@ export class MeasurementRun {
     const sample = receipt ? receipt(client.warmup) : client;
     if (this.server && sample) this.receipts.push(sample);
     const cap = capped || at - this.startedAt >= this.sampling.capMs;
+    // A very short byte-limited transfer may end before two polls.
     if (
       (cap || limitReached) &&
-      !this.receipts.some((s) => !s.warmup) &&
-      (!client.warmup || !this.receipts.length)
-    )
+      !this.receipts.some((bin) => bin.warmup === client.warmup)
+    ) {
       this.server = false;
+    }
     const assessment =
       !this.falling && sample ? assessRates(this.samples(), this.sampling) : null;
     if (assessment === "trend") this.falling = true;
     if (limitReached) this.stopReason = "dataLimit";
     else if (cap) this.stopReason = this.falling ? "trend" : "cap";
-    else if (!this.falling && assessment === "stable") this.stopReason = "stable";
+    else if (assessment === "stable") this.stopReason = "stable";
     return this.server ? sample : client;
   }
 
@@ -89,7 +90,6 @@ export class MeasurementRun {
     if (this.includeRawSamples) throughput.samples = samples;
     return {
       throughput,
-      samples,
       windows,
       measuredFromWarmup,
       stopReason: this.stopReason,

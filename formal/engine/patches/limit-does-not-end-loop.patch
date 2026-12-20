@@ -1,12 +1,7 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -259,7 +259,7 @@
-       const sample = run.sample(sampledAt);
-       sampleCount += 1;
-       options.emit.sample(sample);
--      if (dataLimit.reached || allWorkersFailed() || maxDurationReached) {
-+      if (allWorkersFailed() || maxDurationReached) {
-         break;
-       }
-     }
+@@ -276,2 +276,3 @@
+       if (sample) options.emit.sample(sample);
++      if (run.stopReason === "dataLimit") run.sample(sampledAt);
+       if (run.stopReason || allWorkersFailed()) {

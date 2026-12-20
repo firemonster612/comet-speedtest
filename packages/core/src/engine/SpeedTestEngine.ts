@@ -28,6 +28,7 @@ import {
   errorState,
   initialState,
   makeRunId,
+  nowMs,
   RunActiveError,
   runningState,
   settledState,
@@ -160,6 +161,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           latencyTarget: targets.latency,
           idleRttMs: idleResult?.medianMs ?? 0,
           progress: {
+            startedAt: nowMs(),
             origins: diagnostics.origins[phase],
             dataLimit: diagnostics.dataLimit[phase],
             bytesReported: 0,

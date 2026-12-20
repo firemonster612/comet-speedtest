@@ -80,6 +80,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   progress: {
     origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
     dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
+    startedAt: number;
     bytesReported: number;
   };
 }
@@ -141,10 +142,7 @@ export async function runWorkerPhase(
   }
 
   const throughputConfig = options.config.test[options.phase];
-  const reportIntervalMs = Math.min(
-    25,
-    Math.max(8, Math.floor(sampling.intervalMs / 4)),
-  );
+  const reportIntervalMs = 25;
   let sampleCount = 0;
   let workersStarted = 0;
   let readyThroughputWorkers = 0;
@@ -230,14 +228,14 @@ export async function runWorkerPhase(
       );
     }
 
-    const phaseStarted = nowMs();
+    const phaseStarted = progress.startedAt;
     const capMs = Math.min(sampling.capMs, throughputConfig.maxDurationMs ?? Infinity);
     const endpoint =
       options.phase === "upload" && options.config.targets.uploadReceipts;
     const receipts = endpoint ? new UploadReceipts() : null;
     if (endpoint && receipts)
       void receipts.poll(withTestId(endpoint, options.runId), wait.signal);
-    let sampleAnchor = phaseStarted;
+    let sampleAnchor = nowMs();
     run.resetClock(sampleAnchor);
     while (!options.signal.aborted) {
       const targetAt = Math.min(
@@ -311,14 +309,9 @@ export async function runWorkerPhase(
   if (thrown) {
     throw thrown;
   }
-  // Checked after the loop so no exit path, including maxDurationMs, can turn a
-  // phase where every worker failed into a success.
   if (allWorkersFailed()) {
     throw throughputErrors[0] ?? new Error(`${options.phase} workers failed`);
   }
-  // Backstop for when the phase completes its samples before the first-byte
-  // watchdog could fire (e.g. a very short run): zero cumulative bytes means the
-  // server never sent anything, which is a failure, not a real 0 Mbps result.
   if (progress.bytesReported === startingBytes) {
     throw new Error(
       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,

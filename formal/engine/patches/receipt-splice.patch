@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
+--- a/packages/core/src/sampling/measurementRun.ts
++++ b/packages/core/src/sampling/measurementRun.ts
+@@ -68,3 +68,3 @@
+   private samples(): SpeedSample[] {
+-    return this.server ? this.receipts : this.collector.getSamples();
++    return this.receipts.length ? this.receipts : this.collector.getSamples();
+   }

@@ -57,6 +57,7 @@ function runDownload(options: {
     idleRttMs: 0,
     latencyTarget: config.targets.latency,
     progress: {
+      startedAt: performance.now(),
       origins: { advertised: 1, reachable: 1, used: 0 },
       dataLimit: { maxBytes: null, reached: false },
       bytesReported: 0,

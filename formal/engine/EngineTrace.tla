@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Each worker reports one byte. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, Warmup, WorkerFailures
+CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -48,6 +48,56 @@ Transfers(p) ==
       IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, j \div 2)]
   ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..Bytes |-> Value("bytes", p, i)]
 
+\* Receipt traces use one warmup tick and six measurement ticks. Each
+\* tick sees polls through 2*t-1. The server clock advances 200 ms per
+\* poll, independently of the 250 ms client timer.
+Switched(i) == \E j \in 3..i : ReceiptFailure(ReceiptErrors,j)
+Received(i) ==
+  CASE ReceiptShape = 2 -> IF i <= 7 THEN <<50,110,170,225,280,330,380>>[i]
+                          ELSE 380 + (i-7)*55
+    [] ReceiptShape = 3 -> 5*i*(i+1)
+    [] OTHER -> 50*i
+Poll(i) ==
+  IF Switched(i-1) THEN <<>>
+  ELSE IF i \in ReceiptErrors THEN <<Obs("404",i,"upload")>>
+  ELSE <<[Obs("receipt",200*i,"upload") EXCEPT !.a = Received(i)]>>
+LastGood(i) == CHOOSE j \in 1..i : j \notin ReceiptErrors /\ (j+1..i) \subseteq ReceiptErrors
+Fresh(t) == t > 1 /\ LastGood(2*t-1) > LastGood(2*t-3)
+BinTicks(t) == {j \in 2..t : Fresh(j)}
+\* Compare the two preceding cumulative estimates with the latest.
+\* Cross-multiply to check the inclusive 7/1000 tolerance using integers.
+Elapsed(t) == 200 * (LastGood(2*t-1)-1)
+Payload(t) == Received(LastGood(2*t-1)) - Received(1)
+Agrees(j,t) ==
+  LET ref == Payload(t) * Elapsed(j)
+      diff == Payload(j) * Elapsed(t) - ref
+  IN -7*ref <= 1000*diff /\ 1000*diff <= 7*ref
+Stable(t) ==
+  /\ ~Switched(2*t-1) /\ Fresh(t)
+  /\ Cardinality(BinTicks(t)) >= 3 /\ Elapsed(t) >= MinimumMs
+  /\ \A j \in BinTicks(t) : Cardinality(BinTicks(t) \ (1..j)) < 3 => Agrees(j,t)
+
+\* Only shape 2 has a significant decline, in its first three bins.
+\* The worker timeline has no bytes after warmup and cannot be stable.
+Reason(t) == StopReason(Limited, t >= 7, ReceiptShape = 2 /\ t >= 4, Stable(t))
+EndTick == CHOOSE t \in 1..7 : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
+Client == ReceiptShape = 0 \/ Switched(2*EndTick-1)
+ResultBytes == IF Client THEN Bytes ELSE Payload(EndTick)
+Tick(t) ==
+  LET i == 2*t-1 IN
+  IF t > EndTick THEN <<>>
+  ELSE Poll(i-1) \o Poll(i) \o
+       (IF Switched(i) THEN
+          LET failed == CHOOSE j \in 3..i : ReceiptFailure(ReceiptErrors,j)
+          IN <<Value("duration","upload",500), Value("sample","upload",Received(LastGood(failed))-Received(1))>>
+        ELSE IF Fresh(t) THEN
+          <<Value("duration","upload",200*(LastGood(i)-LastGood(i-2))),
+            Value("sample","upload",Payload(t))>>
+        ELSE <<>>)
+ReceiptEvents ==
+  Poll(1) \o Tick(2) \o Tick(3) \o Tick(4) \o Tick(5) \o Tick(6) \o Tick(7)
+  \o [i \in 1..(IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,"upload")]
+
 PhaseStart(e) ==
   IF Len(Reachable) = 0 THEN Unexpected
   ELSE CASE e.p = "idle-latency" ->
@@ -55,8 +105,8 @@ PhaseStart(e) ==
                           Value("latency-sample", e.p, IdleRttMs)>>
          [] e.p \in Throughput ->
               <<e>> \o Transfers(e.p)
-              \o [i \in 1..Samples |-> Value("sample", e.p, Bytes)]
-              \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)]
+              \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE [i \in 1..Samples |-> Value("sample", e.p, Bytes)]
+              \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)])
          [] OTHER -> <<e>>
 
 \* Only the settlement implied by the network inputs can match. The
@@ -73,10 +123,12 @@ PhaseEnd(o) ==
      ELSE IF Failed THEN <<Value("fail", e.p, Bytes),
                            Value("elapsed", e.p, IF TimedOut THEN Deadline ELSE FirstByteMs)>>
                          \o Tail(o)
-     ELSE <<Value(e.k, e.p, Bytes)>> \o Tail(o)
+     ELSE <<Value(e.k, e.p, ResultBytes)>> \o Tail(o)
 
 Flags ==
-  (IF Blocked = {} THEN {} ELSE {"restricted"})
+  {IF Client THEN "client" ELSE "server",
+   IF ReceiptShape = 0 THEN StopReason(Limited,TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
+  \cup (IF Blocked = {} THEN {} ELSE {"restricted"})
   \cup (IF Limited THEN {"limit"} ELSE {})
   \cup (IF Limited /\ Warmup > 0 THEN {"warmup"} ELSE {})
 

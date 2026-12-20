@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/sampling/steadyState.ts b/packages/core/src/sampling/steadyState.ts
+--- a/packages/core/src/sampling/steadyState.ts
++++ b/packages/core/src/sampling/steadyState.ts
+@@ -32,3 +32,3 @@
+   const n = measured.length;
+-  if (n < 3 || measured.reduce((ms, s) => ms + s.durationMs, 0) < config.minMeasuredMs)
++  if (n < 3 || measured.reduce((ms, s) => ms + s.durationMs, 0) < 0)
+     return null;

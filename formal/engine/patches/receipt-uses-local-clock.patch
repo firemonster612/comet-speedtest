@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
+--- a/packages/core/src/engine/uploadReceipts.ts
++++ b/packages/core/src/engine/uploadReceipts.ts
+@@ -84,3 +84,3 @@
+     this.baseline = end;
+-    const durationMs = end.serverMs - start.serverMs;
++    const durationMs = 500;
+     const bytes = end.bytes - start.bytes;

@@ -20,6 +20,9 @@ export class UploadReceipts {
   private latest?: Receipt;
   private baseline?: Receipt;
   private errors = 0;
+  // Only for plotting samples alongside client events. Rates always use
+  // differences between the original server timestamps.
+  private clockOffset = 0;
 
   get failed(): boolean {
     return this.errors >= 3;
@@ -59,7 +62,10 @@ export class UploadReceipts {
           throw new Error("Invalid upload receipt");
         }
         this.errors = 0;
-        this.baseline ??= receipt;
+        if (!this.baseline) {
+          this.clockOffset = performance.now() - nowMs;
+          this.baseline = receipt;
+        }
         this.latest = receipt;
       } catch {
         if (!signal.aborted) this.errors++;
@@ -81,8 +87,8 @@ export class UploadReceipts {
     return {
       phase: "upload",
       warmup,
-      startedAtMs: start.serverMs,
-      endedAtMs: end.serverMs,
+      startedAtMs: start.serverMs + this.clockOffset,
+      endedAtMs: end.serverMs + this.clockOffset,
       durationMs,
       bytes,
       bitsPerSecond: bitsPerSecond(bytes, durationMs),

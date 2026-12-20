@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
+--- a/packages/core/src/sampling/measurementRun.ts
++++ b/packages/core/src/sampling/measurementRun.ts
+@@ -61,3 +61,3 @@
+     if (assessment === "trend") this.falling = true;
+-    if (limitReached) this.stopReason = "dataLimit";
++    if (limitReached) this.stopReason = "cap";
+     else if (cap) this.stopReason = this.falling ? "trend" : "cap";
