@@ -52,7 +52,10 @@ export class UploadReceipts {
 
   async poll(url: string, signal: AbortSignal, idleRttMs: number): Promise<void> {
     const progressAt = performance.now();
-    this.deadline = progressAt + Math.max(1500, 3 * idleRttMs);
+    // Receipt requests share the saturated uplink. Allow for queueing
+    // without extending the phase or the overall test budget.
+    const pollTimeout = Math.max(2000, Math.ceil(6 * idleRttMs));
+    this.deadline = progressAt + Math.max(3000, 8 * idleRttMs);
     let next = progressAt + pollMs;
     while (!signal.aborted && !this.failed) {
       try {
@@ -64,7 +67,9 @@ export class UploadReceipts {
       next = performance.now() + pollMs;
       const request = composeAbortSignal({
         signal,
-        timeoutMs: this.latest ? 2000 : Math.ceil(this.deadline - performance.now()),
+        timeoutMs: this.latest
+          ? pollTimeout
+          : Math.min(pollTimeout, Math.ceil(this.deadline - performance.now())),
       });
       let response: Response | undefined;
       try {

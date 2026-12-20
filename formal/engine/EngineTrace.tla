@@ -58,9 +58,16 @@ Transfers(p) ==
   ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..Bytes |-> Value("bytes", p, i)]
 
 \* Polls every 250 ms, independently of the 200 ms server clock step.
-Through(t) == ((IF t*Width > Cap THEN Cap ELSE t*Width)-1) \div 250
+\* Shape 7 stalls the fifth request. The next poll starts immediately
+\* on timeout. Count the successful requests strictly before each tick.
+PollTimeout == IF 6*IdleRttMs > 2000 THEN 6*IdleRttMs ELSE 2000
+Through(t) ==
+  LET ms == IF t = 0 THEN 0 ELSE (IF t*Width > Cap THEN Cap ELSE t*Width)-1
+  IN IF ReceiptShape # 7 \/ ms < 1250 THEN ms \div 250
+     ELSE IF ms < 1250 + PollTimeout THEN 4
+     ELSE 5 + (ms - 1250 - PollTimeout) \div 250
 \* Only polls strictly before the startup deadline can establish the baseline.
-StartupMs == IF 3 * IdleRttMs > 1500 THEN 3 * IdleRttMs ELSE 1500
+StartupMs == IF 8 * IdleRttMs > 3000 THEN 8 * IdleRttMs ELSE 3000
 Early == {i \in 1..13 : i*250 < StartupMs /\ i \notin ReceiptErrors}
 First == IF Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
 StartMs == IF ReceiptShape = 0 \/ First = 0 THEN 0 ELSE FirstByteMs + 250*First
@@ -80,12 +87,14 @@ Poll(i) ==
 Polls(t) ==
   LET lo == IF t = 1 THEN 1 ELSE Through(t-1)+1
       count == Cardinality({i \in lo..Through(t) : ~Switched(i-1)})
-  IN [j \in 1..count |-> Poll(lo+j-1)]
+  IN (IF ReceiptShape = 7 /\ lo <= 5 /\ Through(t) >= 5
+      THEN <<Value("poll-timeout","upload",PollTimeout)>> ELSE <<>>)
+     \o [j \in 1..count |-> Poll(lo+j-1)]
 LastGood(i) ==
   IF i <= First \/ First = 0 THEN First
   ELSE CHOOSE j \in First..i : j \notin ReceiptErrors /\ (j+1..i) \subseteq ReceiptErrors
-Fresh(t) == t > 1 /\ LastGood(Through(t)) > LastGood(Through(t-1))
-BinTicks(t) == {j \in 2..t : Fresh(j)}
+Fresh(t) == LastGood(Through(t)) > LastGood(Through(t-1))
+BinTicks(t) == {j \in 1..t : Fresh(j)}
 \* Compare the two preceding cumulative estimates with the latest.
 \* Cross-multiply to check the inclusive 7/1000 tolerance using integers.
 Elapsed(t) == 200 * (LastGood(Through(t))-First)
@@ -169,7 +178,7 @@ PhaseEnd(o) ==
                          \o Tail(o)
      ELSE <<Value(e.k, e.p, ResultBytes)>> \o Tail(o)
 
-\* The scripted endpoint only returns 404 errors. Check the first missed
+\* HTTP errors in the receipt scripts use status 404. Check the first missed
 \* startup deadline or the third consecutive failure after a valid reading.
 ReceiptFallbackEvent ==
   IF ReceiptShape = 0 \/ ~Client THEN <<>>

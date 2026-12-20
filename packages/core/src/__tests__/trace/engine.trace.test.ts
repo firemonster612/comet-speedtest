@@ -686,7 +686,7 @@ interface Network {
   dispatchMs?: number;
   warmup?: number;
   workerFailures?: boolean;
-  receipts?: 1 | 2 | 3 | 4 | 5;
+  receipts?: 1 | 2 | 3 | 4 | 5 | 7;
   errors?: number[];
   minimum?: number;
 }
@@ -699,9 +699,24 @@ function stubNetwork(trace: TraceLine[], network: Network) {
   let polls = 0;
   let received = 0;
   let testId: string | null = null;
-  vi.stubGlobal("fetch", async (url: string) => {
+  let stalled = false;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const target = new URL(url);
     if (target.pathname === "/receipts") {
+      if (network.receipts === 7 && polls === 4 && !stalled) {
+        stalled = true;
+        const start = performance.now();
+        await new Promise((resolve) =>
+          init.signal!.addEventListener("abort", resolve, { once: true }),
+        );
+        trace.push({
+          k: "poll-timeout",
+          r: 1,
+          p: "upload",
+          a: performance.now() - start,
+        });
+        throw init.signal!.reason;
+      }
       const i = ++polls;
       const p =
         testId && target.searchParams.get("cometTest") === testId
@@ -811,14 +826,21 @@ const networks: Record<string, Network> = {
     phase: "upload",
     budget: 5000,
     receipts: 1,
-    errors: [1, 2, 3, 4, 5, 6, 7],
+    errors: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   },
-  "three idle RTTs allow a late first receipt": {
+  "a stalled poll gets two seconds": { phase: "upload", budget: 5000, receipts: 7 },
+  "a stalled poll gets six idle round trips": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 7,
+    idleRttMs: 600,
+  },
+  "eight idle RTTs allow a late first receipt": {
     phase: "upload",
     budget: 5000,
     receipts: 1,
     idleRttMs: 600,
-    errors: [1, 2, 3, 4, 5, 6],
+    errors: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   },
   "minimum measured time delays a flat upload": {
     phase: "upload",

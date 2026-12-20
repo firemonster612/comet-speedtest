@@ -167,24 +167,66 @@ it("waits for worker progress and tolerates startup 404s until the sink reads it
   });
 });
 
-it("falls back after 1500 ms without a first receipt", async () => {
+it("falls back after 3000 ms without a first receipt", async () => {
   expect(await upload({ progressMs: 900, sinkMs: 5000 })).toMatchObject({
-    pollTimes: [1150, 1400, 1650, 1900, 2150],
+    pollTimes: [1150, 1400, 1650, 1900, 2150, 2400, 2650, 2900, 3150, 3400, 3650],
     ok: true,
     result: {
       diagnostics: {
         uploadCounting: "client",
         uploadReceiptsStartMs: null,
-        uploadCountingFallback: { reason: "no-first-receipt", atMs: 2400 },
+        uploadCountingFallback: { reason: "no-first-receipt", atMs: 3900 },
       },
     },
   });
 });
 
-it("allows three idle RTTs for the first receipt on long paths", async () => {
-  expect(await upload({ sinkMs: 1700, idleRttMs: 600 })).toMatchObject({
+it("allows eight idle RTTs for the first receipt on long paths", async () => {
+  expect(await upload({ sinkMs: 4700, idleRttMs: 600 })).toMatchObject({
     ok: true,
-    result: { diagnostics: { uploadCounting: "server", uploadReceiptsStartMs: 1751 } },
+    result: { diagnostics: { uploadCounting: "server", uploadReceiptsStartMs: 4751 } },
+  });
+});
+
+it("keeps server counting when each receipt takes two seconds on a satellite link", async () => {
+  expect(await upload({ delayMs: 2000, idleRttMs: 600 })).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        uploadCounting: "server",
+        uploadReceiptsStartMs: 2251,
+        uploadCountingFallback: null,
+      },
+    },
+  });
+});
+
+it("reports a dead endpoint at the first receipt deadline", async () => {
+  expect(
+    await upload({ errors: [1, 2], failure: "timeout", idleRttMs: 600 }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        uploadCounting: "client",
+        uploadCountingFallback: { reason: "no-first-receipt", atMs: 4801 },
+      },
+    },
+  });
+});
+
+it("allows six idle round trips for each poll after the first success", async () => {
+  expect(
+    await upload({ errors: [2, 3, 4], failure: "timeout", idleRttMs: 400 }),
+  ).toMatchObject({
+    ok: true,
+    polls: 4,
+    result: {
+      diagnostics: {
+        uploadCounting: "client",
+        uploadCountingFallback: { reason: "timeout", atMs: 7701 },
+      },
+    },
   });
 });
 

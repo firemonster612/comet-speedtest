@@ -147,7 +147,7 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    `DeterministicPhaseAdapter` methods), the events the engine dispatches
    (including `window` and `latency-sample`), and how `run()` settles. It adds
    no instrumentation to product code.
-   Twenty more scenarios exercise the production measurement path with
+   Twenty-two more scenarios exercise the production measurement path with
    scripted browser APIs. The spec checks probes before idle latency, the
    fallback latency URL, round-robin assignments and the response to losing
    every data origin. It derives the phase outcome from the scripted worker
@@ -165,13 +165,14 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    bin makes the clipped rate 2,020 bit/s instead of 2,004 bit/s.
    A variable-rate trace checks that a flat cumulative average alone cannot
    end the upload while the measured bin rates vary by more than 5%.
-   They check the first successful receipt time, the initial 1500 ms or
-   three-RTT grace period, bin durations, byte totals, the
+   They check the first successful receipt time, the initial 3000 ms or
+   eight-RTT grace period, bin durations, byte totals, the
    counting source and the reason for stopping. When counting switches to the
    browser, the traces check the reason, HTTP status and elapsed time against
    the startup deadline or third consecutive 404. A 200 ms server clock step
-   per 250 ms client poll exposes use of the wrong clock. The trace model
-   uses flat, falling, rising and alternating rates. The Lean differential test
+   per 250 ms client poll exposes use of the wrong clock. Two more traces stall a poll after four successful
+   receipts and check the timeout at 2 seconds and six idle round trips.
+   The trace model uses flat, falling, rising and alternating rates. The Lean differential test
    checks the numeric decisions on a wider set of inputs.
 2. `scripts/formal-traces.mjs` saves each trace as NDJSON and turns it into a
    TLA+ module.
@@ -233,14 +234,14 @@ scenario a patch relies on fails the run.
 | `watchdog-includes-worker-creation.patch`  | mutation   | Worker startup consumes the first-byte deadline.                                                                                                                 | 1/40            | worker startup leaves the first request its full deadline      |
 | `receipt-polls-before-progress.patch`      | mutation   | Start an extra receipt poller before workers transfer data.                                                                                                      | 11/40           | three initial 404s precede a valid receipt                     |
 | `receipt-counts-startup-errors.patch`      | mutation   | Three initial 404s disable receipts.                                                                                                                             | 3/40            | three initial 404s precede a valid receipt                     |
-| `receipt-ignores-startup-rtt.patch`        | mutation   | Long paths lose the three-RTT startup allowance.                                                                                                                 | 1/40            | three idle RTTs allow a late first receipt                     |
-| `receipt-extends-startup.patch`            | mutation   | Polling continues past the 1500 ms startup deadline.                                                                                                             | 1/40            | missing first receipt switches at the startup deadline         |
+| `receipt-ignores-startup-rtt.patch`        | mutation   | Long paths lose the eight-RTT startup allowance.                                                                                                                 | 1/40            | eight idle RTTs allow a late first receipt                     |
+| `receipt-extends-startup.patch`            | mutation   | Polling continues past the 3000 ms startup deadline.                                                                                                             | 1/40            | missing first receipt switches at the startup deadline         |
 | `cap-starts-at-phase.patch`                | mutation   | The phase cap consumes worker setup time.                                                                                                                        | 3/40            | worker startup leaves the first request its full deadline      |
 | `no-absolute-ceiling.patch`                | mutation   | A late first byte extends the upload past 12 seconds.                                                                                                            | 15/40           | the absolute ceiling reports a late upload from warmup         |
 | `omit-time-capped-warmup.patch`            | mutation   | Only a byte limit can use warmup samples.                                                                                                                        | 1/40            | the absolute ceiling reports a late upload from warmup         |
-| `short-rtt-bins.patch`                     | mutation   | Ignore the two-RTT minimum bin width.                                                                                                                            | 2/40            | three idle RTTs allow a late first receipt                     |
-| `short-rtt-cap.patch`                      | mutation   | End the phase before ten round trips of measurement.                                                                                                             | 1/40            | three idle RTTs allow a late first receipt                     |
-| `early-rtt-stability.patch`                | mutation   | Accept stability before ten round trips of measurement.                                                                                                          | 1/40            | three idle RTTs allow a late first receipt                     |
+| `short-rtt-bins.patch`                     | mutation   | Ignore the two-RTT minimum bin width.                                                                                                                            | 2/40            | eight idle RTTs allow a late first receipt                     |
+| `short-rtt-cap.patch`                      | mutation   | End the phase before ten round trips of measurement.                                                                                                             | 1/40            | eight idle RTTs allow a late first receipt                     |
+| `early-rtt-stability.patch`                | mutation   | Accept stability before ten round trips of measurement.                                                                                                          | 1/40            | eight idle RTTs allow a late first receipt                     |
 | `rate-includes-early-receipts.patch`       | mutation   | Count arrivals before the warmup ends.                                                                                                                           | 3/40            | rising receipts run to the cap                                 |
 | `no-budget.patch`                          | mutation   | Ignore the run deadline when the rate also meets the stability rule.                                                                                             | 1/40            | the run budget precedes stability and skips four receipt bins  |
 | `clip-skip-zero.patch`                     | mutation   | Include the first two seconds of receipt bins in a budget-limited upload.                                                                                        | 1/40            | the run budget precedes stability and skips four receipt bins  |
@@ -254,7 +255,7 @@ scenario a patch relies on fails the run.
   controller in `SpeedTestEngine.run`). The spec models only `stop()`; aborting
   through the caller's signal is assumed to act the same and is unit-tested
   only.
-- Network behaviour beyond the twenty recorded scripts. The lifecycle model
+- Network behaviour beyond the twenty-two recorded scripts. The lifecycle model
   abstracts byte accounting as phase settlements. The worker pool has a
   separate protocol check below.
 - Liveness beyond the bounds (Apalache's checks are safety only), and liveness
