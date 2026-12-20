@@ -71,6 +71,7 @@ export function createRunDiagnostics(input: {
   return {
     stopReason: { download: null, upload: null },
     uploadCounting: "client",
+    uploadCountingFallback: null,
     uploadReceiptsStartMs: null,
     userAgent: typeof navigator === "undefined" ? "unknown" : navigator.userAgent,
     testSelection: selection,

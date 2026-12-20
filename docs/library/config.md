@@ -281,13 +281,16 @@ they arrive. Both timestamps use the server's monotonic clock in milliseconds.
 404 for unknown or expired IDs. Allow the same browser origins as the probes.
 
 A 404 before the first receipt means the sink may still be waiting for
-bytes. Starting at the first worker progress report, Comet allows 1500 ms
-or three idle RTTs, whichever is longer, for the first successful receipt.
+bytes. Starting at the first worker progress report, Comet allows 3 seconds
+or eight idle round trips, whichever is longer, for the first successful
+receipt. Each request can take up to 2 seconds or six idle round trips,
+whichever is longer. The first receipt deadline and phase limits still apply.
 The rate uses differences in bytes and read timestamps. After that first
 success, three consecutive errors, including 404s, switch the whole estimate
 to the worker timeline.
 Comet also uses worker counts if the endpoint is absent or the phase ends
-before a usable pair arrives.
+before a usable pair arrives. When a configured endpoint falls back,
+`diagnostics.uploadCountingFallback` reports why and when it happened.
 
 ### Reachability and restricted results
 

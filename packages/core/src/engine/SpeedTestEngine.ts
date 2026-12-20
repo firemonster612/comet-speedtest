@@ -198,6 +198,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         );
         diagnostics.stopReason.upload = uploadResult.stopReason ?? null;
         diagnostics.uploadReceiptsStartMs = uploadResult.uploadReceiptsStartMs ?? null;
+        diagnostics.uploadCountingFallback =
+          uploadResult.uploadCountingFallback ?? null;
         if (uploadResult.uploadCounting === "server") {
           diagnostics.uploadCounting = "server";
           diagnostics.measurementBasis.upload = "server upload receipts";

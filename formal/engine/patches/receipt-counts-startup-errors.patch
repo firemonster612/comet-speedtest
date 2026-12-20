@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
 --- a/packages/core/src/engine/uploadReceipts.ts
 +++ b/packages/core/src/engine/uploadReceipts.ts
-@@ -91,3 +91,3 @@
+@@ -105,3 +105,4 @@
          // During startup only the deadline can disable receipts.
--        if (this.latest && !signal.aborted) this.errors++;
-+        if (!signal.aborted && ++this.errors === 3 && !this.latest) this.deadline = 0;
-       } finally {
++        if (!this.latest && !signal.aborted && ++this.errors === 3) this.deadline = performance.now();
+         if (!this.latest || signal.aborted) continue;
+         this.errors++;
