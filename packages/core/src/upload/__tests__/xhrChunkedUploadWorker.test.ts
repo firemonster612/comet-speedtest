@@ -32,13 +32,21 @@ it("sends growing slices of the shared payload", async () => {
   const worker = await loadWorkerModule(() => import("../xhrChunkedUploadWorker"));
   worker.send({
     type: "start-upload",
-    job: { workerId: "upload-0", target: "http://x.test/u", runId: "r", chunkSizeBytes: payload.size, payload },
+    job: {
+      workerId: "upload-0",
+      target: "http://x.test/u",
+      runId: "r",
+      chunkSizeBytes: payload.size,
+      payload,
+    },
   });
   for (let index = 0; index < 3; index += 1) await settle();
   worker.send({ type: "stop" });
   await settle();
 
   // Instant replies grow each request fourfold, up to the payload's size.
-  expect(sent.slice(0, 3).map((blob) => blob.size)).toEqual([65_536, 262_144, 1_048_576]);
+  expect(sent.slice(0, 3).map((blob) => blob.size)).toEqual([
+    65_536, 262_144, 1_048_576,
+  ]);
   expect(await sent[1]!.slice(0, 8).bytes()).toEqual(await payload.slice(0, 8).bytes());
 });

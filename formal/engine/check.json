@@ -5,6 +5,7 @@
     "packages/core/src/engine/lifecycle.ts",
     "packages/core/src/engine/runHelpers.ts",
     "packages/core/src/engine/phases.ts",
+    "packages/core/src/engine/phaseResult.ts",
     "packages/core/src/engine/throughputWorkers.ts",
     "packages/core/src/engine/phaseTargets.ts",
     "packages/core/src/engine/eventBus.ts",

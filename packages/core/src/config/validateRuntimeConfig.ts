@@ -20,12 +20,10 @@ import type { RuntimeConfig, ValidationIssue, ValidationResult } from "./runtime
 import {
   runtimeFieldSchema,
   runtimeSectionKeys,
-  testSectionKeys,
-  type TestSection,
-  testFieldSchema,
   themePaletteKeys,
   themeStyleKeys,
-} from "./schema";
+} from "./runtimeSchema";
+import { testSectionKeys, type TestSection, testFieldSchema } from "./schema";
 import { throughputRunPhases } from "./selection";
 import { defaultBaseUrl } from "./urls";
 

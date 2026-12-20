@@ -20,7 +20,7 @@ import type {
 import { rateVariability } from "../sampling/steadyState";
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
 import { nowMs, toSpeedTestError } from "./lifecycle";
-import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phases";
+import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phaseResult";
 
 // Absolute deadlines include reachability, idle probes, worker startup and retries.
 export function budgetDeadlines(

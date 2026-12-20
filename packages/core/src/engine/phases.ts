@@ -6,11 +6,8 @@ import type {
   LatencySample,
   SpeedSample,
   SpeedTestDiagnostics,
-  SpeedTestError,
   SpeedWindow,
-  StopReason,
   ThroughputPhase,
-  ThroughputResult,
 } from "../results/resultTypes";
 import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
@@ -19,33 +16,15 @@ import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
+import {
+  buildThroughputPhaseResult,
+  PartialThroughputPhaseError,
+  type ThroughputPhaseResult,
+} from "./phaseResult";
 import { countOrigins, pageProtocol } from "./phaseTargets";
 import { Receipts, withTestId } from "./receipts";
 import { startWorkers } from "./throughputWorkers";
 import { WorkerStartup } from "./workerStartup";
-
-export interface ThroughputPhaseResult {
-  throughput: ThroughputResult;
-  stopReason?: StopReason | null;
-  counting?: "client" | "server";
-  receiptsStartMs?: number | null;
-  countingFallback?: SpeedTestDiagnostics["uploadCountingFallback"];
-  loadedLatency: LatencyResult | null;
-  workersStarted: number;
-  workerErrors: SpeedTestError[];
-  /** HTTP protocol the phase's requests used, when known. */
-  httpProtocol?: string | null;
-}
-
-export class PartialThroughputPhaseError extends Error {
-  readonly partialPhaseResult: ThroughputPhaseResult;
-
-  constructor(message: string, partialPhaseResult: ThroughputPhaseResult) {
-    super(message);
-    this.name = "PartialThroughputPhaseError";
-    this.partialPhaseResult = partialPhaseResult;
-  }
-}
 
 export interface PhaseEventSink {
   sample: (sample: SpeedSample) => void;
@@ -362,41 +341,4 @@ export async function runWorkerPhase(
   }
 
   return result;
-}
-
-function buildThroughputPhaseResult(input: {
-  phase: ThroughputPhase;
-  run: MeasurementRun;
-  budgetReached?: boolean;
-  dataLimit?: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
-  latency: LatencyCollector;
-  startup: WorkerStartup;
-  workersStarted: number;
-  throughputErrors: Error[];
-  loadedLatency: boolean;
-  httpProtocol: string | null;
-}): ThroughputPhaseResult {
-  const { throughput, measuredFromWarmup, stopReason, counting } = input.run.finish(
-    input.budgetReached,
-  );
-  input.startup.finish(
-    throughput.windows?.find((w) => !w.warmup)?.startedAtMs,
-    nowMs(),
-    input.throughputErrors,
-  );
-  if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
-  return {
-    stopReason,
-    counting,
-    workersStarted: input.workersStarted,
-    httpProtocol: input.httpProtocol,
-    loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,
-    throughput,
-    workerErrors: input.throughputErrors.map((error) => ({
-      code: input.phase === "download" ? "download-failed" : "upload-failed",
-      message: `${input.phase} worker failed: ${error.message}`,
-      phase: input.phase,
-      recoverable: true,
-    })),
-  };
 }

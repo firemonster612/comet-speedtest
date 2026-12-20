@@ -45,8 +45,8 @@ export function createTestSpeedTest(
   });
 }
 
+export { PartialThroughputPhaseError } from "./engine/phaseResult";
 export {
-  PartialThroughputPhaseError,
   type DeterministicPhaseAdapter,
   type IdleLatencyOptions,
   type PhaseEventSink,

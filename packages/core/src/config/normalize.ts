@@ -13,7 +13,8 @@ import type {
   RuntimeTargetSelectionConfig,
   RuntimeTargets,
 } from "./runtimeConfig";
-import { runtimeSectionKeys, testSectionKeys, themePaletteKeys } from "./schema";
+import { runtimeSectionKeys, themePaletteKeys } from "./runtimeSchema";
+import { testSectionKeys } from "./schema";
 import { normalizeTestSelection } from "./selection";
 import { defaultBaseUrl, targetUrls } from "./urls";
 import { validateConfig } from "./validateRuntimeConfig";

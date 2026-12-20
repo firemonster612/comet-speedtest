@@ -1,12 +1,14 @@
 import { defaultRuntimeConfig } from "./defaults";
 import {
   runtimeSectionFields,
-  testFieldDefault,
-  testSectionFields,
   themePaletteKeys,
   themeStyleKeys,
   type RuntimeFieldSpec,
   type RuntimeObjectSection,
+} from "./runtimeSchema";
+import {
+  testFieldDefault,
+  testSectionFields,
   type TestFieldSpec,
   type TestSection,
 } from "./schema";

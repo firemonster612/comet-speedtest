@@ -35,11 +35,11 @@ import {
   toSpeedTestError,
   updateProgress,
 } from "./lifecycle";
+import { type ThroughputPhaseResult } from "./phaseResult";
 import {
   type DeterministicPhaseAdapter,
   type PhaseEventSink,
   type WorkerPhaseOptions,
-  type ThroughputPhaseResult,
   runWorkerPhase,
 } from "./phases";
 import { countOrigins, planPhases, planWorkers, probeOrigins } from "./phaseTargets";
