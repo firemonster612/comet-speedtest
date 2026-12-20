@@ -163,7 +163,7 @@ The events and their payloads:
 - `phase-reset` - `{ phase, reason }`. A throughput phase is starting over, so
   discard every `sample`, `window`, and `latency-sample` you already received for
   `phase`. Today this happens when fetch-stream upload fails at runtime and the
-  engine retries the upload on `xhr-chunked` (see "Runtime upload fallback"
+  engine retries the upload on `xhr-chunked` (see "Upload selection and retry"
   below). `reason` matches the entry added to `diagnostics.fallbackReasons`.
   `getState()` already reflects the reset when the event fires, and no event from
   the failed attempt arrives after it.
@@ -518,24 +518,26 @@ a support ticket or a bug report:
   origin when none finished during the phase. `null` when unknown: cross-origin
   endpoints must send `Timing-Allow-Origin` for the browser to expose it.
 
-### Runtime upload fallback (HTTP/2 recommended, HTTP/1.1 fallback)
+- `connections` lists each active origin, its planned protocol and the number
+  of parallel connections per direction. `transport` groups those origins as
+  `h1`, `h2` (including HTTP/3) or `mixed`. It is `null` for idle-only runs.
+  See [connection limits](config.md#http-protocol-and-connection-limits).
+- `measurementBasis.upload` identifies server receipts, fetch stream chunks
+  or XHR progress. Browser counters can include bytes still waiting to reach
+  the server.
 
-Serve speed test endpoints over **HTTPS with HTTP/2** whenever possible. HTTP/2
-is the sweet spot for Comet: it enables native `fetch-stream` uploads in
-Chromium without a fallback retry, removes HTTP/1.1's 6-connection-per-origin
-limit, and outperforms HTTP/3 (QUIC) on high-throughput links where user-space
-UDP crypto becomes CPU-bound.
+### Upload selection and retry
 
-**HTTP/1.1 is supported as a fallback, but is not recommended for production.**
-Some browsers advertise fetch request streaming but reject it on the wire.
-Chrome, for example, refuses streaming uploads over HTTP/1.1, so on a plain
-HTTP/1.1 deployment fetch-stream upload fails on run 1. Similarly, if an HTTP/2
-upload endpoint replies `204` before draining the request body, the stream
-worker reports an error rather than silently recording `0 Mbps`. When
-`test.upload.allowFallback` is on and XHR upload is available, the engine reruns
-the upload phase on `xhr-chunked`. Before the retry it emits `phase-reset` for
-`upload`, because the samples the failed attempt emitted do not describe the
-measurement that counts.
+Browsers require HTTP/2 or later for streaming fetch uploads. If any assigned
+upload origin uses HTTP/1.1, Comet starts the whole upload on `xhr-chunked`
+when available. This also applies to an explicit `fetch-stream` preference
+with fallback enabled. To require a streaming attempt set `transport` to
+`fetch-stream` and `allowFallback` to `false`.
+
+A fetch stream can still fail, for example when a cross-origin HTTPS server
+hides its protocol or replies before draining the upload. With fallback
+enabled and XHR available, Comet emits `phase-reset` and retries the upload
+on `xhr-chunked`. Discard the failed attempt's samples.
 
 When the `xhr-chunked` retry succeeds, the engine instance remembers the
 fetch-stream failure. Later runs on the same engine go straight to `xhr-chunked`
@@ -586,7 +588,7 @@ fetch-stream again.
   abort support). `fetchRequestStreaming` is true only when the browser really
   streams request bodies, so Firefox and Safari report `false` and upload uses
   `xhr-chunked`. Chrome reports `true` but refuses streaming uploads over HTTP/1.1;
-  that case is handled by the runtime upload fallback.
+  Comet selects XHR directly when it knows the protocol.
 - `configSource` - where the config came from.
 - `errors` - any `SpeedTestError`s collected during the run, including
   recoverable ones that did not fail the whole run.

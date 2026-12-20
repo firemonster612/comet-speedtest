@@ -55,8 +55,8 @@ npm create @comet-speedtest/app@latest my-speedtest -- --deploy --no-git
 
 Every generated project reads its download, upload, and latency URLs from
 `public/comet.config.json`, and each one needs a real server behind it. Serve
-those endpoints over **HTTPS with HTTP/2** (recommended; HTTP/1.1 works as a
-fallback via `xhr-chunked` but is not recommended). Every mode includes a
+those endpoints over HTTPS. Comet uses chunked XHR on HTTP/1.1 and can
+stream uploads over HTTP/2. Every mode includes a
 `dev:mock` script to exercise the UI locally against loopback endpoints before
 deploying (`comet-speedtest dev --mock` in deployable projects, Vite with
 `cometMockEndpoints` from `@comet-speedtest/mock` in source and core projects).

@@ -313,33 +313,47 @@ URL instead. Either fallback marks the run as restricted.
 
 Comet skips origins that time out or fail at the network or CORS layer for
 this run. It checks again on the next run. If a selected phase loses all its
-origins, the run fails with `target-unreachable`. Otherwise workers cycle
-through the reachable URLs in order. With two URLs and four workers, the
-assignments are A, B, A, B. Each phase defaults to one worker per reachable
-origin, with at least four and at most 32. Set `test.download.workers` or
-`test.upload.workers` to an integer from 1 to 32 to override that count.
+origins, the run fails with `target-unreachable`. Each phase defaults to one worker
+per reachable origin, with a minimum of four and a maximum of 32. An explicit
+`test.download.workers` or `test.upload.workers` count from 1 to 32 stays fixed,
+even when some origins fail. Workers cycle through the reachable URLs.
 
-`result.diagnostics.origins.download` and `.upload` report the counts
-`advertised`, `reachable` and `used`. A worker override can leave reachable
-origins unused. Only a failed reachability check sets `diagnostics.restricted`.
-The widget then displays `content.restrictedNotice` under the result.
+`diagnostics.origins.download` and `.upload` report the counts `advertised`,
+`reachable` and `used`. A worker override can leave reachable origins unused.
+Only a failed reachability check sets `diagnostics.restricted`. The widget
+then displays `content.restrictedNotice` under the result.
 With `test.latency.reachabilityCheck: false`, Comet assumes every origin
 is available.
 
-### HTTP protocol (HTTP/2 recommended)
+### HTTP protocol and connection limits
 
-- **HTTPS with HTTP/2 (recommended):** The sweet spot for Comet. It enables
-  Chromium's native streaming upload (`fetch-stream`) with zero fallback retry,
-  avoids HTTP/1.1's 6-connection-per-origin browser limit, and runs TLS at
-  multi-gigabit speeds via hardware AES.
-- **HTTP/1.1 (fallback only, not recommended):** Still works automatically via
-  Comet's `xhr-chunked` upload fallback, but Chromium must fail `fetch-stream`
-  first on run 1, browser connections cap at 6 per origin, and plain HTTP is
-  vulnerable to proxy buffering. Use HTTP/1.1 only for local dev or legacy
-  proxies while migrating to HTTP/2.
-- **HTTP/3 / QUIC (not recommended on max-throughput origins):** User-space UDP
-  crypto adds per-packet CPU overhead that can cap gigabit+ speed tests well
-  below HTTP/2. Avoid advertising `Alt-Svc: h3` on dedicated speed test hosts.
+Comet treats plain HTTP as HTTP/1.1. On HTTPS it reads the reachability
+probe's `PerformanceResourceTiming.nextHopProtocol`. Send
+`Timing-Allow-Origin` on cross-origin responses so the browser exposes this
+field. Comet assumes HTTP/2 when the protocol is unknown, the header is
+missing or probes are disabled on HTTPS.
+
+- HTTP/1.1 allows up to six parallel connections per origin. Four bulk
+  origins can supply up to 24 connections with an explicit worker count.
+- HTTP/2 and HTTP/3 multiplex workers on one connection per origin. A single
+  HTTP/2 origin still gets four workers by default.
+- On a mixed set, workers take turns across URLs, skipping origins at their
+  connection limit while another has room. Extra workers share connections
+  or queue in the browser.
+
+`diagnostics.connections.download` and `.upload` list the origin, protocol
+and planned parallel connections for each assigned origin. These are
+estimates. The browser manages sockets. `diagnostics.transport` reports
+`h1`, `h2` (including HTTP/3), `mixed` or `null` for no planned transfers.
+
+If any assigned upload origin uses HTTP/1.1, automatic upload starts with
+`xhr-chunked` across the phase. Configure [upload receipts](#upload-receipts)
+to count bytes received by the server. Without receipts, browser progress
+events can count buffered bytes before delivery and overstate upload speed.
+`diagnostics.measurementBasis.upload` identifies the source.
+
+Use HTTPS on untrusted networks. Intermediaries can read or alter plain HTTP
+traffic. A proxy that buffers or compresses transfers can distort the result.
 
 See [examples/nginx](../../examples/nginx/README.md) for a ready-to-use HTTP/2
 Nginx setup with a body-draining upload discard backend.
@@ -446,10 +460,15 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
   Bytes from any worker satisfy the watchdog. Zero disables it.
 - `maxDurationMs` defaults to `null`. Set it to impose an earlier deadline
   from phase start, including connection setup.
-- `maxBytes` defaults to 1,000,000,000 bytes per phase. If
-  `navigator.connection.saveData` is true or `navigator.connection.type` is
-  `"cellular"`, the default drops to 250,000,000 bytes. An explicit number
-  overrides either default. Set `null` to disable the cap on any network.
+- With `maxBytes` omitted, the automatic cap starts at 1 GB per phase.
+  During warmup it scales to six seconds at the average reported byte rate,
+  with a 1 GB floor. At 400 MB/s the cap is 2.4 GB. Without warmup it stays
+  at 1 GB. Save-Data and cellular connections use 250 MB without scaling.
+- `autoMaxBytes` limits the automatic cap in each direction. It defaults to
+  10,000,000,000 bytes (10 GB) and can lower even the starting cap.
+  Set `test.download.autoMaxBytes` and `test.upload.autoMaxBytes` separately.
+- An explicit `maxBytes` number stays fixed on every network. Set it to
+  `null` for unlimited bytes. Both settings bypass `autoMaxBytes`.
   The counter includes warmup and any failed streaming upload before an XHR
   retry. Workers report in batches, so bytes already in flight can put actual
   data use above the limit.
