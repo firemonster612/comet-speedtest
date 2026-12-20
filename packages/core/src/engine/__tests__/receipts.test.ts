@@ -22,6 +22,7 @@ async function measure({
   sinkMs = 0,
   idleRttMs = 0,
   registered = 2,
+  freezeAfter,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -35,6 +36,8 @@ async function measure({
   idleRttMs?: number;
   /** Download requests the server reports registered; each worker makes one. */
   registered?: number;
+  /** From this poll on, the server repeats this poll's reading while time moves on. */
+  freezeAfter?: number;
 }) {
   vi.useFakeTimers();
   const ids = new Set<string | null>();
@@ -68,12 +71,13 @@ async function measure({
       if (failure === "invalid") return Response.json({ bytes: -1 });
       return new Response(null, { status: failure });
     }
-    const serverMs = 50_000 + polls * 240;
-    const bytes = polls * 300 - (polls === holdAt ? 250 : 0);
+    const reading = Math.min(polls, freezeAfter ?? Infinity);
+    const serverMs = 50_000 + reading * 240;
+    const bytes = reading * 300 - (reading === holdAt ? 250 : 0);
     return Response.json({
       bytes,
       serverMs,
-      nowMs: serverMs + 1,
+      nowMs: 50_000 + polls * 240 + 1,
       requests: registered,
     });
   });
@@ -370,3 +374,15 @@ it.each([
     }
   },
 );
+
+it("falls back when download receipts stop bringing new readings", async () => {
+  expect(await measure({ phase: "download", freezeAfter: 4 })).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "stale-receipts" },
+      },
+    },
+  });
+});

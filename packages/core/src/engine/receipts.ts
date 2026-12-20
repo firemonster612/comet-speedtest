@@ -40,6 +40,8 @@ export class Receipts {
   private responses = 0;
   /** Responses the latest accepted receipt covered. */
   private checked = 0;
+  /** Download receipts in a row that repeated the last reading. */
+  private stale = 0;
 
   constructor(
     private readonly run: MeasurementRun,
@@ -129,6 +131,14 @@ export class Receipts {
         }
         this.errors = 0;
         this.checked = responded;
+        // The server repeats its last reading when it can't take a new one
+        // (a starved CPU). Readings that stop arriving can't be trusted.
+        this.stale = previous?.serverMs === serverMs ? this.stale + 1 : 0;
+        if (this.phase === "download" && this.stale >= 3) {
+          const atMs = performance.now() - this.startedAt;
+          this.failure = { reason: "stale-receipts", atMs };
+          return;
+        }
         if (!this.baseline) {
           this.firstReceiptAt = performance.now();
           this.clockOffset = this.firstReceiptAt - nowMs;

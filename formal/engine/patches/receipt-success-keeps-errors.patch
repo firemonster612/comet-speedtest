@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -127,7 +127,7 @@ export class Receipts {
+@@ -129,7 +129,7 @@ export class Receipts {
            this.failure = { reason: "registration-mismatch", atMs };
            return;
          }
 -        this.errors = 0;
 +
          this.checked = responded;
-         if (!this.baseline) {
-           this.firstReceiptAt = performance.now();
+         // The server repeats its last reading when it can't take a new one
+         // (a starved CPU). Readings that stop arriving can't be trusted.
