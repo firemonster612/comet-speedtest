@@ -128,9 +128,7 @@ export function useSpeedTestView(input: {
     return niceCeil(peak);
   }, [samples, downloadBps, uploadBps]);
 
-  const expectedPerPhase =
-    (sampling.warmupWindowCount + sampling.measuredWindowCount) *
-    sampling.samplesPerWindow;
+  const expectedPerPhase = Math.ceil(sampling.capMs / sampling.intervalMs);
 
   const progress = useMemo(() => {
     if (status === "complete") {

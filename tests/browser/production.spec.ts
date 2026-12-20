@@ -180,6 +180,8 @@ test("production result submission posts once per completed run", async ({
   expect(postedBody).toMatchObject({
     result: {
       diagnostics: {
+        uploadCounting: "server",
+        stopReason: { upload: "cap" },
         actualTransports: { upload: "xhr-chunked" },
         httpProtocol: { download: "http/1.1", upload: "http/1.1" },
       },
@@ -334,7 +336,8 @@ async function routeFixtureSpeedTest(
 ): Promise<void> {
   const targets = options.targets ?? {
     download: "/fixture/download.bin",
-    upload: `${uploadFixtureOrigin}/fixture/upload`,
+    upload: `${uploadFixtureOrigin}/speedtest/upload`,
+    uploadReceipts: `${uploadFixtureOrigin}/speedtest/upload/receipts`,
     latency: "/fixture/latency",
   };
   await page.route("**/comet.config.json", async (route) => {
@@ -354,12 +357,7 @@ async function routeFixtureSpeedTest(
             fallbackChunkSizeBytes: 1024,
             maxDurationMs: 1000,
           },
-          sampling: {
-            intervalMs: 150,
-            samplesPerWindow: 1,
-            measuredWindowCount: 6,
-            warmupWindowCount: 0,
-          },
+          sampling: { intervalMs: 150, warmupMs: 0, capMs: 900, minMeasuredMs: 900 },
           latency: {
             enabled: true,
             idleRequests: 1,

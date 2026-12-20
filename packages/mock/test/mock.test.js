@@ -46,6 +46,7 @@ describe("mock endpoints", () => {
     assert.deepEqual(mock.paths, {
       download: "/speedtest/download/large.bin",
       upload: "/custom/ul",
+      uploadReceipts: "/speedtest/upload/receipts",
       latency: "/custom/ping",
     });
 
@@ -131,11 +132,24 @@ describe("mock endpoints", () => {
         assert.equal(uploadProbe.status, 204);
       }
 
-      const upload = await fetch(`${base}/custom/ul`, {
+      const receipts = base + mock.paths.uploadReceipts + "?cometTest=";
+      for (const id of ["bad", "A".repeat(21) + "B"]) {
+        assert.equal((await fetch(receipts + id)).status, 400);
+      }
+      const id = "A".repeat(22);
+      const unknown = await fetch(receipts + id);
+      assert.equal(unknown.status, 404);
+      assert.equal(await unknown.text(), "");
+      const upload = await fetch(`${base}/custom/ul?cometTest=${id}`, {
         method: "POST",
         body: new Uint8Array(64 * 1024),
       });
       assert.equal(upload.status, 204);
+      const receipt = await fetch(receipts + id);
+      assert.equal(receipt.headers.get("cache-control"), "no-store");
+      const { bytes, serverMs, nowMs } = await receipt.json();
+      assert.equal(bytes, 65536);
+      assert.ok(serverMs <= nowMs);
 
       const badMethod = await fetch(`${base}/custom/ul`, { method: "DELETE" });
       assert.equal(badMethod.status, 405);

@@ -35,7 +35,7 @@ const transferring = (emit: (event: WorkerEvent) => void): void => {
 
 function runDownload(options: {
   maxDurationMs: number | null;
-  warmupWindowCount: number;
+  warmupMs: number;
   signal?: AbortSignal;
 }) {
   const config = normalizeConfig({
@@ -44,9 +44,8 @@ function runDownload(options: {
       download: { workers: 1, maxDurationMs: options.maxDurationMs },
       sampling: {
         intervalMs: 100,
-        samplesPerWindow: 1,
-        warmupWindowCount: options.warmupWindowCount,
-        measuredWindowCount: 1,
+        capMs: 100,
+        warmupMs: options.warmupMs,
       },
     },
   });
@@ -77,9 +76,9 @@ describe("runWorkerPhase", () => {
   it("fails when maxDurationMs ends the phase before a measured window", async () => {
     stubWorkers(transferring);
 
-    await expect(
-      runDownload({ maxDurationMs: 1, warmupWindowCount: 1 }),
-    ).rejects.toThrow("ended before a measured window completed");
+    await expect(runDownload({ maxDurationMs: 1, warmupMs: 1 })).rejects.toThrow(
+      "ended before a measured window completed",
+    );
   });
 
   it("fails when every worker failed, even if maxDurationMs ended the phase", async () => {
@@ -92,9 +91,9 @@ describe("runWorkerPhase", () => {
       });
     });
 
-    await expect(
-      runDownload({ maxDurationMs: 1, warmupWindowCount: 0 }),
-    ).rejects.toThrow("HTTP 500");
+    await expect(runDownload({ maxDurationMs: 1, warmupMs: 0 })).rejects.toThrow(
+      "HTTP 500",
+    );
   });
 
   it("leaves no abort listeners on the run signal after the phase", async () => {
@@ -114,7 +113,7 @@ describe("runWorkerPhase", () => {
 
     const result = await runDownload({
       maxDurationMs: null,
-      warmupWindowCount: 0,
+      warmupMs: 0,
       signal,
     });
 

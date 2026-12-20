@@ -20,13 +20,15 @@ describe("normalizeConfig", () => {
     });
     expect(normalized.test.download.maxBytes).toBeUndefined();
     expect(normalized.test.upload.firstByteTimeoutMs).toBe(3000);
+    expect(normalized.test.latency.idleRequests).toBe(5);
     expect(normalized.test.latency.reachabilityCheck).toBe(true);
     expect(normalized.test.sampling).toMatchObject({
-      method: "steady-state",
       intervalMs: 500,
-      samplesPerWindow: 2,
-      measuredWindowCount: 16,
-      warmupWindowCount: 2,
+      warmupMs: 3000,
+      minMeasuredMs: 500,
+      capMs: 8000,
+      stableBins: 3,
+      tolerance: 0.007,
     });
     expect(normalized.test.selection).toEqual({
       phases: ["idle-latency", "download", "upload"],
@@ -83,6 +85,7 @@ describe("normalizeConfig", () => {
     );
 
     expect(normalized.result.submitUrl).toBe("https://x.test/results");
+    expect(normalized.test.latency.idleRequests).toBe(5);
     expect(normalized.test.latency.reachabilityCheck).toBe(false);
     expect(normalized.test.download.firstByteTimeoutMs).toBe(0);
     expect(normalized.test.download.maxBytes).toBeUndefined();
@@ -222,7 +225,7 @@ describe("normalizeConfig", () => {
     expect(() =>
       normalizeConfig({
         targets: { download: "", upload: "/upload" },
-        test: { sampling: { percentile: 120 } },
+        test: { sampling: { tolerance: 120 } },
       }),
     ).toThrowError(
       expect.objectContaining({
@@ -231,7 +234,7 @@ describe("normalizeConfig", () => {
           validation: expect.objectContaining({
             issues: expect.arrayContaining([
               expect.objectContaining({ path: "targets.download" }),
-              expect.objectContaining({ path: "test.sampling.percentile" }),
+              expect.objectContaining({ path: "test.sampling.tolerance" }),
             ]) as unknown[],
           }),
         }),

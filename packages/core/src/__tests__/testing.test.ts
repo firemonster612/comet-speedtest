@@ -55,7 +55,7 @@ describe("@comet-speedtest/core/testing", () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(measurements(first)).toEqual(measurements(second));
     const result = measurements(first);
-    expect(result.latency.idle?.samples).toHaveLength(8);
+    expect(result.latency.idle?.samples).toHaveLength(5);
     expect(result.latency.underDownloadLoad).not.toBeNull();
     expect(result.download?.bitsPerSecond).toBeGreaterThan(0);
     expect(result.upload?.bitsPerSecond).toBeGreaterThan(0);

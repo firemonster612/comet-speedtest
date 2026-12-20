@@ -50,7 +50,7 @@ const knownFields = new Map<string, Set<string>>([
   ["theme.light", new Set(themePaletteKeys)],
   ["theme.dark", new Set(themePaletteKeys)],
   ["content", new Set(runtimeSectionKeys("content"))],
-  ["targets", new Set(["download", "upload", "latency"])],
+  ["targets", new Set(["download", "upload", "latency", "uploadReceipts"])],
   ["targetSelection", new Set(["strategy", "targetId"])],
   ["test", new Set(["download", "upload", "sampling", "latency", "selection"])],
   ["test.download", new Set(testSectionKeys("download"))],
@@ -214,7 +214,7 @@ function validateTargetProfiles(
       });
     } else {
       for (const key of Object.keys(profile.targets)) {
-        if (!["download", "upload", "latency"].includes(key)) {
+        if (!["download", "upload", "latency", "uploadReceipts"].includes(key)) {
           unknownSet.add(`${path}.targets.${key}`);
         }
       }
@@ -327,6 +327,7 @@ function targetUrlIssues(
   for (const phase of throughputRunPhases) {
     phaseUrlIssue(issues, `${path}.${phase}`, targets[phase], baseUrl);
   }
+  urlIssue(issues, `${path}.uploadReceipts`, targets.uploadReceipts, baseUrl);
   urlIssue(issues, `${path}.latency`, targets.latency, baseUrl);
 }
 

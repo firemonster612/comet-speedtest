@@ -33,7 +33,7 @@ const config: RuntimeConfig = {
   test: {
     latency: { enabled: false },
     upload: { transport: "auto", allowFallback: true },
-    sampling: { samplesPerWindow: 1, measuredWindowCount: 1, warmupWindowCount: 0 },
+    sampling: { intervalMs: 500, warmupMs: 0, capMs: 500 },
   },
 };
 
@@ -563,12 +563,7 @@ describe("SpeedTestEngine worker phases", () => {
           ...config.test,
           latency: { enabled: true, reachabilityCheck: false },
           upload: { transport: "xhr-chunked", workers: 1 },
-          sampling: {
-            intervalMs: 100,
-            samplesPerWindow: 1,
-            measuredWindowCount: 1,
-            warmupWindowCount: 0,
-          },
+          sampling: { intervalMs: 100, warmupMs: 0, capMs: 100 },
         },
       },
       { capabilities },
@@ -597,12 +592,7 @@ describe("SpeedTestEngine worker phases", () => {
           ...config.test,
           latency: { enabled: true, reachabilityCheck: false },
           upload: { transport: "auto", allowFallback: true, workers: 1 },
-          sampling: {
-            intervalMs: 100,
-            samplesPerWindow: 1,
-            measuredWindowCount: 1,
-            warmupWindowCount: 0,
-          },
+          sampling: { intervalMs: 100, warmupMs: 0, capMs: 100 },
         },
       },
       { capabilities },

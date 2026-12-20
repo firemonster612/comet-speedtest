@@ -115,12 +115,7 @@ async function routeFixtureSpeedTest(page: Page): Promise<void> {
             fallbackChunkSizeBytes: 1024,
             maxDurationMs: 1000,
           },
-          sampling: {
-            intervalMs: 150,
-            samplesPerWindow: 1,
-            measuredWindowCount: 6,
-            warmupWindowCount: 0,
-          },
+          sampling: { intervalMs: 150, warmupMs: 0, capMs: 900 },
           latency: {
             enabled: true,
             idleRequests: 1,

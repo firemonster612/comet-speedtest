@@ -20,12 +20,7 @@ test("idle latency extends the first-byte deadline for a slow download", async (
           },
           latency: { idleRequests: 2, reachabilityCheck: false },
           download: { workers: 1, firstByteTimeoutMs: 200 },
-          sampling: {
-            intervalMs: 150,
-            samplesPerWindow: 1,
-            warmupWindowCount: 0,
-            measuredWindowCount: 4,
-          },
+          sampling: { intervalMs: 150, warmupMs: 0, capMs: 1200 },
         },
       },
     }),

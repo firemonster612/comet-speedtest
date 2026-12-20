@@ -101,7 +101,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       test: {
         latency: { enabled: false },
         upload: { transport: "auto", allowFallback: fallback },
-        sampling: { samplesPerWindow: 1, measuredWindowCount: 1, warmupWindowCount: 0 },
+        sampling: { intervalMs: 500, warmupMs: 0, capMs: 500 },
       },
     };
     if (network) {
@@ -115,9 +115,8 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         latency: { idleRequests: 1 },
         sampling: {
           intervalMs: 100,
-          samplesPerWindow: 1,
-          measuredWindowCount: 2,
-          warmupWindowCount: network.warmup ?? 0,
+          capMs: (network.firstByteMs ?? 0) > 0 ? 500 : 200,
+          warmupMs: (network.warmup ?? 0) * 100,
         },
       };
       stubNetwork(this.trace, network);

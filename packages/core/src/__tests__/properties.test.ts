@@ -8,10 +8,8 @@ import type {
   LatencySample,
   SpeedTestEvent,
 } from "../results/resultTypes";
-import { MeasurementRun } from "../sampling/measurementRun";
 import { percentile } from "../sampling/percentile";
 import { bitsPerSecond, SampleCollector } from "../sampling/sampleCollector";
-import { estimateSteadyState } from "../sampling/steadyState";
 import { buildWindows, finalBitsPerSecond } from "../sampling/windows";
 import { createTestSpeedTest, SyntheticMeasurementAdapter } from "../testing";
 
@@ -84,38 +82,20 @@ describe(`property invariants (seed=${BASE_SEED})`, () => {
     }
   });
 
-  it("SampleCollector and buildWindows conserve bytes and duration-weight every window", () => {
+  it("bins conserve worker bytes and the estimate stays between measured rates", () => {
     const rng = makeRng(BASE_SEED ^ 2);
     for (let trial = 0; trial < TRIALS; trial += 1) {
-      const samplesPerWindow = intIn(rng, 1, 6);
-      const warmupWindowCount = intIn(rng, 0, 3);
-      const measuredWindowCount = intIn(rng, 1, 5);
-      const partialRatio = Number((0.1 + rng() * 0.85).toFixed(2));
+      const warmup = intIn(rng, 0, 3);
       const config = normalizeConfig({
-        targets: { download: "https://x.test/d", upload: "https://x.test/u" },
-        test: {
-          sampling: {
-            method: trial % 2 === 0 ? "steady-state" : "percentile",
-            intervalMs: intIn(rng, 100, 500),
-            samplesPerWindow,
-            warmupWindowCount,
-            measuredWindowCount,
-            percentile: intIn(rng, 1, 100),
-            includePartialWindowAtLeastRatio: partialRatio,
-          },
-        },
+        targets: { download: "/d", upload: "/u" },
+        test: { sampling: { warmupMs: warmup * 500 } },
       }).test.sampling;
 
       const workerCount = intIn(rng, 1, 6);
       const collector = new SampleCollector("download", config, 0);
       let now = 0;
       let totalRecordedBytes = 0;
-      const sampleCount = intIn(
-        rng,
-        1,
-        (warmupWindowCount + measuredWindowCount + 1) * samplesPerWindow,
-      );
-
+      const sampleCount = intIn(rng, 1, 24);
       for (let s = 0; s < sampleCount; s += 1) {
         const events = intIn(rng, 0, 8);
         let expectedSampleBytes = 0;
@@ -152,15 +132,10 @@ describe(`property invariants (seed=${BASE_SEED})`, () => {
       const totalSampleBytes = samples.reduce((acc, s) => acc + s.bytes, 0);
       expect(totalSampleBytes).toBe(totalRecordedBytes);
 
-      const windows = buildWindows("download", samples, config);
-      const fullWindows = Math.floor(samples.length / samplesPerWindow);
-      const remainder = samples.length % samplesPerWindow;
-      const expectPartial =
-        remainder > 0 && remainder / samplesPerWindow >= partialRatio;
-      expect(windows.length).toBe(fullWindows + (expectPartial ? 1 : 0));
-
+      const windows = buildWindows("download", samples);
+      expect(windows).toHaveLength(samples.length);
       for (const window of windows) {
-        expect(window.warmup).toBe(window.index < warmupWindowCount);
+        expect(window.warmup).toBe(window.index < warmup);
         const windowSamples = window.sampleIndexes.map((idx) => samples[idx]!);
         const bytes = windowSamples.reduce((acc, s) => acc + s.bytes, 0);
         const durationMs = windowSamples.reduce((acc, s) => acc + s.durationMs, 0);
@@ -170,10 +145,9 @@ describe(`property invariants (seed=${BASE_SEED})`, () => {
         );
       }
 
-      const finalRate = finalBitsPerSecond(windows, config);
+      const finalRate = finalBitsPerSecond(samples);
       const measuredRates = windows
         .filter((w) => !w.warmup)
-        .slice(0, measuredWindowCount)
         .map((w) => w.averageBitsPerSecond);
       if (measuredRates.length === 0) {
         expect(finalRate).toBe(0);
@@ -303,12 +277,7 @@ describe(`property invariants (seed=${BASE_SEED})`, () => {
           test: {
             download: { workers: 1 },
             upload: { workers: 1 },
-            sampling: {
-              intervalMs: 100,
-              samplesPerWindow: 1,
-              warmupWindowCount: 0,
-              measuredWindowCount: 1,
-            },
+            sampling: { intervalMs: 100, warmupMs: 0, capMs: 100 },
             latency: { enabled: true, idleRequests: 1 },
             selection: { phases, loadedLatency: rng() > 0.5 },
           },
@@ -359,79 +328,6 @@ describe(`property invariants (seed=${BASE_SEED})`, () => {
         selection: { phases: ["idle-latency"], loadedLatency: false },
       });
       expect(followup.ok).toBe(true);
-    }
-  });
-
-  it("estimateSteadyState obeys bounds, scale equivariance, constant exactness, and non-mutation", () => {
-    const rng = makeRng(BASE_SEED ^ 6);
-    expect(estimateSteadyState([])).toBe(0);
-
-    for (let trial = 0; trial < TRIALS; trial += 1) {
-      const length = intIn(rng, 1, 24);
-      const scale = 0.25 + rng() * 15;
-      const windows = Array.from({ length }, (_, index) => ({
-        phase: "download" as const,
-        index,
-        sampleCount: 2,
-        startedAtMs: index * 1000,
-        endedAtMs: index * 1000 + intIn(rng, 500, 1500),
-        averageBitsPerSecond: rng() < 0.08 ? 0 : rng() * 500_000_000,
-        sampleIndexes: [index * 2, index * 2 + 1],
-        warmup: false,
-      }));
-      const snapshot = windows.map((w) => ({ ...w }));
-      const rates = windows.map((w) => w.averageBitsPerSecond);
-      const est = estimateSteadyState(windows);
-
-      expect(Number.isFinite(est), `finite seed=${BASE_SEED} trial=${trial}`).toBe(
-        true,
-      );
-      expect(est, `min seed=${BASE_SEED} trial=${trial}`).toBeGreaterThanOrEqual(
-        Math.min(...rates) - 1e-6,
-      );
-      expect(est, `max seed=${BASE_SEED} trial=${trial}`).toBeLessThanOrEqual(
-        Math.max(...rates) + 1e-6,
-      );
-      expect(windows).toEqual(snapshot);
-
-      const scaled = windows.map((w) => ({
-        ...w,
-        averageBitsPerSecond: w.averageBitsPerSecond * scale,
-      }));
-      const scaledEst = estimateSteadyState(scaled);
-      expect(scaledEst, `scale seed=${BASE_SEED} trial=${trial}`).toBeCloseTo(
-        est * scale,
-        2,
-      );
-
-      const constantRate = 1_000_000 + rng() * 500_000_000;
-      const constantWindows = windows.map((w) => ({
-        ...w,
-        averageBitsPerSecond: constantRate,
-      }));
-      expect(estimateSteadyState(constantWindows)).toBeCloseTo(constantRate, 3);
-    }
-  });
-
-  it("MeasurementRun totalSamples matches warmup + measured windows", () => {
-    const rng = makeRng(BASE_SEED ^ 5);
-    for (let trial = 0; trial < 50; trial += 1) {
-      const sampling = normalizeConfig({
-        targets: { download: "https://x.test/d", upload: "https://x.test/u" },
-        test: {
-          sampling: {
-            intervalMs: intIn(rng, 100, 500),
-            samplesPerWindow: intIn(rng, 1, 8),
-            warmupWindowCount: intIn(rng, 0, 4),
-            measuredWindowCount: intIn(rng, 1, 6),
-          },
-        },
-      }).test.sampling;
-      const run = new MeasurementRun("download", sampling, false, () => 0);
-      expect(run.totalSamples).toBe(
-        (sampling.warmupWindowCount + sampling.measuredWindowCount) *
-          sampling.samplesPerWindow,
-      );
     }
   });
 });

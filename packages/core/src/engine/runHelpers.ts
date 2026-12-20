@@ -33,6 +33,8 @@ export function createRunDiagnostics(input: {
 }): SpeedTestDiagnostics {
   const { config, selection, selectedThroughputPhases, capabilities } = input;
   return {
+    stopReason: { download: null, upload: null },
+    uploadCounting: "client",
     userAgent: typeof navigator === "undefined" ? "unknown" : navigator.userAgent,
     testSelection: selection,
     requestedTransports: {

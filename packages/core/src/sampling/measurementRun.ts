@@ -1,102 +1,99 @@
 import type { NormalizedSamplingConfig } from "../config";
 import type {
   SpeedSample,
-  SpeedWindow,
+  StopReason,
   ThroughputPhase,
   ThroughputResult,
 } from "../results/resultTypes";
 import { type ByteEvent, SampleCollector } from "./sampleCollector";
+import { assessRates } from "./steadyState";
 import { buildWindows, finalBitsPerSecond } from "./windows";
 
-/** A monotonic millisecond clock. Injected so the pipeline is deterministic in tests. */
-export type Clock = () => number;
-
-export interface ThroughputAssembly {
-  throughput: ThroughputResult;
-  measuredFromWarmup: boolean;
-  samples: SpeedSample[];
-  windows: SpeedWindow[];
-}
-
-/**
- * Owns the whole "bytes become a final Mbps number" pipeline for one throughput
- * phase: per-worker byte accumulation, interval sampling, windowing, and the
- * percentile-based {@link ThroughputResult} assembly.
- *
- * Previously this sequence was inlined twice (the live worker phase and the
- * synthetic adapter) and tied to `performance.now()`. Concentrating it here
- * behind a small interface — with the clock injected — means the assembly lives
- * in one place and late-sample / warmup / percentile behavior is testable
- * without real timers.
- */
 export class MeasurementRun {
   private readonly collector: SampleCollector;
+  private readonly receipts: SpeedSample[] = [];
+  private startedAt: number;
+  private falling = false;
+  private server = false;
+  stopReason: StopReason | null = null;
 
   constructor(
     private readonly phase: ThroughputPhase,
     private readonly sampling: NormalizedSamplingConfig,
     private readonly includeRawSamples: boolean,
-    private readonly clock: Clock,
+    private readonly clock: () => number,
   ) {
-    this.collector = new SampleCollector(phase, sampling, clock());
-  }
-
-  /** Total interval samples a complete run expects (warmup + measured windows). */
-  get totalSamples(): number {
-    return (
-      (this.sampling.warmupWindowCount + this.sampling.measuredWindowCount) *
-      this.sampling.samplesPerWindow
-    );
+    this.startedAt = clock();
+    this.collector = new SampleCollector(phase, sampling, this.startedAt);
   }
 
   record(event: ByteEvent): void {
     this.collector.record(event);
   }
 
-  resetClock(at: number = this.clock()): void {
+  resetClock(at: number): void {
+    this.startedAt = at;
     this.collector.resetClock(at);
   }
 
-  sample(at: number = this.clock()): SpeedSample {
-    return this.collector.sample(at);
+  // Keep the entire client timeline so fallback can change clocks without
+  // splicing incompatible totals at the switch.
+  sample(
+    at: number = this.clock(),
+    receipt?: (warmup: boolean) => SpeedSample | null,
+    limitReached = false,
+    capped = false,
+  ): SpeedSample | null {
+    const client = this.collector.sample(at);
+    this.server = receipt !== undefined;
+    const sample = receipt ? receipt(client.warmup) : client;
+    if (this.server && sample) this.receipts.push(sample);
+    const cap = capped || at - this.startedAt >= this.sampling.capMs;
+    if (
+      (cap || limitReached) &&
+      !this.receipts.some((s) => !s.warmup) &&
+      (!client.warmup || !this.receipts.length)
+    )
+      this.server = false;
+    const assessment =
+      !this.falling && sample ? assessRates(this.samples(), this.sampling) : null;
+    if (assessment === "trend") this.falling = true;
+    if (limitReached) this.stopReason = "dataLimit";
+    else if (cap) this.stopReason = this.falling ? "trend" : "cap";
+    else if (!this.falling && assessment === "stable") this.stopReason = "stable";
+    return this.server ? sample : client;
   }
 
-  /** Build the windows and final percentile result from everything recorded so far. */
-  finish(limitReached = false): ThroughputAssembly {
-    const samples = this.collector.getSamples();
-    let windows = buildWindows(this.phase, samples, this.sampling);
+  private samples(): SpeedSample[] {
+    return this.server ? this.receipts : this.collector.getSamples();
+  }
+
+  finish() {
+    const samples = this.samples();
+    const windows = buildWindows(this.phase, samples);
+    const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
-      limitReached && !windows.some((window) => !window.warmup);
-    if (measuredFromWarmup) {
-      // Keep the original warmup labels for consumers, including a short last window.
-      windows = buildWindows(this.phase, samples, {
-        ...this.sampling,
-        includePartialWindowAtLeastRatio: 0,
-      });
-    }
+      this.stopReason === "dataLimit" && measuredWindowCount === 0;
     const throughput: ThroughputResult = {
-      bitsPerSecond: measuredFromWarmup
-        ? finalBitsPerSecond(
-            windows.map((window) => ({ ...window, warmup: false })),
-            {
-              ...this.sampling,
-              measuredWindowCount: windows.length,
-            },
-          )
-        : finalBitsPerSecond(windows, this.sampling),
+      bitsPerSecond: finalBitsPerSecond(
+        measuredFromWarmup ? samples.map((s) => ({ ...s, warmup: false })) : samples,
+      ),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),
-      method: this.sampling.method,
-      percentile: this.sampling.percentile,
       sampleIntervalMs: this.sampling.intervalMs,
-      samplesPerWindow: this.sampling.samplesPerWindow,
-      measuredWindowCount: this.sampling.measuredWindowCount,
-      warmupWindowCount: this.sampling.warmupWindowCount,
+      samplesPerWindow: 1,
+      measuredWindowCount,
+      warmupWindowCount: samples.length - measuredWindowCount,
       windows,
     };
-    if (this.includeRawSamples) {
-      throughput.samples = samples;
-    }
-    return { throughput, samples, windows, measuredFromWarmup };
+    if (this.includeRawSamples) throughput.samples = samples;
+    return {
+      throughput,
+      samples,
+      windows,
+      measuredFromWarmup,
+      stopReason: this.stopReason,
+      uploadCounting: this.server ? ("server" as const) : ("client" as const),
+    };
   }
 }

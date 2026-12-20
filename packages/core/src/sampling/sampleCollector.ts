@@ -29,7 +29,7 @@ export class SampleCollector {
     startedAtMs: number,
   ) {
     this.lastSampleAt = startedAtMs;
-    this.warmupSampleCount = config.warmupWindowCount * config.samplesPerWindow;
+    this.warmupSampleCount = Math.ceil(config.warmupMs / config.intervalMs);
   }
 
   record(event: ByteEvent): void {

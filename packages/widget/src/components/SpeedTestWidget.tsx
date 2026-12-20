@@ -22,6 +22,20 @@ import { Button } from "./ui/button";
 import { PortalContainer } from "./ui/tooltip";
 import { WidgetResultsPanel } from "./WidgetResultsPanel";
 
+function speedDropped(result: SpeedTestResult): boolean {
+  return (["download", "upload"] as const).some((phase) => {
+    const reason = result.diagnostics.stopReason[phase];
+    if (reason !== "cap" && reason !== "trend") return false;
+    const bins = result[phase]?.windows?.filter((w) => !w.warmup) ?? [];
+    const third = Math.floor(bins.length / 3);
+    const total = (start: number) =>
+      bins
+        .slice(start, start + third)
+        .reduce((sum, w) => sum + w.averageBitsPerSecond, 0);
+    return total(bins.length - third) < 0.9 * total(0);
+  });
+}
+
 export interface SpeedTestWidgetProps {
   config: SpeedTestConfig;
   /** Overrides the keys it defines in the config's `theme`. */
@@ -214,6 +228,11 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             />
           ) : null}
 
+          {controller.result && speedDropped(controller.result) ? (
+            <p className="ls-subtitle">
+              Speed dropped during the test; showing the sustained rate.
+            </p>
+          ) : null}
           {controller.result?.diagnostics.restricted ? (
             <p className="ls-subtitle">{content.restrictedNotice}</p>
           ) : null}

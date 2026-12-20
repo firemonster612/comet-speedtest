@@ -1,4 +1,4 @@
-import type { NormalizedSamplingConfig, NormalizedSpeedTestConfig } from "../config";
+import type { NormalizedSpeedTestConfig } from "../config";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
   LatencyResult,
@@ -7,6 +7,7 @@ import type {
   SpeedTestDiagnostics,
   SpeedTestError,
   SpeedWindow,
+  StopReason,
   ThroughputPhase,
   ThroughputResult,
 } from "../results/resultTypes";
@@ -17,9 +18,12 @@ import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
 import { countOrigins } from "./phaseTargets";
+import { UploadReceipts, withTestId } from "./uploadReceipts";
 
 export interface ThroughputPhaseResult {
   throughput: ThroughputResult;
+  stopReason?: StopReason | null;
+  uploadCounting?: "client" | "server";
   loadedLatency: LatencyResult | null;
   workersStarted: number;
   workerErrors: SpeedTestError[];
@@ -188,7 +192,7 @@ export async function runWorkerPhase(
               type: "start-upload",
               job: {
                 workerId,
-                target,
+                target: withTestId(target, options.runId),
                 runId: options.runId,
                 chunkSizeBytes:
                   options.uploadTransport === "fetch-stream"
@@ -227,11 +231,20 @@ export async function runWorkerPhase(
     }
 
     const phaseStarted = nowMs();
+    const capMs = Math.min(sampling.capMs, throughputConfig.maxDurationMs ?? Infinity);
+    const endpoint =
+      options.phase === "upload" && options.config.targets.uploadReceipts;
+    const receipts = endpoint ? new UploadReceipts() : null;
+    if (endpoint && receipts)
+      void receipts.poll(withTestId(endpoint, options.runId), wait.signal);
     let sampleAnchor = phaseStarted;
     run.resetClock(sampleAnchor);
-    while (!options.signal.aborted && sampleCount < run.totalSamples) {
-      const targetAt = sampleAnchor + (sampleCount + 1) * sampling.intervalMs;
-      const waitMs = Math.max(0, targetAt - nowMs());
+    while (!options.signal.aborted) {
+      const targetAt = Math.min(
+        phaseStarted + capMs,
+        sampleAnchor + (sampleCount + 1) * sampling.intervalMs,
+      );
+      const waitMs = Math.max(0, Math.ceil(targetAt - nowMs()));
       try {
         await abortableDelay(waitMs, wait.signal);
       } catch (error) {
@@ -239,8 +252,7 @@ export async function runWorkerPhase(
       }
       const sampledAt = nowMs();
       const maxDurationReached =
-        throughputConfig.maxDurationMs !== null &&
-        sampledAt - phaseStarted >= throughputConfig.maxDurationMs;
+        targetAt >= phaseStarted + capMs || sampledAt - phaseStarted >= capMs;
       if (progress.bytesReported === startingBytes && firstByteTimeoutMs > 0) {
         if (sampledAt - phaseStarted >= firstByteTimeoutMs) {
           throw new Error(
@@ -256,16 +268,22 @@ export async function runWorkerPhase(
         run.resetClock(sampleAnchor);
         continue;
       }
-      const sample = run.sample(sampledAt);
+      const sample = run.sample(
+        sampledAt,
+        receipts && !receipts.failed ? (warmup) => receipts.sample(warmup) : undefined,
+        dataLimit.reached,
+        maxDurationReached,
+      );
       sampleCount += 1;
-      options.emit.sample(sample);
-      if (dataLimit.reached || allWorkersFailed() || maxDurationReached) {
+      if (sample) options.emit.sample(sample);
+      if (run.stopReason || allWorkersFailed()) {
         break;
       }
     }
   } catch (error) {
     thrown = error;
   } finally {
+    wait.abort();
     wait.dispose();
     workersStarted = readyThroughputWorkers;
     progress.origins.used = Math.max(
@@ -322,7 +340,7 @@ export async function runWorkerPhase(
     !dataLimit.measuredFromWarmup
   ) {
     throw new Error(
-      noMeasuredWindowMessage(options.phase, throughputConfig.maxDurationMs, sampling),
+      `The ${options.phase} phase ended before a measured window completed. Check maxDurationMs, capMs and warmupMs.`,
     );
   }
   for (const window of result.throughput.windows ?? []) {
@@ -342,9 +360,12 @@ function buildThroughputPhaseResult(input: {
   loadedLatency: boolean;
   httpProtocol: string | null;
 }): ThroughputPhaseResult {
-  const { throughput, measuredFromWarmup } = input.run.finish(input.dataLimit?.reached);
+  const { throughput, measuredFromWarmup, stopReason, uploadCounting } =
+    input.run.finish();
   if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
   return {
+    stopReason,
+    uploadCounting,
     workersStarted: input.workersStarted,
     httpProtocol: input.httpProtocol,
     loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,
@@ -356,22 +377,6 @@ function buildThroughputPhaseResult(input: {
       recoverable: true,
     })),
   };
-}
-
-function noMeasuredWindowMessage(
-  phase: ThroughputPhase,
-  maxDurationMs: number | null,
-  sampling: NormalizedSamplingConfig,
-): string {
-  const firstMeasuredWindowMs =
-    (sampling.warmupWindowCount + 1) * sampling.samplesPerWindow * sampling.intervalMs;
-  return (
-    `The ${phase} phase ended before a measured window completed. ` +
-    `maxDurationMs is ${maxDurationMs} ms, but the sampling settings need about ` +
-    `${firstMeasuredWindowMs} ms to finish the first measured window ` +
-    `((warmupWindowCount + 1) × samplesPerWindow × intervalMs). ` +
-    `Raise maxDurationMs or shorten the sampling settings.`
-  );
 }
 
 /**

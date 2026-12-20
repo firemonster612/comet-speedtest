@@ -24,12 +24,7 @@ const FULL_CAPS: CapabilityReport = {
   abortController: true,
 };
 
-const FAST_SAMPLING = {
-  intervalMs: 500,
-  samplesPerWindow: 1,
-  measuredWindowCount: 1,
-  warmupWindowCount: 0,
-};
+const FAST_SAMPLING = { warmupMs: 0, capMs: 500 };
 
 function makeEngine(
   configOverrides: Partial<RuntimeConfig> = {},
@@ -119,12 +114,7 @@ describe("@comet-speedtest/core engine integration", () => {
       {
         test: {
           latency: { enabled: false },
-          sampling: {
-            intervalMs: 500,
-            samplesPerWindow: 2,
-            measuredWindowCount: 2,
-            warmupWindowCount: 1,
-          },
+          sampling: { intervalMs: 500, warmupMs: 500, capMs: 1500 },
         },
       },
       { capabilities: { fetchRequestStreaming: false } },
@@ -149,7 +139,7 @@ describe("@comet-speedtest/core engine integration", () => {
       "result",
     ]);
     expect(completedDownloadBits).toEqual([result.download?.bitsPerSecond]);
-    expect(result.download?.samples).toHaveLength(6);
+    expect(result.download?.samples).toHaveLength(3);
     expect(result.upload?.windows).toHaveLength(3);
     expect(result.diagnostics.actualTransports.upload).toBe("xhr-chunked");
     expect(result.diagnostics.measurementBasis.upload).toBe(
@@ -387,7 +377,6 @@ describe("@comet-speedtest/core engine integration", () => {
         bitsPerSecond: 12_000_000,
         bytesTransferred: 1_500_000,
         durationMs: 1000,
-        percentile: 75,
         sampleIntervalMs: 500,
         samplesPerWindow: 1,
         measuredWindowCount: 1,

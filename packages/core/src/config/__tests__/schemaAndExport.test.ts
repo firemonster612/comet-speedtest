@@ -90,6 +90,7 @@ describe("buildRuntimeConfigJsonSchema", () => {
       "download",
       "latency",
       "upload",
+      "uploadReceipts",
     ]);
 
     const targetProps = schema.properties.targets!.properties as Record<
