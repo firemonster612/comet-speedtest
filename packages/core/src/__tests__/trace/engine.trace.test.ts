@@ -197,6 +197,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         const limit = dataLimit[this.network.phase];
         this.trace.push({
           k: "diagnostics",
+          a: event.result.diagnostics.uploadReceiptsStartMs ?? 0,
           r: 1,
           ps: [
             stopReason[this.network.phase] ?? "missing",
@@ -304,6 +305,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       Budget: this.network?.budget ?? 0,
       IdleRttMs: this.network?.idleRttMs ?? 0,
       FirstByteMs: this.network?.firstByteMs ?? 0,
+      DispatchMs: this.network?.dispatchMs ?? 0,
       Warmup: this.network?.receipts ? 1 : (this.network?.warmup ?? 0),
       WorkerFailures: this.network?.workerFailures ? 1 : 0,
       MinimumMs: this.network?.minimum ?? 500,
@@ -662,6 +664,7 @@ interface Network {
   blocked?: string[];
   idleRttMs?: number;
   firstByteMs?: number;
+  dispatchMs?: number;
   warmup?: number;
   workerFailures?: boolean;
   receipts?: 1 | 2 | 3;
@@ -728,6 +731,9 @@ function stubNetwork(trace: TraceLine[], network: Network) {
           p: id(target),
           a: Number(workerId.split("-")[1]) + 1,
         });
+        const ready = () => this.emit({ type: "ready", workerId });
+        if (network.dispatchMs) setTimeout(ready, network.dispatchMs);
+        else ready();
         const send = () => {
           if (!this.onmessage) return;
           const phase = network.phase;
@@ -755,6 +761,32 @@ function stubNetwork(trace: TraceLine[], network: Network) {
 }
 
 const networks: Record<string, Network> = {
+  "worker startup leaves the first request its full deadline": {
+    phase: "upload",
+    budget: 5,
+    dispatchMs: 300,
+    firstByteMs: 350,
+  },
+  "three initial 404s precede a valid receipt": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    firstByteMs: 100,
+    errors: [1, 2, 3],
+  },
+  "missing first receipt switches at the startup deadline": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    errors: [1, 2, 3, 4, 5, 6, 7],
+  },
+  "three idle RTTs allow a late first receipt": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    idleRttMs: 600,
+    errors: [1, 2, 3, 4, 5, 6],
+  },
   "minimum measured time delays a flat upload": {
     phase: "upload",
     budget: 5000,

@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
 --- a/packages/core/src/engine/uploadReceipts.ts
 +++ b/packages/core/src/engine/uploadReceipts.ts
-@@ -27,3 +27,3 @@
+@@ -29,3 +29,3 @@
    get failed(): boolean {
--    return this.errors >= 3;
-+    return this.errors >= 4;
+-    return this.latest ? this.errors >= 3 : performance.now() >= this.deadline;
++    return this.latest ? this.errors >= 4 : performance.now() >= this.deadline;
    }

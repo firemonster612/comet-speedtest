@@ -293,6 +293,36 @@
       "patch": "patches/ignore-trend.patch",
       "scenario": "falling receipts stay latched through a flat tail",
       "change": "Regression never blocks a stability stop."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/watchdog-includes-worker-creation.patch",
+      "scenario": "worker startup leaves the first request its full deadline",
+      "change": "Worker startup consumes the first-byte deadline."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-polls-before-progress.patch",
+      "scenario": "three initial 404s precede a valid receipt",
+      "change": "Start an extra receipt poller before workers transfer data."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-counts-startup-errors.patch",
+      "scenario": "three initial 404s precede a valid receipt",
+      "change": "Three initial 404s disable receipts."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-ignores-startup-rtt.patch",
+      "scenario": "three idle RTTs allow a late first receipt",
+      "change": "Long paths lose the three-RTT startup allowance."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-extends-startup.patch",
+      "scenario": "missing first receipt switches at the startup deadline",
+      "change": "Polling continues past the 1500 ms startup deadline."
     }
   ]
 }

@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Each worker reports one byte. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
+CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -33,7 +33,7 @@ Unexpected == <<Obs("unexpected", 1, "")>>
 Value(k, p, a) == [Obs(k, 1, p) EXCEPT !.a = a]
 
 \* Both the sampling interval and the configured first-byte timeout are 100 ms.
-Deadline == IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100
+Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
 Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
 Bytes == IF TimedOut THEN 0 ELSE Started
@@ -51,7 +51,14 @@ Transfers(p) ==
 \* Receipt traces use one warmup tick and six measurement ticks. Each
 \* tick sees polls through 2*t-1. The server clock advances 200 ms per
 \* poll, independently of the 250 ms client timer.
-Switched(i) == \E j \in 3..i : ReceiptFailure(ReceiptErrors,j)
+\* Only polls strictly before the startup deadline can establish the baseline.
+StartupMs == IF 3 * IdleRttMs > 1500 THEN 3 * IdleRttMs ELSE 1500
+Early == {i \in 1..13 : i*250 < StartupMs /\ i \notin ReceiptErrors}
+First == IF Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
+StartMs == IF ReceiptShape = 0 \/ First = 0 THEN 0 ELSE FirstByteMs + 250*First
+Switched(i) ==
+  IF First = 0 THEN 250*(i+1) >= StartupMs
+  ELSE \E j \in (First+3)..i : ReceiptFailure(ReceiptErrors,j)
 Received(i) ==
   CASE ReceiptShape = 2 -> IF i <= 7 THEN <<50,110,170,225,280,330,380>>[i]
                           ELSE 380 + (i-7)*55
@@ -61,13 +68,15 @@ Poll(i) ==
   IF Switched(i-1) THEN <<>>
   ELSE IF i \in ReceiptErrors THEN <<Obs("404",i,"upload")>>
   ELSE <<[Obs("receipt",200*i,"upload") EXCEPT !.a = Received(i)]>>
-LastGood(i) == CHOOSE j \in 1..i : j \notin ReceiptErrors /\ (j+1..i) \subseteq ReceiptErrors
+LastGood(i) ==
+  IF i <= First \/ First = 0 THEN First
+  ELSE CHOOSE j \in First..i : j \notin ReceiptErrors /\ (j+1..i) \subseteq ReceiptErrors
 Fresh(t) == t > 1 /\ LastGood(2*t-1) > LastGood(2*t-3)
 BinTicks(t) == {j \in 2..t : Fresh(j)}
 \* Compare the two preceding cumulative estimates with the latest.
 \* Cross-multiply to check the inclusive 7/1000 tolerance using integers.
-Elapsed(t) == 200 * (LastGood(2*t-1)-1)
-Payload(t) == Received(LastGood(2*t-1)) - Received(1)
+Elapsed(t) == 200 * (LastGood(2*t-1)-First)
+Payload(t) == Received(LastGood(2*t-1)) - Received(First)
 Agrees(j,t) ==
   LET ref == Payload(t) * Elapsed(j)
       diff == Payload(j) * Elapsed(t) - ref
@@ -88,8 +97,9 @@ Tick(t) ==
   IF t > EndTick THEN <<>>
   ELSE Poll(i-1) \o Poll(i) \o
        (IF Switched(i) THEN
-          LET failed == CHOOSE j \in 3..i : ReceiptFailure(ReceiptErrors,j)
-          IN <<Value("duration","upload",500), Value("sample","upload",Received(LastGood(failed))-Received(1))>>
+          LET failed == CHOOSE j \in (First+3)..i : ReceiptFailure(ReceiptErrors,j)
+              emitted == IF First = 0 THEN 0 ELSE Received(LastGood(failed))-Received(First)
+          IN <<Value("duration","upload",500), Value("sample","upload",emitted)>>
         ELSE IF Fresh(t) THEN
           <<Value("duration","upload",200*(LastGood(i)-LastGood(i-2))),
             Value("sample","upload",Payload(t))>>
@@ -139,7 +149,7 @@ Observed(o) ==
               IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
          [] k = "phase-start" -> PhaseStart(o[1])
          [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit"} -> PhaseEnd(o)
-         [] k = "result" -> <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags]>> \o o
+         [] k = "result" -> <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
          [] k \in EmitKinds -> Unexpected
          [] OTHER -> o
 
