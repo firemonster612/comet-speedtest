@@ -104,6 +104,7 @@ it("uses the full server interval after two seconds only when the budget cuts up
     uploadCounting: "server",
     stopReason: { upload: "budget" },
   });
+  expect(clipped.diagnostics.variability.upload?.variable).toBe(true);
   const bins = clipped.upload!.samples!.filter((bin) => !bin.warmup);
   expect(bins[0]!.startedAtMs).toBe(6650 + 2250);
   expect(bins.at(-1)!.endedAtMs).toBe(6650 + 7250);

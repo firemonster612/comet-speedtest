@@ -124,6 +124,7 @@ export interface SpeedTestDiagnostics {
   fallbackReasons: string[];
   restricted: boolean;
   longPath: boolean;
+  variability: Record<ThroughputPhase, { cv: number | null; variable: boolean } | null>;
   origins: Record<
     ThroughputPhase,
     { advertised: number; reachable: number; used: number }

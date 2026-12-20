@@ -675,7 +675,7 @@ interface Network {
   dispatchMs?: number;
   warmup?: number;
   workerFailures?: boolean;
-  receipts?: 1 | 2 | 3;
+  receipts?: 1 | 2 | 3 | 4;
   errors?: number[];
   minimum?: number;
 }
@@ -696,14 +696,14 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         testId && target.searchParams.get("cometTest") === testId
           ? "upload"
           : "invalid";
-      // Flat, a decline followed by a flat tail, or a continuing ramp.
-      const falling = [50, 60, 60, 55, 55, 50, 50];
-      received +=
-        network.receipts === 2
-          ? (falling[i - 1] ?? 55)
-          : network.receipts === 3
-            ? 10 * i
-            : 50;
+      // Keep the trend and tolerance cases below 5% dispersion at their
+      // first decision. Shape 4 has a flat cumulative rate but swinging bins.
+      const falling = [50, 58, 58, 55, 55, 52, 52];
+      const swinging = [50, 70, 70, 30, 30];
+      if (network.receipts === 2) received += falling[i - 1] ?? 55;
+      else if (network.receipts === 3) received += 500 + 10 * i;
+      else if (network.receipts === 4) received += swinging[i - 1] ?? 50;
+      else received += 50;
       if (network.errors?.includes(i)) {
         trace.push({ k: "404", r: i, p });
         return new Response(null, { status: 404 });
@@ -817,6 +817,11 @@ const networks: Record<string, Network> = {
     phase: "upload",
     budget: 5000,
     receipts: 2,
+  },
+  "variable receipts cannot stop on a flat average": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 4,
   },
   "rising receipts run to the cap": { phase: "upload", budget: 5000, receipts: 3 },
   "three consecutive receipt errors select the worker timeline": {

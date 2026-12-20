@@ -17,6 +17,7 @@ import type {
   SpeedTestRunOptions,
   ThroughputPhase,
 } from "../results/resultTypes";
+import { rateVariability } from "../sampling/steadyState";
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
 import { toSpeedTestError } from "./lifecycle";
 import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phases";
@@ -82,6 +83,7 @@ export function createRunDiagnostics(input: {
     fallbackReasons: [],
     restricted: false,
     longPath: false,
+    variability: { download: null, upload: null },
     origins: {
       download: { advertised: 0, reachable: 0, used: 0 },
       upload: { advertised: 0, reachable: 0, used: 0 },
@@ -101,6 +103,14 @@ export function createRunDiagnostics(input: {
   };
 }
 
+function variability(phase: ThroughputPhaseResult | null) {
+  if (!phase) return null;
+  const windows = phase.throughput.windows ?? [];
+  return rateVariability(
+    windows.filter((w) => !w.warmup).map((w) => w.averageBitsPerSecond),
+  );
+}
+
 export function buildSuccessResult(ctx: {
   runId: string;
   startedAt: string;
@@ -110,6 +120,10 @@ export function buildSuccessResult(ctx: {
   upload: ThroughputPhaseResult | null;
   diagnostics: SpeedTestDiagnostics;
 }): SpeedTestResult {
+  ctx.diagnostics.variability = {
+    download: variability(ctx.download),
+    upload: variability(ctx.upload),
+  };
   const latency = {
     idle: ctx.idle,
     underDownloadLoad: ctx.download?.loadedLatency ?? null,
@@ -179,6 +193,10 @@ export function buildFailureOutcome(
     recoverable: speedError.recoverable,
     ...(speedError.phase ? { phase: speedError.phase } : {}),
   });
+  diagnostics.variability = {
+    download: variability(download),
+    upload: variability(upload),
+  };
   const partial: PartialResult = {
     runId: ctx.runId,
     startedAt: ctx.startedAt,
