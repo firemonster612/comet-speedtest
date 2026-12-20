@@ -71,7 +71,7 @@ function testFieldNode(field: TestFieldSpec): JsonSchemaNode {
   }
   if (field.key === "workers") {
     node.description =
-      "Set a fixed worker count. By default Comet chooses 4 to 32 workers during warmup.";
+      "Set a fixed worker count. By default downloads use 4 to 8 workers. Uploads can expand to 32 during warmup.";
   } else if (field.key === "maxBytes") {
     node.description =
       "Defaults to 1 GB per phase, or 250 MB on cellular or Save-Data. Set null for no limit.";

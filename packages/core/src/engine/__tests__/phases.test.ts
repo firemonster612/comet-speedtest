@@ -63,7 +63,7 @@ function runDownload(options: {
     latencyTarget: config.targets.latency,
     progress: {
       startedAt: performance.now(),
-      workers: { selected: 0, measured: 0 },
+      workers: { selected: 0, measured: 0, late: 0 },
       connections: { start: 0, final: 0, steps: [] },
       origins: { advertised: 1, reachable: 1, used: 0 },
       dataLimit: options.dataLimit ?? { maxBytes: null, reached: false },
@@ -205,7 +205,7 @@ it("lets one of 32 slow-starting uploads carry a 10 Mbit/s phase", async () => {
         latencyTarget: config.targets.latency,
         progress: {
           startedAt: performance.now(),
-          workers: { selected: 0, measured: 0 },
+          workers: { selected: 0, measured: 0, late: 0 },
           connections: { start: 0, final: 0, steps: [] },
           origins: { advertised: 32, reachable: 32, used: 0 },
           dataLimit: { maxBytes: null, reached: false },

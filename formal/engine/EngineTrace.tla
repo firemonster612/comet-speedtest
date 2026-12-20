@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers send scripted bursts. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
+CONSTANTS SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
 CONSTANTS Burst, FirstBurst, Seventeen, IsUpload, ProbeMs, Fixed, Stall, StopAtProbe
 Wide == Burst > 0
 Origins == IF Seventeen = 1 THEN <<"a","b","c","d","e","f","g","h","i","j","k","m","n","o","p","q","r","l">>
@@ -53,7 +53,7 @@ ProbeBytes == IF IdleRttMs = 0 THEN Burst ELSE Burst-FirstBurst
 Satellite == IsUpload = 1 /\ IdleRttMs >= 400
 \* Two 400 ms receipt intervals qualify at 1.5 s if the first began
 \* after startup (249 ms on the client clock).
-Grow == /\ RunBudgetMs = 0
+Grow == /\ IsUpload = 1 /\ RunBudgetMs = 0
         /\ Initial = 8 /\ Warmup > 2
         /\ Stall = 0 /\ StopAtProbe = 0 /\ 8*Burst < Budget
         /\ CASE Satellite -> TRUE
@@ -61,12 +61,13 @@ Grow == /\ RunBudgetMs = 0
              [] OTHER -> 1000-IdleRttMs >= 2*IdleRttMs /\
                          64*ProbeBytes >= MinimumKbps*(1000-IdleRttMs)
 FinalCount == IF Grow THEN Len(Reachable) ELSE Initial
+Late == IF SilentUpload = 1 /\ IdleRttMs = 0 THEN 1 ELSE 0
 Started == IF Wide THEN Initial ELSE IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
-Bytes == IF Wide THEN FinalCount * Burst ELSE IF TimedOut THEN 0 ELSE Started-Silent
+Bytes == IF Wide THEN FinalCount * Burst ELSE IF TimedOut THEN 0 ELSE Started-Silent+Late
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
 \* A time cap can cut the last bin short.
-BaseCap == IF Silent = 1 THEN 1400 ELSE IF ReceiptShape # 0 THEN (IF Wide THEN 5500 ELSE 3500)
+BaseCap == IF Silent = 1 THEN (IF SilentUpload = 1 THEN 4000 ELSE 2400) ELSE IF ReceiptShape # 0 THEN (IF Wide THEN 5500 ELSE 3500)
            ELSE IF Wide THEN 6*Width
            ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
 WarmMs == IF Wide THEN 500*Warmup ELSE IF ReceiptShape # 0 THEN 500 ELSE 100 * Warmup
@@ -199,6 +200,13 @@ PoolReport ==
        \o (IF Grow /\ ReceiptShape = 0 THEN <<Value("warm","",Before + WarmEnd \div Width)>> ELSE <<>>)
        \o (IF Grow THEN <<[Obs("add",StepTime,"") EXCEPT !.a = FinalCount]>> ELSE <<>>)
 
+\* A late POST reports after 27 full ticks. Its data still counts.
+ClientEvents(p) ==
+  IF Late = 1 THEN [i \in 1..27 |-> Value("sample",p,3)]
+                   \o <<Value("bytes",p,4)>>
+                   \o [i \in 28..Samples |-> Value("sample",p,4)]
+  ELSE [i \in 1..Samples |-> Value("sample",p,Bytes)]
+
 PhaseStart(e) ==
   IF Len(Reachable) = 0 THEN Unexpected
   ELSE CASE e.p = "idle-latency" ->
@@ -207,7 +215,7 @@ PhaseStart(e) ==
          [] e.p \in Throughput /\ Wide /\ ReceiptShape = 0 /\ ~Limited -> <<e>> \o Transfers(e.p) \o Expansion(e.p)
          [] e.p \in Throughput ->
               <<e>> \o Transfers(e.p)
-              \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE [i \in 1..Samples |-> Value("sample", e.p, Bytes)]
+              \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE ClientEvents(e.p)
               \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)])
          [] OTHER -> <<e>>
 
@@ -236,11 +244,14 @@ Flags ==
   \cup (IF Limited THEN {"limit"} ELSE {})
   \cup (IF ReceiptShape = 0 /\ Warmup >= Samples THEN {"warmup"} ELSE {})
 
-\* The fourth worker dispatches 150 ms late and sends no bytes. Hold
-\* complete measurement bins until it leaves the selected pool.
+\* Dispatch the fourth worker 150 ms late. Its deadline only bounds
+\* warmup. An upload delivered at 2710 ms misses the first measured bin.
 WorkerReport ==
-  LET wait == 150 + (IF 4*IdleRttMs > 500 THEN 4*IdleRttMs ELSE 500)
-  IN IF Silent = 1 THEN <<[Obs("workers",4,"") EXCEPT !.a = 3],
+  LET wait == 150 + (IF SilentUpload = 1
+                     THEN IF 12*IdleRttMs > 2500 THEN 12*IdleRttMs ELSE 2500
+                     ELSE IF 8*IdleRttMs > 1000 THEN 8*IdleRttMs ELSE 1000)
+  IN IF Silent = 1 THEN <<Value("late","",Late), Value("silent","",1-Late),
+                          [Obs("workers",4,"") EXCEPT !.a = 3],
                           Value("warm","",(wait+Width-1) \div Width)>> ELSE <<>>
 
 Observed(o) ==

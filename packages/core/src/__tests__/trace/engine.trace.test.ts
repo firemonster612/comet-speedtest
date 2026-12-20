@@ -135,7 +135,13 @@ class EngineRecorder implements DeterministicPhaseAdapter {
             }
           : {
               intervalMs: 100,
-              capMs: network.silent ? 1400 : (network.firstByteMs ?? 0) > 0 ? 500 : 200,
+              capMs: network.silent
+                ? network.phase === "upload"
+                  ? 4000
+                  : 2400
+                : (network.firstByteMs ?? 0) > 0
+                  ? 500
+                  : 200,
               warmupMs: (network.warmup ?? 0) * 100,
             },
       };
@@ -218,12 +224,19 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         const { restricted, dataLimit, stopReason, uploadCounting } =
           event.result.diagnostics;
         if (this.network.silent) {
-          const { selected, measured } = event.result.diagnostics.workers.download;
+          const { selected, measured, late } =
+            event.result.diagnostics.workers[this.network.phase];
+          this.trace.push({ k: "late", r: 1, a: late });
+          this.trace.push({
+            k: "silent",
+            r: 1,
+            a: event.result.diagnostics.errors.length,
+          });
           this.trace.push({ k: "workers", r: selected, a: measured });
           this.trace.push({
             k: "warm",
             r: 1,
-            a: event.result.download!.warmupWindowCount,
+            a: event.result[this.network.phase]!.warmupWindowCount,
           });
         }
         if (this.network.burst) {
@@ -376,6 +389,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       FirstByteMs: this.network?.firstByteMs ?? 0,
       DispatchMs: this.network?.dispatchMs ?? 0,
       Silent: this.network?.silent ? 1 : 0,
+      SilentUpload: this.network?.silent && this.network.phase === "upload" ? 1 : 0,
       Warmup:
         this.network?.warmup ??
         (this.network?.receipts ? 1 : this.network?.burst ? 3 : 0),
@@ -838,12 +852,6 @@ function stubNetwork(trace: TraceLine[], network: Network) {
           a: Number(workerId.split("-")[1]) + 1,
         });
         const ready = () => this.emit({ type: "ready", workerId });
-        if (network.silent && workerId === "download-3") {
-          setTimeout(ready, 150);
-          return;
-        }
-        if (network.dispatchMs) setTimeout(ready, network.dispatchMs);
-        else ready();
         const send = (size: number) => {
           if (!this.onmessage) return;
           const phase = network.phase;
@@ -860,6 +868,14 @@ function stubNetwork(trace: TraceLine[], network: Network) {
             this.emit({ type: "error", workerId, error: { message: "stream failed" } });
           }
         };
+        if (network.silent && workerId.endsWith("-3")) {
+          setTimeout(ready, 150);
+          if (network.phase === "upload" && !network.idleRttMs)
+            setTimeout(() => send(1), 2710);
+          return;
+        }
+        if (network.dispatchMs) setTimeout(ready, network.dispatchMs);
+        else ready();
         const burst = network.burst ?? 1;
         const first = network.firstBurst;
         startedAt ??= performance.now();
@@ -878,7 +894,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
 }
 
 const wide = {
-  phase: "download",
+  phase: "upload",
   budget: 100_000_000,
   firstBurst: 125_000,
   burst: 250_000,
@@ -894,12 +910,23 @@ const uploadProbe = {
 } as const;
 
 const networks: Record<string, Network> = {
-  "a stalled worker gets half a second from dispatch": {
+  "a late upload still contributes after the wait": {
+    phase: "upload",
+    budget: 5,
+    silent: true,
+  },
+  "a distant upload gets twelve round trips from dispatch": {
+    phase: "upload",
+    budget: 5,
+    silent: true,
+    idleRttMs: 250,
+  },
+  "a stalled download gets one second from dispatch": {
     phase: "download",
     budget: 5,
     silent: true,
   },
-  "a distant worker gets four round trips from dispatch": {
+  "a distant download gets eight round trips from dispatch": {
     phase: "download",
     budget: 5,
     silent: true,
@@ -962,17 +989,20 @@ const networks: Record<string, Network> = {
     burst: 1_100_000,
   },
   "a fast long path can expand": { ...wide, idleRttMs: 200, burst: 1_171_875 },
-  "two RTTs must fit after startup": { ...wide, idleRttMs: 600, burst: 1_500_000 },
+  "downloads stay at eight on a satellite link": {
+    ...wide,
+    phase: "download",
+    idleRttMs: 600,
+    burst: 1_500_000,
+  },
   "one step opens all seventeen origins": { ...wide, seventeen: true },
   "warmup ends at the first qualifying sample": { ...wide, warmup: 2 },
   "an upload at 400 ms expands on its first sample": {
     ...wide,
-    phase: "upload",
     idleRttMs: 400,
   },
   "an upload below 400 ms still needs the rate floor": {
     ...wide,
-    phase: "upload",
     idleRttMs: 399,
   },
   "a lost probe recovers without restriction": {
@@ -1001,7 +1031,6 @@ const networks: Record<string, Network> = {
   "a stalled sample listener consumes the remaining warmup": { ...wide, stall: true },
   "every initial worker fails before expansion": {
     ...wide,
-    phase: "upload",
     burst: 1,
     firstBurst: 1,
     budget: 8,

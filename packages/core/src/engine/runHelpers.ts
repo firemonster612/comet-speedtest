@@ -107,8 +107,8 @@ export function createRunDiagnostics(input: {
       upload: dataLimit(config.test.upload.maxBytes),
     },
     workers: {
-      download: { selected: 0, measured: 0 },
-      upload: { selected: 0, measured: 0 },
+      download: { selected: 0, measured: 0, late: 0 },
+      upload: { selected: 0, measured: 0, late: 0 },
     },
     connections: {
       download: { start: 0, final: 0, steps: [] },

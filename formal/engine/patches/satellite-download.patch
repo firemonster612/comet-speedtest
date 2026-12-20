@@ -1,12 +1,12 @@
-diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
---- a/packages/core/src/engine/throughputWorkers.ts
-+++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -25,7 +25,7 @@
-   }
-   function probe(startedAt: number, elapsed: number, receipt?: SpeedSample | null) {
-     // A satellite upload may have no complete receipt window during warmup.
--    if (options.phase === "upload" && rtt >= 400) return true;
-+    if (rtt >= 400) return true;
-     if (receipt && receipt.startedAtMs >= startedAt + rtt) {
-       delivered += receipt.bytes;
-       deliveryMs += receipt.durationMs;
+diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
+--- a/packages/core/src/engine/phaseTargets.ts
++++ b/packages/core/src/engine/phaseTargets.ts
+@@ -86,7 +86,7 @@
+         ? 0
+         : (config.test[phase].workers ??
+           Math.min(
+-            phase === "download" ? 8 : maxWorkers,
++            maxWorkers,
+             Math.max(minimumDefaultWorkers, reachable),
+           ));
+     const workerTargets = Array.from(

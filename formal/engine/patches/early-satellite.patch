@@ -5,8 +5,8 @@ diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/e
    }
    function probe(startedAt: number, elapsed: number, receipt?: SpeedSample | null) {
      // A satellite upload may have no complete receipt window during warmup.
--    if (options.phase === "upload" && rtt >= 400) return true;
-+    if (options.phase === "upload" && rtt >= 399) return true;
+-    if (rtt >= 400) return true;
++    if (rtt >= 399) return true;
      if (receipt && receipt.startedAtMs >= startedAt + rtt) {
        delivered += receipt.bytes;
        deliveryMs += receipt.durationMs;

@@ -15,7 +15,7 @@ async function measure(
   secondBytes: number,
   idleRttMs: number,
   workers?: number,
-  phase: "download" | "upload" = "download",
+  phase: "download" | "upload" = "upload",
 ) {
   vi.useFakeTimers();
   const starts: string[] = [];
@@ -75,27 +75,26 @@ it.each([
   [125_000, 124_999, 0, undefined, 8, 8],
   [125_000, 125_000, 0, undefined, 8, 32],
   [2_000_000, 265_625, 200, undefined, 8, 8],
-  [125_000, 265_625, 600, undefined, 8, 8],
   [250_000, 1_000_000, 200, undefined, 8, 32],
   [125_000, 265_625, 200, 9, 9, 9],
 ] as const)(
   "sizes the pool from %i then %i bytes at %i ms RTT with override %s",
   async (first, second, rtt, workers, start, final) => {
     const result = await measure(first, second, rtt, workers);
-    expect(result.diagnostics.connections.download).toEqual({
+    expect(result.diagnostics.connections.upload).toEqual({
       start,
       final,
       steps: start === final ? [] : [{ atMs: 1000, count: final }],
     });
-    expect(result.diagnostics.origins.download.used).toBe(final);
-    expect(result.download?.bitsPerSecond).toBe(final * 1000 * 8 * 5);
+    expect(result.diagnostics.origins.upload.used).toBe(final);
+    expect(result.upload?.bitsPerSecond).toBe(final * 1000 * 8 * 5);
   },
 );
 
 it.each([399, 400, 600])(
   "only uploads expand on a quiet %i ms path at 400 ms or above",
   async (rtt) => {
-    const result = await measure(1000, 1000, rtt, undefined, "upload");
+    const result = await measure(1000, 1000, rtt);
     expect(result.diagnostics.connections.upload).toEqual({
       start: 8,
       final: rtt < 400 ? 8 : 32,
@@ -103,3 +102,29 @@ it.each([399, 400, 600])(
     });
   },
 );
+
+it.each([0, 200, 600])(
+  "caps automatic downloads at eight even on a fast %i ms path",
+  async (rtt) => {
+    const result = await measure(1_000_000, 2_000_000, rtt, undefined, "download");
+    expect(result.diagnostics.connections.download).toEqual({
+      start: 8,
+      final: 8,
+      steps: [],
+    });
+    expect(result.diagnostics.origins.download).toEqual({
+      advertised: 32,
+      reachable: 32,
+      used: 8,
+    });
+  },
+);
+
+it("respects a fixed download count above eight", async () => {
+  const result = await measure(1_000_000, 2_000_000, 0, 16, "download");
+  expect(result.diagnostics.connections.download).toEqual({
+    start: 16,
+    final: 16,
+    steps: [],
+  });
+});

@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Fixed a 0.6.0 bug where some download workers started after measurement began. Comet bundles worker scripts with the app and shares a Blob URL per worker kind. Sites that block Blob workers can still use the emitted files.
-- Once traffic starts, Comet waits for each selected worker to deliver bytes or time out before measuring. Diagnostics report selected and measured worker counts for each direction.
-- Comet starts each direction with up to eight workers and can open the remaining reachable origins during warmup. Uploads on paths with at least 400 ms idle latency expand on the first sample. Explicit worker counts stay fixed.
+- Warmup waits for the first bytes from each worker within the phase budget. Slow workers keep running after the wait. Diagnostics report selected, measured and late worker counts for each direction.
+- Downloads use up to eight workers by default. Uploads start with up to eight and can open the remaining reachable origins during warmup. Uploads on paths with at least 400 ms idle latency expand on the first sample. Explicit worker counts stay fixed.
 - Additional origin checks run in parallel after the first response. Their timeout is at least 500 ms and allows four round trips. Timed-out probes get one retry with at least one second or eight round trips.
 - Hand-built diagnostics now need `connections`. Each phase records the initial and final worker counts and the time and size of each expansion.
 

@@ -7,7 +7,7 @@ import type { WorkerPhaseOptions } from "./phases";
 import { withTestId } from "./uploadReceipts";
 import type { WorkerStartup } from "./workerStartup";
 
-// Only the first pool needs a probe. Skip the first RTT of queued bytes,
+// Only automatic upload pools can exceed eight. Skip queued bytes,
 // then measure the aggregate over at least half a second and two RTTs.
 export function connectionPlan(options: WorkerPhaseOptions) {
   const { test } = options.config;
@@ -25,7 +25,7 @@ export function connectionPlan(options: WorkerPhaseOptions) {
   }
   function probe(startedAt: number, elapsed: number, receipt?: SpeedSample | null) {
     // A satellite upload may have no complete receipt window during warmup.
-    if (options.phase === "upload" && rtt >= 400) return true;
+    if (rtt >= 400) return true;
     if (receipt && receipt.startedAtMs >= startedAt + rtt) {
       delivered += receipt.bytes;
       deliveryMs += receipt.durationMs;

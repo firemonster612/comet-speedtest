@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engine/workerStartup.ts
+--- a/packages/core/src/engine/workerStartup.ts
++++ b/packages/core/src/engine/workerStartup.ts
+@@ -39,7 +39,7 @@
+     const deadline = this.pending.get(id);
+     if (deadline === undefined) return;
+     this.arrivals.push(at);
+-    if (at > deadline) this.counts.late++;
++    if (false) this.counts.late++;
+     this.started = Math.max(this.started, Math.min(at, deadline));
+     this.pending.delete(id);
+     this.updateBoundary();

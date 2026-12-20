@@ -85,7 +85,10 @@ export function planPhases(
       reachable === 0
         ? 0
         : (config.test[phase].workers ??
-          Math.min(maxWorkers, Math.max(minimumDefaultWorkers, reachable)));
+          Math.min(
+            phase === "download" ? 8 : maxWorkers,
+            Math.max(minimumDefaultWorkers, reachable),
+          ));
     const workerTargets = Array.from(
       { length: count },
       (_, index) => urls[index % urls.length]!,

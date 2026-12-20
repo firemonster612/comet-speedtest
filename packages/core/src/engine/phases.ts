@@ -117,7 +117,12 @@ export async function runWorkerPhase(
   const workers = new WorkerPool((event) => {
     handleWorkerEvent(event, "throughput");
   });
-  const startup = new WorkerStartup(workers, progress.workers, run, options.idleRttMs);
+  const startup = new WorkerStartup(
+    progress.workers,
+    run,
+    options.phase,
+    options.idleRttMs,
+  );
   const loadedLatency = new WorkerPool((event) => {
     handleWorkerEvent(event, "latency");
   });
@@ -137,7 +142,7 @@ export async function runWorkerPhase(
     if (event.type === "bytes" && event.phase === options.phase) {
       // Each worker has its own time origin. Timestamp arrivals on the main clock.
       const at = nowMs();
-      if (event.bytes > 0 && !startup.payload(event.workerId, at)) return;
+      if (event.bytes > 0) startup.payload(event.workerId, at);
       if (firstByteAt === undefined && event.bytes > 0) {
         // Earlier phases cannot consume this request's first-byte allowance.
         budgetDeadline = Math.max(
@@ -174,6 +179,8 @@ export async function runWorkerPhase(
       });
     }
     if (event.type === "error" && source === "throughput") {
+      startup.failed(event.workerId);
+      workers.drop(event.workerId);
       throughputErrors.push(new Error(`${event.workerId}: ${event.error.message}`));
     }
   }
@@ -241,12 +248,7 @@ export async function runWorkerPhase(
         ? nowMs() + Math.min(sampling.intervalMs, sampling.capMs)
         : firstByteAt + (sampleCount + 1) * sampling.intervalMs;
     while (!options.signal.aborted) {
-      const targetAt = Math.min(
-        budgetDeadline,
-        deadline(),
-        nextBin(),
-        startup.nextDeadline(),
-      );
+      const targetAt = Math.min(budgetDeadline, deadline(), nextBin());
       const waitMs = Math.max(0, Math.ceil(targetAt - nowMs()));
       try {
         await abortableDelay(waitMs, wait.signal);
@@ -269,7 +271,6 @@ export async function runWorkerPhase(
         if (allWorkersFailed() || maxDurationReached) break;
         continue;
       }
-      startup.expire(sampledAt);
       // A byte arriving during the watchdog wait starts a fresh, full bin.
       if (!dataLimit.reached && !maxDurationReached && sampledAt < nextBin()) continue;
       const sample = run.sample(
@@ -322,18 +323,20 @@ export async function runWorkerPhase(
     loadedLatency.stop("phase complete");
   }
 
+  const completed = {
+    phase: options.phase,
+    run,
+    latency,
+    startup,
+    workersStarted: readyThroughputWorkers,
+    throughputErrors,
+    loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
+    httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
+  };
   if (options.signal.aborted) {
     throw new PartialThroughputPhaseError(
       "Run aborted",
-      buildThroughputPhaseResult({
-        phase: options.phase,
-        run,
-        latency,
-        workersStarted: readyThroughputWorkers,
-        throughputErrors,
-        loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
-        httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
-      }),
+      buildThroughputPhaseResult(completed),
     );
   }
   if (thrown) throw thrown;
@@ -346,17 +349,7 @@ export async function runWorkerPhase(
     );
   }
 
-  const result = buildThroughputPhaseResult({
-    dataLimit,
-    budgetReached,
-    phase: options.phase,
-    run,
-    latency,
-    workersStarted: readyThroughputWorkers,
-    throughputErrors,
-    loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
-    httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
-  });
+  const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
   if (receipts?.firstReceiptAt != null) {
     result.uploadReceiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
   }
@@ -373,6 +366,7 @@ function buildThroughputPhaseResult(input: {
   budgetReached?: boolean;
   dataLimit?: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
   latency: LatencyCollector;
+  startup: WorkerStartup;
   workersStarted: number;
   throughputErrors: Error[];
   loadedLatency: boolean;
@@ -380,6 +374,11 @@ function buildThroughputPhaseResult(input: {
 }): ThroughputPhaseResult {
   const { throughput, measuredFromWarmup, stopReason, uploadCounting } =
     input.run.finish(input.budgetReached);
+  input.startup.finish(
+    throughput.windows?.find((w) => !w.warmup)?.startedAtMs,
+    nowMs(),
+    input.throughputErrors,
+  );
   if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
   return {
     stopReason,

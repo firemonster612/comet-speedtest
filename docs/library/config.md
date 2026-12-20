@@ -300,10 +300,12 @@ timeout. After a successful primary probe, timed-out extra origins get one retry
 with the longer of 1000 ms and eight times the first round trip. It skips refused connections immediately. Any HTTP response proves
 connectivity, including a 405 from a POST-only endpoint.
 
-When at least one worker has delivered data, Comet drops silent workers
-after the longer of 500 ms or four idle round trips from dispatch. The
-first measured bin must start after every remaining worker has delivered
-data. The phase watchdog still applies when no worker has delivered data.
+Warmup waits for each worker's first payload, up to the phase budget.
+Downloads allow at least one second or eight idle round trips from dispatch,
+whichever is longer. Uploads allow at least 2.5 seconds or twelve idle
+round trips to account for preflight and the first POST. A slow worker
+keeps running after that wait. A worker that never delivers by the end
+of the phase reports a recoverable error if its deadline passed.
 
 If the latency origin is blocked, idle and loaded latency use the first
 reachable download URL. An upload-only run uses the first reachable upload
@@ -314,10 +316,11 @@ this run. It checks again on the next run. If a selected phase loses all its
 origins, the run fails with `target-unreachable`. Otherwise workers cycle
 through the reachable URLs in order. With two URLs and four workers, the
 assignments are A, B, A, B. The automatic worker limit is the number of
-reachable origins, with a minimum of four and a maximum of 32.
+reachable origins, with a minimum of four. Downloads use at most eight
+workers and uploads can use up to 32.
 
-Each direction starts with up to eight workers. During warmup, Comet opens
-the rest of the pool in one step if the aggregate rate reaches the higher
+Uploads start with up to eight workers. During warmup, Comet opens
+the remaining upload workers in one step if the aggregate rate reaches the higher
 of 16 Mbit/s and 0.2 Mbit/s per millisecond of idle RTT. For example, a
 200 ms path needs 40 Mbit/s.
 
@@ -328,8 +331,7 @@ higher, uploads open the full pool on the first warmup sample even if
 there are too few receipts to compute a rate.
 
 An expansion restarts warmup for the whole pool. Comet skips an expansion
-if the phase budget cannot fit warmup and a full measurement bin. No worker joins after
-warmup. Set `test.download.workers` or `test.upload.workers` to an integer
+if the phase budget cannot fit warmup and a full measurement bin. Set `test.download.workers` or `test.upload.workers` to an integer
 from 1 to 32 to fix that direction's count from the start.
 
 `result.diagnostics.origins.download` and `.upload` report the counts
