@@ -21,6 +21,7 @@ async function upload(
 ) {
   vi.useFakeTimers();
   const starts: string[] = [];
+  const payloads: (Blob | undefined)[] = [];
   const timings: PerformanceEntry[] = [];
   vi.spyOn(performance, "getEntriesByName").mockImplementation((name) =>
     timings.filter((entry) => entry.name === name),
@@ -39,7 +40,8 @@ async function upload(
       onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
       postMessage(command: WorkerCommand) {
         if (command.type !== "start-upload") return;
-        const { target, workerId } = command.job;
+        const { target, workerId, payload } = command.job;
+        payloads.push(payload);
         const url = new URL(target);
         starts.push(url.origin + url.pathname);
         this.onmessage?.({
@@ -72,7 +74,7 @@ async function upload(
   await vi.runAllTimersAsync();
   const outcome = await result;
   if (!outcome.ok) throw new Error(outcome.error.message);
-  return { starts, ...outcome.result.diagnostics };
+  return { starts, payloads, ...outcome.result.diagnostics };
 }
 
 it.each([plain, tls])("uses XHR on every HTTP/1.1 socket of %s", async (url) => {
@@ -107,6 +109,13 @@ it.each(["", "unknown", "h2", "h3"])(
     });
   },
 );
+
+it("hands every XHR worker the same payload instead of a copy each", async () => {
+  const { payloads } = await upload([plain]);
+  expect(payloads).toHaveLength(6);
+  expect(new Set(payloads).size).toBe(1);
+  expect(payloads[0]?.size).toBe(16 * 1024 * 1024);
+});
 
 it("fills available connections round-robin before sharing them", async () => {
   const result = await upload(

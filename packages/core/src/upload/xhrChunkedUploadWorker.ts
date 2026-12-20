@@ -1,6 +1,6 @@
 import { createByteReporter, type ByteReporter } from "../workers/byteBatcher";
 import { runMeasurementWorker } from "../workers/workerRuntime";
-import { makeUploadBuffer, nextAdaptiveUploadBytes } from "./uploadHelpers";
+import { nextAdaptiveUploadBytes } from "./uploadHelpers";
 
 const MIN_XHR_CHUNK_BYTES = 64 * 1024;
 // A socket idles for one round trip while the server answers each request.
@@ -44,12 +44,12 @@ function sendChunk(
 }
 
 runMeasurementWorker("start-upload", async (job, runtime) => {
-  const maxChunkBytes = job.chunkSizeBytes;
+  const { payload } = job;
+  if (!payload) throw new Error("XHR upload needs the shared payload");
+  const maxChunkBytes = payload.size;
   const minChunkBytes = Math.min(maxChunkBytes, MIN_XHR_CHUNK_BYTES);
   const targetMs = Math.max(MIN_XHR_CHUNK_MS, XHR_CHUNK_RTTS * (job.idleRttMs ?? 0));
-  const buffer = makeUploadBuffer(maxChunkBytes);
   let currentChunkBytes = minChunkBytes;
-  let cachedBlob: Blob | null = null;
   const reporter = createByteReporter({
     workerId: job.workerId,
     phase: "upload",
@@ -64,17 +64,11 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
     activeXhr?.abort();
   });
   try {
+    runtime.post({ type: "ready", workerId: job.workerId });
     while (!runtime.stopped) {
-      if (!cachedBlob || cachedBlob.size !== currentChunkBytes) {
-        const slice: Uint8Array<ArrayBuffer> =
-          currentChunkBytes === maxChunkBytes
-            ? buffer
-            : buffer.subarray(0, currentChunkBytes);
-        if (!cachedBlob) runtime.post({ type: "ready", workerId: job.workerId });
-        cachedBlob = new Blob([slice], { type: "application/octet-stream" });
-      }
+      const blob = payload.slice(0, currentChunkBytes, "application/octet-stream");
       const startedAt = performance.now();
-      await sendChunk(job.target, cachedBlob, reporter, (xhr) => {
+      await sendChunk(job.target, blob, reporter, (xhr) => {
         activeXhr = xhr;
       });
       if (!runtime.stopped) {

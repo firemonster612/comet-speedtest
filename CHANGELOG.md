@@ -5,6 +5,7 @@
 - Comet plans up to six connections per HTTP/1.1 origin and one per HTTP/2 or HTTP/3 origin. Automatic HTTP/1.1 uploads start with XHR and use up to 24 connections. After a download of 2 Gbit/s or more, uploads open only enough connections to cover the bandwidth-delay product, because each extra connection costs the browser network thread time. Diagnostics include the connection plan and upload counting basis.
 - Automatic byte limits now scale to six seconds at the warmup rate, from 1 GB to 10 GB per phase by default. Set `autoMaxBytes` to change the ceiling. Save-Data and cellular keep the 250 MB limit. Explicit `maxBytes` settings still take precedence.
 
+- XHR upload workers send slices of one shared payload instead of each holding a 16 MiB copy. 24 workers no longer add hundreds of megabytes to the tab.
 - Fixed a 0.6.0 bug where some download workers started after measurement began. Comet bundles worker scripts with the app and shares a Blob URL per worker kind. Sites that block Blob workers can still use the emitted files.
 - Warmup waits for the first bytes from each worker within the phase budget. Slow workers keep running after the wait. Diagnostics report selected, measured and late worker counts for each direction.
 - When the whole-test deadline cuts an upload short, receipt bins now start after the usual 3-second warmup instead of 2 seconds. A draining speed boost no longer enters the reading.
