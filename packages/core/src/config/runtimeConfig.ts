@@ -69,6 +69,7 @@ export interface RuntimeContent {
 }
 
 export interface RuntimeTargets {
+  downloadReceipts?: string;
   uploadReceipts?: string;
   /** Workers cycle through an ordered, nonempty list of URLs. */
   download: string | string[];
@@ -77,6 +78,7 @@ export interface RuntimeTargets {
 }
 
 export interface NormalizedTargets {
+  downloadReceipts?: string;
   uploadReceipts?: string;
   download: string[];
   upload: string[];

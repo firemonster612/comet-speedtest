@@ -1,8 +1,12 @@
-diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
---- a/packages/core/src/engine/uploadReceipts.ts
-+++ b/packages/core/src/engine/uploadReceipts.ts
-@@ -56,3 +56,3 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -63,7 +63,7 @@ export class Receipts {
+     const progressAt = performance.now();
+     // Receipt requests share the saturated link. Allow for queueing
      // without extending the phase or the overall test budget.
 -    const pollTimeout = Math.max(2000, Math.ceil(6 * idleRttMs));
 +    const pollTimeout = 2000;
      this.deadline = progressAt + Math.max(3000, 8 * idleRttMs);
+     let next = progressAt + pollMs;
+     while (!signal.aborted && !this.failed) {

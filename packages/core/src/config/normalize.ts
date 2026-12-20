@@ -91,6 +91,9 @@ function normalizeTargets(targets: RuntimeTargets, baseUrl: string): NormalizedT
   return {
     download,
     upload: resolve(targets.upload),
+    ...(targets.downloadReceipts
+      ? { downloadReceipts: absoluteUrl(targets.downloadReceipts, baseUrl) }
+      : {}),
     ...(targets.uploadReceipts
       ? { uploadReceipts: absoluteUrl(targets.uploadReceipts, baseUrl) }
       : {}),

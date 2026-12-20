@@ -3,8 +3,8 @@ import type { ThroughputPhase } from "../results/resultTypes";
 
 interface DownloadWorkerJob {
   workerId: string;
+  /** Carries `cometTest`, so download receipts can count its sockets. */
   target: string;
-  runId: string;
   reportIntervalMs?: number;
 }
 

@@ -22,7 +22,10 @@ function stubDownloadWorkers() {
       postMessage(command: WorkerCommand) {
         if (command.type !== "start-download") return;
         const { workerId, target } = command.job;
-        starts.push(target);
+        // Drop the run's test id, which every target carries.
+        const url = new URL(target);
+        url.searchParams.delete("cometTest");
+        starts.push(url.href);
         const data: WorkerEvent = {
           type: "bytes",
           workerId,

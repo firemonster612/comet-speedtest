@@ -195,7 +195,8 @@ after a 3-second warmup. Three cumulative estimates within 0.7% can end
 a phase early. The usual 8-second cap extends on long paths to allow ten
 idle round trips of measurement, subject to a 12-second phase ceiling.
 A significant downward trend keeps the phase running to the cap.
-Set `targets.uploadReceipts` to count bytes received at the server.
+Set `targets.downloadReceipts` and `targets.uploadReceipts` to count bytes
+at the server.
 Latency results include `medianMs`, `iqmMs` (interquartile mean), `p95Ms`, and
 `jitterMs`.
 

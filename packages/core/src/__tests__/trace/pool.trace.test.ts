@@ -144,7 +144,7 @@ class PoolRecorder {
       handle.worker,
       {
         type: "start-download",
-        job: { workerId: `s${i}`, target: "/d", runId: "run" },
+        job: { workerId: `s${i}`, target: "/d" },
       },
       fallback &&
         (() => {

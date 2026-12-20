@@ -563,21 +563,23 @@ fetch-stream again.
   coefficient of variation `cv` of the final measured bin rates. A value
   above 0.05 sets `variable`. An unmeasured direction is `null`. With no
   positive mean, `cv` is `null` and `variable` is false.
-- `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
-  and `client` otherwise.
-- `uploadCountingFallback` explains why a configured receipt endpoint gave
-  way to browser counting. It is `null` if receipts held, were disabled or
-  the test skipped upload. For example, `{ reason: "http-429", status: 429, atMs: 4250 }`
-  means the server rate-limited the poll that triggered fallback 4.25 seconds
-  after the upload phase started.
+- `downloadCounting` and `uploadCounting` are `server` for
+  [download receipts](config.md#download-receipts) and
+  [upload receipts](config.md#upload-receipts), and `client` otherwise.
+- `downloadCountingFallback` and `uploadCountingFallback` explain why a
+  configured receipt endpoint gave way to browser counting. Each is `null` if
+  receipts held, were disabled or the test skipped that direction. For example,
+  `{ reason: "http-429", status: 429, atMs: 4250 }` means the server
+  rate-limited the poll that triggered fallback 4.25 seconds after the phase
+  started.
   - `no-first-receipt` means the startup grace period expired.
   - After the first receipt, the third consecutive failure determines the
     reason. HTTP responses give `http-429` or `http-error` and include `status`.
     Other failures give `network`, `timeout` or `invalid-receipt`.
   - `insufficient-receipts` means a byte or time limit ended the phase before
     Comet had a usable pair of readings for the final measurement.
-- `uploadReceiptsStartMs` measures time from upload phase start to the
-  first successful receipt, or `null` if none arrived.
+- `downloadReceiptsStartMs` and `uploadReceiptsStartMs` measure time from
+  phase start to the first successful receipt, or `null` if none arrived.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
@@ -935,6 +937,10 @@ own measurement flow. Most apps never need them.
   this worse. Their own startup overshoot then lands inside the window, so
   held-back data grows during the measurement and the reading drops 4% to 34%
   below the line.
+  [Download receipts](config.md#download-receipts) avoid this: they count
+  SACKed data on the server. On those paths they read within about 1% of the
+  line in every repeat, where browser counts in the same runs read 40% low to
+  20% high.
 - Very high round-trip times, such as geostationary satellite links, can
   require more time than the phase cap allows and produce low readings.
 

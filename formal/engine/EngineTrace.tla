@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
+CONSTANTS Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -86,13 +86,13 @@ Received(i) ==
     [] ReceiptShape = 5 /\ i >= 11 -> 50*i + 1
     [] OTHER -> 50*i
 Poll(i) ==
-  IF i \in ReceiptErrors THEN Obs("404",i,"upload")
-  ELSE [Obs("receipt",200*i,"upload") EXCEPT !.a = Received(i)]
+  IF i \in ReceiptErrors THEN Obs("404",i,ReceiptPhase)
+  ELSE [Obs("receipt",200*i,ReceiptPhase) EXCEPT !.a = Received(i)]
 Polls(t) ==
   LET lo == IF t = 1 THEN 1 ELSE Through(t-1)+1
       count == Cardinality({i \in lo..Through(t) : ~Switched(i-1)})
   IN (IF ReceiptShape = 7 /\ lo <= 5 /\ Through(t) >= 5
-      THEN <<Value("poll-timeout","upload",PollTimeout)>> ELSE <<>>)
+      THEN <<Value("poll-timeout",ReceiptPhase,PollTimeout)>> ELSE <<>>)
      \o [j \in 1..count |-> Poll(lo+j-1)]
 LastGood(i) ==
   IF i <= First \/ First = 0 THEN First
@@ -138,7 +138,7 @@ RateEvent ==
                     ELSE CHOOSE i \in eligible : (1..(i-1)) \cap eligible = {}
            ms == (last-first)*200
            bits == (Received(last)-Received(first))*8000
-       IN <<Value("rate","upload",(2*bits+ms) \div (2*ms))>>
+       IN <<Value("rate",ReceiptPhase,(2*bits+ms) \div (2*ms))>>
 Tick(t) ==
   LET i == Through(t) IN
   IF t > EndTick THEN <<>>
@@ -146,14 +146,14 @@ Tick(t) ==
        (IF Switched(i) THEN
           LET failed == CHOOSE j \in (First+3)..i : ReceiptFailure(ReceiptErrors,j)
               emitted == IF First = 0 THEN 0 ELSE Received(LastGood(failed))-Received(First)
-          IN <<Value("duration","upload",500), Value("sample","upload",emitted)>>
+          IN <<Value("duration",ReceiptPhase,500), Value("sample",ReceiptPhase,emitted)>>
         ELSE IF Fresh(t) THEN
-          <<Value("duration","upload",200*(LastGood(i)-LastGood(Through(t-1)))),
-            Value("sample","upload",Payload(t))>>
+          <<Value("duration",ReceiptPhase,200*(LastGood(i)-LastGood(Through(t-1)))),
+            Value("sample",ReceiptPhase,Payload(t))>>
         ELSE <<>>)
 ReceiptEvents ==
   Tick(1) \o Tick(2) \o Tick(3) \o Tick(4) \o Tick(5) \o Tick(6) \o Tick(7)
-  \o [i \in 1..(IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,"upload")]
+  \o [i \in 1..(IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,ReceiptPhase)]
 
 \* A late POST reports after 27 full ticks. Its data still counts.
 ClientEvents(p) ==

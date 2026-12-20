@@ -9,6 +9,16 @@ import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
+/**
+ * Receiver holdback workaround: how far each end of a rate window may move to
+ * skip data that loss recovery held back from in-order counts, which lag the
+ * wire for one or two round trips. Delete once every count includes SACKed
+ * data, as download receipts do.
+ */
+export function holdbackSpanMs(idleRttMs: number): number {
+  return Math.max(500, Math.ceil(3 * idleRttMs));
+}
+
 export class MeasurementRun {
   private readonly collector: SampleCollector;
   private readonly clientRate: ArrivalRate;
@@ -28,9 +38,11 @@ export class MeasurementRun {
     private readonly clock: () => number,
     /** How far each end of the rate window may move; see {@link ArrivalRate}. */
     readonly boundarySpanMs = 0,
+    /** The same for server receipts. */
+    readonly serverSpanMs = boundarySpanMs,
   ) {
     this.clientRate = new ArrivalRate(boundarySpanMs);
-    this.serverRate = new ArrivalRate(boundarySpanMs);
+    this.serverRate = new ArrivalRate(serverSpanMs);
     this.startedAt = clock();
     this.collector = new SampleCollector(phase, sampling, this.startedAt);
   }
@@ -127,7 +139,7 @@ export class MeasurementRun {
       windows,
       measuredFromWarmup,
       stopReason: budget ? ("budget" as const) : this.stopReason,
-      uploadCounting: this.server ? ("server" as const) : ("client" as const),
+      counting: this.server ? ("server" as const) : ("client" as const),
     };
   }
 }

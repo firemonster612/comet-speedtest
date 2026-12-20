@@ -10,7 +10,7 @@
     "packages/core/src/engine/eventBus.ts",
     "packages/core/src/config/selection.ts",
     "packages/core/src/transport/registry.ts",
-    "packages/core/src/engine/uploadReceipts.ts",
+    "packages/core/src/engine/receipts.ts",
     "packages/core/src/sampling/measurementRun.ts",
     "packages/core/src/sampling/steadyState.ts",
     "packages/core/src/engine/workerStartup.ts"

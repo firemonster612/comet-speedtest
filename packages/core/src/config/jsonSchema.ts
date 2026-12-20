@@ -142,6 +142,11 @@ const targetsSchema: JsonSchemaNode = {
       description: "URL or ordered list of URLs that drain and discard POST bodies.",
       default: defaultRuntimeConfig.targets.upload,
     },
+    downloadReceipts: {
+      ...targetUrl,
+      description:
+        "Download byte counter on the probe origin: bytes each test's sockets delivered, from the server's TCP counters.",
+    },
     uploadReceipts: {
       ...targetUrl,
       description: "Upload byte counter on the probe origin.",

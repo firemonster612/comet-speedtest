@@ -37,7 +37,6 @@ describe("WorkerPool", () => {
       job: {
         workerId: "download-0",
         target: "https://speed.example.test/download.bin",
-        runId: "run-1",
       },
     });
     const bytesEvent: WorkerEvent = {
@@ -74,7 +73,7 @@ describe("WorkerPool", () => {
 
   const command = {
     type: "start-download" as const,
-    job: { workerId: "download-0", target: "/d", runId: "run-1" },
+    job: { workerId: "download-0", target: "/d" },
   };
 
   it("retries with the fallback worker when the primary fails before ready, but not after", async () => {
