@@ -35,6 +35,8 @@ function result(
       downloadReceiptsStartMs: null,
       uploadCounting: "client",
       uploadReceiptsStartMs: null,
+      uploadMethod: null,
+      uploadMethodFallback: null,
       stopReason: { download: "stable", upload: "stable" },
       measurementBasis: { download: "final", upload: "final" },
       httpProtocol: { download: "h2", upload: "h2" },

@@ -120,7 +120,7 @@ export async function handleMockRequest(request, response, pathname, root) {
 
   if (method === "OPTIONS") {
     response.writeHead(204, {
-      allow: "GET, HEAD, POST, OPTIONS",
+      allow: "GET, HEAD, POST, PUT, OPTIONS",
       "cache-control": "no-store",
     });
     response.end();

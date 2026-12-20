@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { uploadedPaths, uploadFixtureOrigin } from "./uploadFixture";
+import { uploadFixtureOrigin, uploadRequests } from "./uploadFixture";
 
 test("production app loads runtime config and renders the speed test widget", async ({
   page,
@@ -259,9 +259,11 @@ test("production runs against a configured target profile", async ({
   expect(requestedUrls.some((url) => url.includes("/fixture/fast/download.bin"))).toBe(
     true,
   );
-  const uploads = await uploadedPaths();
-  expect(uploads).toContain(`/${testInfo.project.name}/fast/upload`);
-  expect(uploads).not.toContain(`/${testInfo.project.name}/slow/upload`);
+  const uploads = await uploadRequests();
+  const sent = (path: string) =>
+    uploads.some((upload) => upload.endsWith(` /${testInfo.project.name}/${path}`));
+  expect(sent("fast/upload")).toBe(true);
+  expect(sent("slow/upload")).toBe(false);
 });
 
 test("production applies theme variables from runtime config", async ({ page }) => {

@@ -147,7 +147,7 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    `DeterministicPhaseAdapter` methods), the events the engine dispatches
    (including `window` and `latency-sample`), and how `run()` settles. It adds
    no instrumentation to product code.
-   Twenty-nine more scenarios exercise the production measurement path with
+   Thirty-four more scenarios exercise the production measurement path with
    scripted browser APIs. The spec checks probes before idle latency, the
    fallback latency URL, round-robin assignments and the response to losing
    every data origin. It derives the phase outcome from the scripted worker
@@ -159,7 +159,11 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    A late transfer receives its full bin budget unless the absolute 12 s
    ceiling intervenes, in which case warmup data supplies the estimate.
    A mixed-protocol upload checks that a fourth worker uses the HTTP/1.1
-   origin and the phase starts on XHR with server receipts. Two downloads
+   origin and the phase starts on XHR with server receipts. Before any XHR
+   worker starts, one PUT goes to the first upload origin. Two more mixed
+   traces answer it with 405 or drop the connection. The spec requires that
+   answer alone to pick the method, every XHR worker of the test to use it
+   (PUT after a 2xx, POST otherwise), and the diagnostics to report it. Two downloads
    report 40 MB in 100 ms. Their automatic caps must reach 2.4 GB and the
    lower operator ceiling of 2 GB respectively. Browser checks cover the
    resource timing API separately.
@@ -209,7 +213,7 @@ Each patch in `formal/engine/patches/` puts a bug into a copy of
 engine (`kind: "mutation"`). Both kinds are listed in `check.json`'s
 `codePatches`. `pnpm formal` records every scenario from the patched copy and
 requires the spec to reject the named scenario's trace. It prints how many of
-the 46 traces each patch makes the spec reject. Deleting or weakening a
+the 54 traces each patch makes the spec reject. Deleting or weakening a
 scenario a patch relies on fails the run.
 
 | Patch                                      | Kind       | Bug                                                                                                                                                              | Rejected traces | Named scenario                                                               |
@@ -277,6 +281,8 @@ scenario a patch relies on fails the run.
 | `late-in-measured.patch`                   | mutation   | Count an upload that first sent data after measurement began.                                                                                                    | 1/52            | a late upload still contributes after the wait                               |
 | `receipt-timeout-floor.patch`              | mutation   | Shorten the two-second receipt timeout.                                                                                                                          | 1/52            | a stalled poll gets two seconds                                              |
 | `receipt-timeout-rtt.patch`                | mutation   | Ignore the loaded path allowance for receipt polls.                                                                                                              | 1/52            | a stalled poll gets six idle round trips                                     |
+| `put-check-ignores-status.patch`           | mutation   | A failed PUT check still selects PUT.                                                                                                                            | 1/54            | a refused PUT check moves every XHR worker to POST                           |
+| `method-differs-after-first-worker.patch`  | mutation   | Workers after the first use PUT whatever the check decided.                                                                                                      | 2/54            | a refused PUT check moves every XHR worker to POST                           |
 
 ### What isn't proved
 

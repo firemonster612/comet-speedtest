@@ -14,7 +14,8 @@
     "packages/core/src/engine/receipts.ts",
     "packages/core/src/sampling/measurementRun.ts",
     "packages/core/src/sampling/steadyState.ts",
-    "packages/core/src/engine/workerStartup.ts"
+    "packages/core/src/engine/workerStartup.ts",
+    "packages/core/src/upload/uploadMethod.ts"
   ],
   "traces": {
     "recorder": "src/__tests__/trace/engine.trace.test.ts",
@@ -494,6 +495,18 @@
       "change": "The automatic allowance exceeds the configured ceiling.",
       "patch": "patches/ignore-operator-ceiling.patch",
       "scenario": "the operator ceiling bounds the warmup allowance"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed PUT check still selects PUT.",
+      "patch": "patches/put-check-ignores-status.patch",
+      "scenario": "a refused PUT check moves every XHR worker to POST"
+    },
+    {
+      "kind": "mutation",
+      "change": "Workers after the first use PUT whatever the check decided.",
+      "patch": "patches/method-differs-after-first-worker.patch",
+      "scenario": "a refused PUT check moves every XHR worker to POST"
     }
   ]
 }

@@ -258,13 +258,35 @@ both. Different ports avoid that problem. Allow CORS from the page on
 each cross-origin endpoint.
 
 - **Download** serves a large file or a stream.
-- **Upload** reads and discards POST bodies until EOF or cancellation.
-  A fetch upload streams continuously from its first request until the worker
-  stops. Replying before draining the body interrupts the stream.
+- **Upload** accepts PUT or POST with the same body, and reads and discards
+  it until EOF or cancellation. A fetch upload streams continuously from its
+  first request until the worker stops. Replying before draining the body
+  interrupts the stream. See [upload method](#upload-method).
 - **Latency** responds quickly to HEAD or GET. It defaults to the first
   download URL. A separate origin keeps loaded-latency probes off the bulk
   connections. In round 1, median absolute error against simultaneous ping
   fell from about 150 ms to 2 ms.
+
+### Upload method
+
+Streaming fetch uploads always POST. XHR uploads use PUT when the server
+accepts it, because WebKit on Linux (WPE and WebKitGTK, common on set-top boxes
+and embedded browsers) opens a new connection for every XHR POST but reuses
+connections for PUT. On a 300 Mbit/s, 200 ms path, POST read 66.5% low there and
+PUT 2.0% low. Chromium and Firefox reuse connections for both.
+
+Before any XHR worker starts, Comet sends one 1 KiB PUT to the first upload
+URL. If it succeeds, every upload request in the test uses PUT. If it fails in
+any way, the whole test uses POST: a non-2xx status such as 403, 405 or 501, a
+CORS preflight that leaves out PUT, a reset connection, or no answer within
+2.5 seconds or twelve idle round trips, whichever is longer. Only this first
+request decides; a later PUT failure is an ordinary upload error, and a test
+never mixes methods. `diagnostics.uploadMethod` and
+`diagnostics.uploadMethodFallback` report the outcome.
+
+POST-only servers keep working. Their uploads start one request later, or after
+the timeout if the server never answers PUT. To use PUT cross-origin, list it
+in `Access-Control-Allow-Methods`. Real Safari (CFNetwork) is untested.
 
 ### Upload receipts
 
@@ -331,7 +353,7 @@ connectivity, including a 405 from a POST-only endpoint.
 Warmup waits for each worker's first payload, up to the phase budget.
 Downloads allow at least one second or eight idle round trips from dispatch,
 whichever is longer. Uploads allow at least 2.5 seconds or twelve idle
-round trips to account for preflight and the first POST. A slow worker
+round trips to account for preflight and the first request. A slow worker
 keeps running after that wait. A worker that never delivers by the end
 of the phase reports a recoverable error if its deadline passed.
 

@@ -55,7 +55,7 @@ export async function startWorkers(
                   : options.config.test.upload.fallbackChunkSizeBytes,
               idleRttMs: options.idleRttMs,
               reportIntervalMs,
-              ...(bodies && { bodies }),
+              ...(bodies && { bodies, method: options.uploadMethod ?? "POST" }),
             },
           },
       handle.fallback,

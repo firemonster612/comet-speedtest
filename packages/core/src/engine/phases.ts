@@ -8,6 +8,7 @@ import type {
   SpeedTestDiagnostics,
   SpeedWindow,
   ThroughputPhase,
+  UploadMethod,
 } from "../results/resultTypes";
 import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
@@ -62,6 +63,8 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   idleRttMs: number;
   budgetDeadline?: number;
   uploadTransport: "fetch-stream" | "xhr-chunked";
+  /** XHR uploads send POST unless the engine's PUT check passed. */
+  uploadMethod?: UploadMethod;
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
     workers: SpeedTestDiagnostics["workers"][ThroughputPhase];

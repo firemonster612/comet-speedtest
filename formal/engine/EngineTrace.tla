@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase
+CONSTANTS Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -52,9 +52,21 @@ Cap == IF WarmEnd < BaseCap /\ WarmEnd + 10*IdleRttMs > BaseCap
 TotalMs == IF FirstByteMs+Cap > 12000 THEN 12000-FirstByteMs ELSE Cap
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE (TotalMs+Width-1) \div Width
 
+\* The mixed script uploads over XHR. One PUT to the first upload origin goes
+\* out before any worker starts; status 0 drops the connection. Only that
+\* answer picks the method, and every XHR worker of the test uses it.
+PutOk == PutStatus >= 200 /\ PutStatus < 300
+Method == IF PutOk THEN "PUT" ELSE "POST"
+PutCheck == IF Mixed = 1 THEN <<Obs("put", PutStatus, Reachable[1])>> ELSE <<>>
+MethodReport ==
+  [Obs("method", IF PutOk THEN 0 ELSE PutStatus, Method) EXCEPT
+     !.ps = IF PutOk THEN {} ELSE {IF PutStatus = 0 THEN "network" ELSE "http-error"}]
+
 \* In the mixed script only origin b is HTTP/1.1: its six sockets take workers four to eight.
-Worker(i) == Value("worker", IF Mixed = 1 /\ i >= 4 THEN "b"
-                             ELSE Reachable[1 + ((i-1) % Len(Reachable))], i)
+Worker(i) ==
+  LET w == Value("worker", IF Mixed = 1 /\ i >= 4 THEN "b"
+                           ELSE Reachable[1 + ((i-1) % Len(Reachable))], i)
+  IN IF Mixed = 1 THEN [w EXCEPT !.ps = {Method}] ELSE w
 Transfers(p) ==
   IF FirstByteMs = 0 THEN
     [j \in 1..(2 * Started-Silent) |->
@@ -181,7 +193,7 @@ PhaseStart(e) ==
               Probes \o <<e, Obs("idle", 1, IF "l" \in Blocked THEN Reachable[1] ELSE "l"),
                           Value("latency-sample", e.p, IdleRttMs)>>
          [] e.p \in Throughput ->
-              <<e>> \o Transfers(e.p)
+              <<e>> \o PutCheck \o Transfers(e.p)
               \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE ClientEvents(e.p)
               \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)])
          [] OTHER -> <<e>>
@@ -235,7 +247,7 @@ WorkerReport ==
 PlanReport ==
   IF Mixed = 1 THEN
     <<[Obs("plan",1,"mixed") EXCEPT !.ps = {"xhr-chunked"}],
-      Value("h2","a",1), Value("http/1.1","b",6), Value("h2","c",1)>>
+      Value("h2","a",1), Value("http/1.1","b",6), Value("h2","c",1), MethodReport>>
   ELSE IF CeilingMB > 0 THEN
     LET allowance == 6 * 400
     IN <<Value("cap-mb","",IF allowance < CeilingMB THEN allowance ELSE CeilingMB)>>

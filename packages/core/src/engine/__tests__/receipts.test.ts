@@ -39,7 +39,9 @@ async function measure({
   const pollTimes: number[] = [];
   let pending = 0;
   let peak = 0;
-  vi.stubGlobal("fetch", async (url: string, { signal }: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, { signal, method }: RequestInit) => {
+    // The upload endpoint accepts the PUT check.
+    if (method === "PUT") return new Response(null, { status: 204 });
     if (new URL(url).pathname === "/idle") {
       await new Promise((resolve) => setTimeout(resolve, idleRttMs));
       return new Response(null, { status: 204 });

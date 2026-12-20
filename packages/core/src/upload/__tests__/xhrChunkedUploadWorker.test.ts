@@ -9,6 +9,7 @@ afterEach(() => {
 
 it("sends the shared bodies whole, growing fourfold", async () => {
   const sent: Blob[] = [];
+  const methods: string[] = [];
   vi.stubGlobal(
     "XMLHttpRequest",
     class {
@@ -17,7 +18,9 @@ it("sends the shared bodies whole, growing fourfold", async () => {
       onload: (() => void) | null = null;
       onabort: (() => void) | null = null;
       timer: ReturnType<typeof setTimeout> | undefined;
-      open() {}
+      open(method: string) {
+        methods.push(method);
+      }
       send(body: Blob) {
         sent.push(body);
         this.timer = setTimeout(() => this.onload?.(), 0);
@@ -38,6 +41,7 @@ it("sends the shared bodies whole, growing fourfold", async () => {
       runId: "r",
       chunkSizeBytes: 1024 * 1024,
       bodies,
+      method: "PUT",
     },
   });
   for (let index = 0; index < 3; index += 1) await settle();
@@ -50,6 +54,7 @@ it("sends the shared bodies whole, growing fourfold", async () => {
   expect(sent.slice(0, 3).map((blob) => blob.size)).toEqual([
     65_536, 262_144, 1_048_576,
   ]);
+  expect(new Set(methods)).toEqual(new Set(["PUT"]));
 });
 
 it("builds bodies up to an uneven cap from one repeated pattern", async () => {

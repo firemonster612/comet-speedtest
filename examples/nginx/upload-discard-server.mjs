@@ -2,7 +2,7 @@
 /**
  * Minimal zero-dependency HTTP upload discard backend for Comet speed tests.
  *
- * Drains every byte of each POST body in memory and replies 204 only after the
+ * Drains every byte of each PUT or POST body in memory and replies 204 only after the
  * client finishes (or stops) streaming. Required behind Nginx with
  * `proxy_request_buffering off` so HTTP/2 fetch-stream uploads are not aborted
  * early by an immediate `return 204;`.
