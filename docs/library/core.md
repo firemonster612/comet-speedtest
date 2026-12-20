@@ -549,7 +549,9 @@ fetch-stream again.
 
 - `stopReason.download` and `stopReason.upload` are `stable`, `cap`, `trend`,
   `budget`, `dataLimit` or `null` for a phase without a completed measurement. A
-  `trend` stop reached the time cap after a significant decline. When a
+  `trend` stop reached the time cap after a significant decline. It records why
+  the phase ended, judged on the counts in use then: a download whose final
+  receipt check fails keeps the reason its server counts gave. When a
   `budget`, `trend` or `cap` result drops more than 10% between the first and last
   thirds, the widget shows a single drop notice.
 - `budget` marks a phase shortened by the whole-test deadline. `longPath`
