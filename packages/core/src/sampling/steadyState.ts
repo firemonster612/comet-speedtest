@@ -2,6 +2,24 @@ import type { NormalizedSamplingConfig } from "../config";
 import type { SpeedSample } from "../results/resultTypes";
 import { finalBitsPerSecond } from "./windows";
 
+// Short bins can alternate between one burst and two on long paths.
+// Leave room for ten round trips after the last whole warmup bin.
+export function samplingForPath(
+  config: NormalizedSamplingConfig,
+  idleRttMs: number,
+): NormalizedSamplingConfig {
+  const intervalMs = Math.max(config.intervalMs, Math.ceil(2 * idleRttMs));
+  const warmup = Math.ceil(config.warmupMs / intervalMs) * intervalMs;
+  const tenRtts = Math.ceil(10 * idleRttMs);
+  return {
+    ...config,
+    intervalMs,
+    minMeasuredMs: Math.max(config.minMeasuredMs, tenRtts),
+    capMs:
+      warmup < config.capMs ? Math.max(config.capMs, warmup + tenRtts) : config.capMs,
+  };
+}
+
 // Least-squares regression of bin rate against bin number. A significant
 // negative slope must also predict a drop of more than 5% of the mean.
 function falling(samples: readonly SpeedSample[]): boolean {

@@ -23,3 +23,20 @@ it("weights late bins by duration and excludes warmup", () => {
   expect(windows.map((w) => w.warmup)).toEqual([true, false, false]);
   expect(throughput.bitsPerSecond).toBeCloseTo(18_181_818.18, 1);
 });
+
+it("measures 200 ms bursts between arrivals even when a bin contains an extra burst", () => {
+  const { sampling } = normalizeConfig({
+    targets: { download: "/d", upload: "/u" },
+    test: { sampling: { warmupMs: 500, capMs: 2000 } },
+  }).test;
+  const run = new MeasurementRun("download", sampling, true, () => 0);
+  let at = 150;
+  for (const end of [500, 1000, 1500, 2000]) {
+    while (at < end) {
+      run.record({ workerId: "w", bytes: 250000, at });
+      at += 200;
+    }
+    run.sample(end);
+  }
+  expect(run.finish().throughput.bitsPerSecond).toBe(10000000);
+});

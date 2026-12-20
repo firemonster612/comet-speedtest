@@ -341,6 +341,36 @@
       "patch": "patches/omit-time-capped-warmup.patch",
       "scenario": "the absolute ceiling reports a late upload from warmup",
       "change": "Only a byte limit can use warmup samples."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/short-rtt-bins.patch",
+      "scenario": "three idle RTTs allow a late first receipt",
+      "change": "Ignore the two-RTT minimum bin width."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/short-rtt-cap.patch",
+      "scenario": "three idle RTTs allow a late first receipt",
+      "change": "End the phase before ten round trips of measurement."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/early-rtt-stability.patch",
+      "scenario": "three idle RTTs allow a late first receipt",
+      "change": "Accept stability before ten round trips of measurement."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/rate-includes-early-receipts.patch",
+      "scenario": "rising receipts run to the cap",
+      "change": "Count arrivals before the warmup ends."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/rate-from-grid.patch",
+      "scenario": "rising receipts run to the cap",
+      "change": "Use the bin boundaries for the reported receipt rate."
     }
   ]
 }

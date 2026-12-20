@@ -47,7 +47,7 @@ function runDownload(options: {
     test: {
       download: { workers: 1, maxDurationMs: options.maxDurationMs },
       sampling: {
-        intervalMs: 100,
+        intervalMs: options.capMs ? 500 : 100,
         capMs: options.capMs ?? 100,
         minMeasuredMs: options.capMs ?? 100,
         warmupMs: options.warmupMs,
@@ -90,7 +90,8 @@ describe("runWorkerPhase", () => {
   });
 
   it.each([
-    { firstByteMs: 3500, idleRttMs: 200, durationMs: 8000, measuredWindowCount: 50 },
+    { firstByteMs: 3500, idleRttMs: 200, durationMs: 8000, measuredWindowCount: 10 },
+    { firstByteMs: 1200, idleRttMs: 600, durationMs: 9600, measuredWindowCount: 5 },
     { firstByteMs: 10000, idleRttMs: 600, durationMs: 2000, measuredWindowCount: 0 },
   ])(
     "counts from payload at $firstByteMs ms, bounded by 12 s from phase start",

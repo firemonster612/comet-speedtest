@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -63,3 +63,3 @@
+@@ -70,3 +70,3 @@
      else if (cap) this.stopReason = this.falling ? "trend" : "cap";
 -    else if (assessment === "stable") this.stopReason = "stable";
 +    else if (false) this.stopReason = "stable";

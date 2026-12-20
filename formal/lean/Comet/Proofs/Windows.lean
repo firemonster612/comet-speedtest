@@ -36,4 +36,15 @@ theorem skips_warmup : SkipsWarmup finalBitsPerSecond := by
   unfold finalBitsPerSecond
   rw [skip]
 
+def ArrivalBits (f : Rat → Rat → Rat → Rat → Option Rat) : Prop :=
+  ∀ a b t u, t < u → ∃ rate, f a b t u = some rate ∧ rate * (u - t) = (b - a) * 8000
+
+theorem arrival_bits : ArrivalBits arrivalRate := by
+  intro a b t u h
+  refine ⟨bitsPerSecond (b-a) (u-t), ?_, ?_⟩
+  · simp only [arrivalRate, ite_eq_left h]
+  · simp only [bitsPerSecond, ofNat_eq]
+    rw [Rat.div_mul_cancel (by grind)]
+    grind
+
 end Comet.Guarantees

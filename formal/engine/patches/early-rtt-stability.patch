@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/sampling/steadyState.ts b/packages/core/src/sampling/steadyState.ts
+--- a/packages/core/src/sampling/steadyState.ts
++++ b/packages/core/src/sampling/steadyState.ts
+@@ -16,3 +16,3 @@
+     intervalMs,
+-    minMeasuredMs: Math.max(config.minMeasuredMs, tenRtts),
++    minMeasuredMs: config.minMeasuredMs,
+     capMs:

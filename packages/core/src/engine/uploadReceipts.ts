@@ -1,5 +1,6 @@
 import type { SpeedSample } from "../results/resultTypes";
 import { bitsPerSecond } from "../sampling/sampleCollector";
+import type { ArrivalRate } from "../sampling/windows";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 
 export function withTestId(target: string, runId: string): string {
@@ -22,9 +23,14 @@ export class UploadReceipts {
   private errors = 0;
   private deadline = Infinity;
   firstReceiptAt: number | null = null;
-  // Only for plotting samples alongside client events. Rates always use
+  // Align warmup and the chart to client events. Rates always use
   // differences between the original server timestamps.
   private clockOffset = 0;
+
+  constructor(
+    private readonly rate: ArrivalRate,
+    private readonly warmupMs: number,
+  ) {}
 
   get failed(): boolean {
     return this.latest ? this.errors >= 3 : performance.now() >= this.deadline;
@@ -75,6 +81,9 @@ export class UploadReceipts {
           this.firstReceiptAt = performance.now();
           this.clockOffset = this.firstReceiptAt - nowMs;
           this.baseline = receipt;
+        }
+        if (serverMs + this.clockOffset >= progressAt + this.warmupMs) {
+          this.rate.record(serverMs, bytes);
         }
         this.latest = receipt;
       } catch {

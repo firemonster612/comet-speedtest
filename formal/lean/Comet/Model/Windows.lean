@@ -20,4 +20,7 @@ def finalBitsPerSecond (xs : List (SpeedSample α)) : α :=
   let ms := totalMs bins
   if 0 < ms then bitsPerSecond (totalBytes bins) ms else 0
 
+def arrivalRate (firstBytes lastBytes firstAt lastAt : α) : Option α :=
+  if firstAt < lastAt then some (bitsPerSecond (lastBytes - firstBytes) (lastAt - firstAt)) else none
+
 end Comet

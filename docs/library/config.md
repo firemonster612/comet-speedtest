@@ -466,6 +466,10 @@ Both directions use `test.sampling`. The defaults are:
 | `tolerance`     | 0.007   | Maximum difference from the latest estimate as a fraction of that estimate |
 | `capMs`         | 8000    | Time from the first payload byte, shared across transport retries          |
 
+Comet widens bins to at least twice the idle RTT and waits at least ten
+idle RTTs before it can stop on stability. It extends the sampling cap if
+needed to fit those ten round trips after the warmup bins. An explicit
+`maxDurationMs` can still end a phase sooner.
 The phase always ends within 12 seconds of phase start, including connection
 setup. The earliest stable stop at the defaults is 4.5 seconds after the
 first payload byte. A downward slope

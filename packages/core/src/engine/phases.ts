@@ -13,6 +13,7 @@ import type {
   ThroughputResult,
 } from "../results/resultTypes";
 import { MeasurementRun } from "../sampling/measurementRun";
+import { samplingForPath } from "../sampling/steadyState";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
@@ -96,14 +97,16 @@ export async function runWorkerPhase(
   // Wake the sampler on the first report over budget, without aborting the run.
   const wait = composeAbortSignal({ signal: options.signal });
   const endpoint = options.phase === "upload" && options.config.targets.uploadReceipts;
-  const receipts = endpoint ? new UploadReceipts() : null;
-  const sampling = options.config.test.sampling;
+  const sampling = samplingForPath(options.config.test.sampling, options.idleRttMs);
   const run = new MeasurementRun(
     options.phase,
     sampling,
     options.config.result.includeRawSamples,
     nowMs,
   );
+  const receipts = endpoint
+    ? new UploadReceipts(run.serverRate, sampling.warmupMs)
+    : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
   const workers = new WorkerPool((event) => {
@@ -125,8 +128,10 @@ export async function runWorkerPhase(
       workerProtocol ??= event.protocol;
     }
     if (event.type === "bytes" && event.phase === options.phase) {
+      // Each worker has its own time origin. Timestamp arrivals on the main clock.
+      const at = nowMs();
       if (firstByteAt === undefined && event.bytes > 0) {
-        firstByteAt = nowMs();
+        firstByteAt = at;
         progress.firstByteAt ??= firstByteAt;
         run.resetClock(firstByteAt);
         if (endpoint && receipts) {
@@ -137,7 +142,7 @@ export async function runWorkerPhase(
           );
         }
       }
-      run.record(event);
+      run.record({ workerId: event.workerId, bytes: event.bytes, at });
       progress.bytesReported += event.bytes;
       if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
         dataLimit.reached = true;

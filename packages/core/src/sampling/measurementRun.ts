@@ -7,10 +7,13 @@ import type {
 } from "../results/resultTypes";
 import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
-import { buildWindows, finalBitsPerSecond } from "./windows";
+import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 export class MeasurementRun {
   private readonly collector: SampleCollector;
+  private readonly clientRate = new ArrivalRate();
+  readonly serverRate = new ArrivalRate();
+  private clientBytes = 0;
   private readonly receipts: SpeedSample[] = [];
   private startedAt: number;
   private falling = false;
@@ -29,6 +32,10 @@ export class MeasurementRun {
 
   record(event: ByteEvent): void {
     this.collector.record(event);
+    this.clientBytes += event.bytes;
+    if (event.at >= this.startedAt + this.sampling.warmupMs && event.bytes > 0) {
+      this.clientRate.record(event.at, this.clientBytes);
+    }
   }
 
   resetClock(at: number): void {
@@ -76,10 +83,13 @@ export class MeasurementRun {
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
+    const rate = this.server ? this.serverRate : this.clientRate;
     const throughput: ThroughputResult = {
-      bitsPerSecond: finalBitsPerSecond(
-        measuredFromWarmup ? samples.map((s) => ({ ...s, warmup: false })) : samples,
-      ),
+      bitsPerSecond:
+        rate.bitsPerSecond ??
+        finalBitsPerSecond(
+          measuredFromWarmup ? samples.map((s) => ({ ...s, warmup: false })) : samples,
+        ),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),
       sampleIntervalMs: this.sampling.intervalMs,

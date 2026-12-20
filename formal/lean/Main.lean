@@ -14,6 +14,7 @@ Requests (`x` = number, `n` = count, `b` = 0/1):
 * `F n x… p`               → `percentileFromSorted`
 * `L n (b x)…`             → `aggregateLatency`: mean median iqm min max p95 jitter
 * `B idle down up`         → `gradeBufferbloat`
+* `A bytes₁ bytes₂ time₁ time₂` → arrival rate
 * `S min tolerance recent n (bytes ms warmup)…` → measured rate, decision
 -/
 
@@ -79,6 +80,8 @@ def respond : Reader String := do
     let r := gradeBufferbloat (← optNum) (← optNum) (← optNum)
     pure (" ".intercalate ([showOpt r.idleLatencyMs, showOpt r.loadedLatencyMs, showOpt r.addedLatencyMs,
       (r.grade.map gradeName).getD "-"] ++ showDirection r.download ++ showDirection r.upload))
+  | "A" =>
+    pure (showOpt (arrivalRate (← num) (← num) (← num) (← num)))
   | "S" =>
     let minimum ← num
     let tolerance ← num

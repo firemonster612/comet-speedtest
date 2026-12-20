@@ -23,4 +23,12 @@ theorem skips_warmup.catches_all_samples :
   have := h [⟨1, 1, false⟩] 100 1
   revert this; decide +kernel
 
+theorem arrival_bits.catches_initial_burst :
+    ¬ ArrivalBits (fun _ b t u => some (bitsPerSecond b (u-t))) := by
+  intro h
+  obtain ⟨rate, eq, bits⟩ := h 1 2 0 1 (by decide +kernel)
+  cases eq
+  revert bits
+  decide +kernel
+
 end Comet.Guarantees

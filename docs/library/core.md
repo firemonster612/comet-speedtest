@@ -430,8 +430,11 @@ mebibits.
 
 A `ThroughputResult` carries these readings.
 
-- `bitsPerSecond` uses all measured bytes divided by elapsed measurement time,
-  converted to bits per second. A byte or time limit reached during warmup uses the available data.
+- `bitsPerSecond` divides the change in cumulative bytes by the time between
+  the first arrival at or after warmup and the last arrival before the stop,
+  converted to bits per second. The first arrival supplies the baseline.
+  With fewer than two distinct arrival times, Comet uses the measured bins.
+  A byte or time limit reached during warmup uses the available data.
 - `bytesTransferred` and `durationMs` total the sampled intervals, including
   warmup. Server-counted uploads cover the interval between receipt readings.
 - `sampleIntervalMs` is the nominal bin width. Each window holds one sample.
@@ -878,8 +881,7 @@ own measurement flow. Most apps never need them.
 - Lossy gigabit uploads can read low because the browser uses the operating
   system's loss-based congestion control. At 1 Gbit/s with 1% packet loss,
   upload measured 42% low even with 64 connections.
-- Client CPU and the browser receive path limit multi-gigabit downloads.
-  Our VM reached about 2.5 to 3.9 Gbit/s.
+- Above about 3.7 Gbit/s down and 2.5 Gbit/s up per CPU core (measured on a 2.5 GHz Zen 5 core at 0 ms RTT), the browser's own network thread is the limit, not the line. Extra browser cores don't raise it. The limit depends on the browser: Firefox 142 measured 36% lower down and 10% lower up than Chromium at 5 Gbit/s.
 - An ISP speed boost that lasts longer than the test appears as the measured rate.
 - Very high round-trip times, such as geostationary satellite links, can
   require more time than the phase cap allows and produce low readings.

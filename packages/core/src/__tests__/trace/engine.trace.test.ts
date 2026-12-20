@@ -195,6 +195,14 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         const { restricted, dataLimit, stopReason, uploadCounting } =
           event.result.diagnostics;
         const limit = dataLimit[this.network.phase];
+        if (uploadCounting === "server") {
+          this.trace.push({
+            k: "rate",
+            r: 1,
+            p: "upload",
+            a: Math.round(event.result.upload!.bitsPerSecond),
+          });
+        }
         this.trace.push({
           k: "diagnostics",
           a: event.result.diagnostics.uploadReceiptsStartMs ?? 0,

@@ -30,7 +30,7 @@ const load = (path) => import(pathToFileURL(join(coreSrc, path)).href);
 const { percentile, percentileFromSorted } = await load("sampling/percentile.ts");
 const { assessRates } = await load("sampling/steadyState.ts");
 const { bitsPerSecond } = await load("sampling/sampleCollector.ts");
-const { finalBitsPerSecond } = await load("sampling/windows.ts");
+const { ArrivalRate, finalBitsPerSecond } = await load("sampling/windows.ts");
 const { aggregateLatency } = await load("latency/latencyProbe.ts");
 const { gradeBufferbloat } = await load("results/bufferbloat.ts");
 
@@ -223,6 +223,19 @@ const kinds = {
     return [
       `B ${opt(idle)} ${opt(down)} ${opt(up)}`,
       [...out, ...direction(r.download), ...direction(r.upload)].join(" "),
+    ];
+  },
+  arrivalRate() {
+    const firstAt = random() * 5000;
+    const lastAt = firstAt + pick([0, random() * 8000]);
+    const firstBytes = int(0, 10000000);
+    const lastBytes = firstBytes + int(0, 1000000000);
+    const rate = new ArrivalRate();
+    rate.record(firstAt, firstBytes);
+    rate.record(lastAt, lastBytes);
+    return [
+      `A ${[firstBytes, lastBytes, firstAt, lastAt].map(hex).join(" ")}`,
+      opt(rate.bitsPerSecond),
     ];
   },
   assessRates() {

@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -76,3 +76,3 @@
+@@ -83,3 +83,3 @@
      const measuredFromWarmup =
 -      (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
 +      this.stopReason === "dataLimit" &&

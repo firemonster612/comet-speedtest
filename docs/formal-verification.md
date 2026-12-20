@@ -538,10 +538,10 @@ fails when a covered file changes. Review the spec against the change, run
 ## Lean 4 (sampling math)
 
 [`formal/lean/`](../formal/lean/) proves, in Lean 4 (pinned in
-`formal/lean/lean-toolchain`, no Mathlib), 13 guarantees. The [theorem table](../formal/lean/README.md)
-lists each statement and the mutant it refutes. For positive measured time,
-the final rate times measured seconds equals the measured bit count.
-Prepending a warmup bin cannot change the rate.
+`formal/lean/lean-toolchain`, no Mathlib), 14 guarantees. The [theorem table](../formal/lean/README.md)
+lists each statement and the mutant it refutes. For two distinct arrival times,
+the reported rate times elapsed seconds equals the increase in the bit
+counter. The bin rate conserves measured bits and excludes warmup.
 
 The proofs use exact rational numbers. The audit checks the axioms and a
 kernel-checked counterexample for each mutant. A seeded differential test
