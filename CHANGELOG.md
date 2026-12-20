@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `SpeedTestWidget` now accepts [`beforeStart`](docs/library/README.md#check-a-session-before-starting) to approve or decline each run. The check times out after 10 seconds by default. Set `beforeStartTimeoutMs` to change the limit.
+
 ## 0.6.0 - 2026-12-20
 
 ### Known shortfall in this release
