@@ -6,6 +6,8 @@
 
 With the server's default 8 bulk ports, uploads on lossy paths read about 55% low at 50 Mbit/s with 80 ms RTT and 1% loss, and at 300 Mbit/s with 200 ms RTT and 0.1% loss. Fixed in 0.6.1, which adds automatic connection scaling up to 32 bulk ports.
 
+On links that fluctuate sharply, a short test can read 7% to 10% high or low depending on when it starts. In our synthetic Wi-Fi test, the rate changed every 4 seconds. Across three runs, [Wi-Fi spreads].
+
 ### Shorter speed tests
 
 - With up to 50 ms of idle latency, a test takes 15 seconds or less. Higher latency can stretch the test to about 30 seconds on satellite connections. Across the live runs, the median was [median] seconds, the 95th percentile was [p95] seconds and [share] took longer than 15 seconds.
@@ -30,7 +32,7 @@ With the server's default 8 bulk ports, uploads on lossy paths read about 55% lo
 
 ### Fixed
 
-- A saved `useSpeedTest` `start` callback runs the current engine after a config change and keeps its identity across renders.
+- The `start` callback from `useSpeedTest` runs the current engine after a config change and keeps its identity across renders.
 - The widget repaints moving pulses separately from the background ribbon.
 
 ## 0.4.1 - 2026-12-19
