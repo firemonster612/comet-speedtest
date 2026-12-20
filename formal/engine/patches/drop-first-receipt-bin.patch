@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -37,7 +37,7 @@
+     count: number,
+     receipt?: SpeedSample | null,
+   ) {
+-    if (receipt && receipt.startedAtMs >= startedAt + measureFrom) {
++    if (receipt && receipt.startedAtMs >= startedAt + measureFrom + 250) {
+       delivered += receipt.bytes;
+       deliveryMs += receipt.durationMs;
+     }

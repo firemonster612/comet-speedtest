@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -14,7 +14,7 @@
+@@ -15,7 +15,7 @@
    const rtt = options.idleRttMs;
    const windowMs = Math.max(500, 2 * rtt);
    if (

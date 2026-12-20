@@ -309,12 +309,16 @@ assignments are A, B, A, B. The automatic worker limit is the number of
 reachable origins, with a minimum of four and a maximum of 32.
 
 With the default warmup, each direction starts with up to eight workers.
-Comet compares two consecutive intervals of at least 500 ms each, rounded up
-to whole samples. It adds the remaining workers if the second rate exceeds
-the first by more than 10% and the combined rate reaches 25 Mbit/s. At
-150 ms idle RTT or higher the threshold rises to 75 Mbit/s to avoid filling
-slow links with extra requests during startup. Every worker shares the same
-measurement interval. A shorter warmup that leaves no time after the probe
+After the first second Comet can double that count, up to the automatic
+limit. The aggregate rate must reach the higher of 16 Mbit/s and 0.2 Mbit/s
+per millisecond of idle RTT. For example, a 200 ms path needs 40 Mbit/s.
+Each further doubling also requires a gain of more than 10% over the
+previous pool.
+
+At startup and after each addition, Comet skips one idle RTT and then
+observes at least 500 ms or two RTTs, whichever is longer. Upload probes
+use server receipts when available. All workers share the same measurement
+interval. A warmup that ends by the first sample at or after one second
 starts with the full pool. Set `test.download.workers` or
 `test.upload.workers` to an integer from 1 to 32 to fix that direction's count.
 

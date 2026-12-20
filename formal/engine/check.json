@@ -407,13 +407,13 @@
       "kind": "mutation",
       "change": "A slow transfer starts the rest of the workers.",
       "patch": "patches/ignore-probe-rate.patch",
-      "scenario": "keep eight workers below 32 Mbit per second"
+      "scenario": "keep eight workers below 16 Mbit per second"
     },
     {
       "kind": "mutation",
       "change": "A transfer at the threshold fails to expand.",
       "patch": "patches/skip-probe-boundary.patch",
-      "scenario": "add a ninth worker at 32 Mbit per second"
+      "scenario": "add a ninth worker at 16 Mbit per second"
     },
     {
       "kind": "mutation",
@@ -425,13 +425,13 @@
       "kind": "mutation",
       "change": "The final diagnostics omit the warmup step.",
       "patch": "patches/omit-connection-step.patch",
-      "scenario": "add a ninth worker at 32 Mbit per second"
+      "scenario": "add a ninth worker at 16 Mbit per second"
     },
     {
       "kind": "mutation",
       "change": "Nine available workers bypass the probe.",
       "patch": "patches/skip-ninth-worker.patch",
-      "scenario": "add a ninth worker at 32 Mbit per second"
+      "scenario": "add a ninth worker at 16 Mbit per second"
     },
     {
       "kind": "mutation",
@@ -479,7 +479,31 @@
       "kind": "mutation",
       "change": "Double past the reachable origins.",
       "patch": "patches/ignore-worker-limit.patch",
-      "scenario": "add a ninth worker at 32 Mbit per second"
+      "scenario": "add a ninth worker at 16 Mbit per second"
+    },
+    {
+      "kind": "mutation",
+      "change": "Probe queued bytes instead of server receipts.",
+      "patch": "patches/probe-upload-queue.patch",
+      "scenario": "slow receipts outweigh a fast send queue"
+    },
+    {
+      "kind": "mutation",
+      "change": "Count a receipt spanning the first RTT.",
+      "patch": "patches/ignore-receipt-start.patch",
+      "scenario": "receipt intervals starting in the first RTT are excluded"
+    },
+    {
+      "kind": "mutation",
+      "change": "Discard the first valid delivery interval.",
+      "patch": "patches/drop-first-receipt-bin.patch",
+      "scenario": "a full window of fast receipts adds a worker"
+    },
+    {
+      "kind": "mutation",
+      "change": "Probe fewer than 500 ms of server delivery.",
+      "patch": "patches/probe-short-receipts.patch",
+      "scenario": "a full window of fast receipts adds a worker"
     }
   ]
 }

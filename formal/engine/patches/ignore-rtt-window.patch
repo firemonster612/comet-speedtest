@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -12,7 +12,7 @@
+@@ -13,7 +13,7 @@
    const { warmupMs, intervalMs } = test.sampling;
    const limit = options.workerTargets.length;
    const rtt = options.idleRttMs;

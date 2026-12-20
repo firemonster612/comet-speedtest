@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -15,7 +15,6 @@
+@@ -16,7 +16,6 @@
    const windowMs = Math.max(500, 2 * rtt);
    if (
      limit <= 8 ||

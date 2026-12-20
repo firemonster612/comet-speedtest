@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -50,7 +50,7 @@
+@@ -62,7 +62,7 @@
    const { dataLimit } = options.progress;
    const reportIntervalMs = 25;
    for (let worker = workers.size(); worker < count; worker++) {
@@ -10,7 +10,7 @@ diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/e
      const target = options.workerTargets[worker]!;
      const workerId = `${options.phase}-${worker}`;
      const handle = await createWorker(
-@@ -61,7 +61,7 @@
+@@ -73,7 +73,7 @@
            : "xhr-chunked-upload",
        workerId,
      );

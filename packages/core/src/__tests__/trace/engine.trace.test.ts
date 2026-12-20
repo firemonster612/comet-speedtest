@@ -111,7 +111,13 @@ class EngineRecorder implements DeterministicPhaseAdapter {
           ? "abcdefghi"
           : "abc";
       const urls = [...origins].map((id) => `https://${id}.test/data`);
+      const probeCap = network.receipts
+        ? 3500
+        : network.followup
+          ? 3000
+          : 4 * Math.max(500, 2 * (network.idleRttMs ?? 0));
       const phase = {
+        ...(network.burst ? { maxDurationMs: probeCap } : {}),
         maxBytes: network.budget,
         firstByteTimeoutMs: 100,
         ...(network.fixed ? { workers: 9 } : {}),
@@ -124,18 +130,22 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         upload: phase,
         latency: { idleRequests: 1 },
         sampling: network.receipts
-          ? { warmupMs: 500, capMs: 3500, minMeasuredMs: network.minimum ?? 500 }
+          ? {
+              warmupMs: (network.warmup ?? 1) * 500,
+              capMs: 3500,
+              minMeasuredMs: network.minimum ?? 500,
+            }
           : {
               intervalMs: 100,
               capMs: (network.firstByteMs ?? 0) > 0 ? 500 : 200,
               warmupMs: (network.warmup ?? 0) * 100,
             },
       };
-      if (network.burst)
+      if (network.burst && !network.receipts)
         config.test.sampling = {
           intervalMs: 500,
           warmupMs: (network.warmup ?? 3) * 500,
-          capMs: network.followup ? 3000 : 2000,
+          capMs: probeCap,
         };
       stubNetwork(this.trace, network);
     }
@@ -349,9 +359,9 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       IdleRttMs: this.network?.idleRttMs ?? 0,
       FirstByteMs: this.network?.firstByteMs ?? 0,
       DispatchMs: this.network?.dispatchMs ?? 0,
-      Warmup: this.network?.receipts
-        ? 1
-        : (this.network?.warmup ?? (this.network?.burst ? 3 : 0)),
+      Warmup:
+        this.network?.warmup ??
+        (this.network?.receipts ? 1 : this.network?.burst ? 3 : 0),
       WorkerFailures: this.network?.workerFailures ? 1 : 0,
       MinimumMs: this.network?.minimum ?? 500,
       ReceiptShape: this.network?.receipts ?? 0,
@@ -718,7 +728,7 @@ interface Network {
   dispatchMs?: number;
   warmup?: number;
   workerFailures?: boolean;
-  receipts?: 1 | 2 | 3;
+  receipts?: 1 | 2 | 3 | 4;
   errors?: number[];
   minimum?: number;
 }
@@ -747,7 +757,9 @@ function stubNetwork(trace: TraceLine[], network: Network) {
           ? (falling[i - 1] ?? 55)
           : network.receipts === 3
             ? 10 * i
-            : 50;
+            : network.receipts === 4
+              ? 1_250_000
+              : 50;
       if (network.errors?.includes(i)) {
         trace.push({ k: "404", r: i, p });
         return new Response(null, { status: 404 });
@@ -806,7 +818,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         const first = network.firstBurst;
         startedAt ??= performance.now();
         if (network.firstByteMs) setTimeout(() => send(burst), network.firstByteMs);
-        else if (first && performance.now() === startedAt) {
+        else if (first && first < burst && performance.now() === startedAt) {
           send(first);
           setTimeout(() => send(burst - first), 750);
         } else send(burst);
@@ -826,7 +838,7 @@ const wide = {
   phase: "download",
   budget: 100_000_000,
   firstBurst: 125_000,
-  burst: 500_000,
+  burst: 250_000,
 } as const;
 
 const twoSteps = {
@@ -837,7 +849,22 @@ const twoSteps = {
   warmup: 5,
 } as const;
 
+const uploadProbe = {
+  phase: "upload",
+  budget: 100_000_000,
+  burst: 3_000_000,
+  warmup: 4,
+  receipts: 4,
+  minimum: 1500,
+} as const;
+
 const networks: Record<string, Network> = {
+  "slow receipts outweigh a fast send queue": { ...uploadProbe, receipts: 1 },
+  "a full window of fast receipts adds a worker": uploadProbe,
+  "receipt intervals starting in the first RTT are excluded": {
+    ...uploadProbe,
+    idleRttMs: 250,
+  },
   "the absolute ceiling reports a late upload from warmup": {
     phase: "upload",
     budget: 5,
@@ -871,15 +898,15 @@ const networks: Record<string, Network> = {
     idleRttMs: 600,
     errors: [1, 2, 3, 4, 5, 6],
   },
-  "add a ninth worker at 32 Mbit per second": wide,
-  "keep eight workers below 32 Mbit per second": { ...wide, burst: 499_999 },
+  "add a ninth worker at 16 Mbit per second": wide,
+  "keep eight workers below 16 Mbit per second": { ...wide, burst: 249_999 },
   "stop from the probe sample prevents expansion": { ...wide, stopAtProbe: true },
   "fixed workers start together": { ...wide, fixed: true },
-  "a fast first tick must wait for the full second": { ...wide, firstBurst: 400_000 },
+  "a fast first tick must wait for the full second": { ...wide, firstBurst: 200_000 },
   "a long path requires more than the short path rate": {
     ...wide,
     idleRttMs: 200,
-    burst: 700_000,
+    burst: 500_000,
   },
   "ignore the first RTT of a large initial burst": {
     ...wide,
@@ -888,7 +915,7 @@ const networks: Record<string, Network> = {
     burst: 1_100_000,
   },
   "a fast long path can expand": { ...wide, idleRttMs: 200, burst: 1_171_875 },
-  "two RTTs must fit after startup": { ...wide, idleRttMs: 400, burst: 2_000_000 },
+  "two RTTs must fit after startup": { ...wide, idleRttMs: 600, burst: 1_500_000 },
   "ten percent growth still holds at sixteen": { ...twoSteps, followup: 275_000 },
   "a sustained gain adds a seventeenth worker": { ...twoSteps, followup: 275_001 },
   "a short warmup starts with every worker": { ...wide, warmup: 2 },
@@ -897,7 +924,7 @@ const networks: Record<string, Network> = {
     ...wide,
     phase: "upload",
     burst: 1,
-    firstBurst: 0,
+    firstBurst: 1,
     budget: 8,
     workerFailures: true,
   },
