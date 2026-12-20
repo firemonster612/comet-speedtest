@@ -63,6 +63,7 @@ function runDownload(options: {
     latencyTarget: config.targets.latency,
     progress: {
       startedAt: performance.now(),
+      connections: { start: 0, final: 0, steps: [] },
       origins: { advertised: 1, reachable: 1, used: 0 },
       dataLimit: options.dataLimit ?? { maxBytes: null, reached: false },
       bytesReported: 0,

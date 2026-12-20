@@ -68,6 +68,10 @@ export function createRunDiagnostics(input: {
       download: dataLimit(config.test.download.maxBytes),
       upload: dataLimit(config.test.upload.maxBytes),
     },
+    connections: {
+      download: { start: 0, final: 0, steps: [] },
+      upload: { start: 0, final: 0, steps: [] },
+    },
     workersRequested: { download: 0, upload: 0 },
     workersStarted: {
       download: 0,

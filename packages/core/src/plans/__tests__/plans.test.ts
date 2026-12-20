@@ -46,6 +46,10 @@ function result(
         download: { maxBytes: null, reached: false },
         upload: { maxBytes: null, reached: false },
       },
+      connections: {
+        download: { start: 1, final: 1, steps: [] },
+        upload: { start: 1, final: 1, steps: [] },
+      },
       workersRequested: { download: 1, upload: 1 },
       workersStarted: { download: 1, upload: 1 },
       capabilityReport: {

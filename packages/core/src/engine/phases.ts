@@ -14,12 +14,14 @@ import type {
 } from "../results/resultTypes";
 import { MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
+import { bitsPerSecond } from "../sampling/sampleCollector";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
 import { countOrigins, pageProtocol } from "./phaseTargets";
+import { connectionPlan, startWorkers } from "./throughputWorkers";
 import { UploadReceipts, withTestId } from "./uploadReceipts";
 
 export interface ThroughputPhaseResult {
@@ -81,6 +83,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   uploadTransport: "fetch-stream" | "xhr-chunked";
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
+    connections: SpeedTestDiagnostics["connections"][ThroughputPhase];
     origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
     dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
     startedAt: number;
@@ -93,7 +96,7 @@ export async function runWorkerPhase(
   options: WorkerPhaseOptions,
 ): Promise<ThroughputPhaseResult> {
   const { workerTargets, progress } = options;
-  const { dataLimit } = progress;
+  const { dataLimit, connections } = progress;
   // Wake the sampler on the first report over budget, without aborting the run.
   const wait = composeAbortSignal({ signal: options.signal });
   const endpoint = options.phase === "upload" && options.config.targets.uploadReceipts;
@@ -165,7 +168,6 @@ export async function runWorkerPhase(
   }
 
   const throughputConfig = options.config.test[options.phase];
-  const reportIntervalMs = 25;
   let firstByteAt: number | undefined;
   let sampleCount = 0;
   let workersStarted = 0;
@@ -186,49 +188,13 @@ export async function runWorkerPhase(
           Math.ceil(20 * options.idleRttMs),
         );
   const allWorkersFailed = (): boolean =>
-    throughputErrors.length >= workerTargets.length;
+    throughputErrors.length > 0 && throughputErrors.length >= connections.final;
   let thrown: unknown = null;
   try {
-    for (const [worker, target] of workerTargets.entries()) {
-      if (dataLimit.reached) break;
-      const workerId = `${options.phase}-${worker}`;
-      const handle = await createWorker(
-        options.phase === "download"
-          ? "fetch-stream-download"
-          : options.uploadTransport === "fetch-stream"
-            ? "fetch-stream-upload"
-            : "xhr-chunked-upload",
-        workerId,
-      );
-      workers.start(
-        workerId,
-        handle.worker,
-        options.phase === "download"
-          ? {
-              type: "start-download",
-              job: {
-                workerId,
-                target,
-                runId: options.runId,
-                reportIntervalMs,
-              },
-            }
-          : {
-              type: "start-upload",
-              job: {
-                workerId,
-                target: withTestId(target, options.runId),
-                runId: options.runId,
-                chunkSizeBytes:
-                  options.uploadTransport === "fetch-stream"
-                    ? options.config.test.upload.streamChunkSizeBytes
-                    : options.config.test.upload.fallbackChunkSizeBytes,
-                reportIntervalMs,
-              },
-            },
-        handle.fallback,
-      );
-    }
+    const { start, probeSample } = connectionPlan(options);
+    await startWorkers(options, workers, start);
+    connections.start = connections.final = workers.size();
+    connections.steps = [];
 
     if (
       !dataLimit.reached &&
@@ -303,6 +269,23 @@ export async function runWorkerPhase(
       if (sample) options.emit.sample(sample);
       if (run.stopReason || allWorkersFailed()) {
         break;
+      }
+      const elapsed = sampledAt - firstByteAt;
+      if (
+        sampleCount === probeSample &&
+        bitsPerSecond(progress.bytesReported - startingBytes, elapsed) >= 25_000_000
+      ) {
+        // Keep the original sampler and its warmup boundary for the entire pool.
+        await startWorkers(
+          options,
+          workers,
+          workerTargets.length,
+          Math.min(firstByteAt + sampling.warmupMs, deadline()),
+        );
+        if (workers.size() > connections.final) {
+          connections.final = workers.size();
+          connections.steps.push({ atMs: elapsed, count: workers.size() });
+        }
       }
     }
   } catch (error) {

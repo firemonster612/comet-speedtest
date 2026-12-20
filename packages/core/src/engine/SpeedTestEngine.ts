@@ -162,6 +162,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           idleRttMs: idleResult?.medianMs ?? 0,
           progress: {
             startedAt: nowMs(),
+            connections: diagnostics.connections[phase],
             origins: diagnostics.origins[phase],
             dataLimit: diagnostics.dataLimit[phase],
             bytesReported: 0,
@@ -310,6 +311,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       if (!this.adapter) return await runWorkerPhase({ ...request, emit });
       const { phase, config, signal, loadedLatency, workerTargets } = request;
       request.progress.origins.used = countOrigins(workerTargets);
+      request.progress.connections.start = workerTargets.length;
+      request.progress.connections.final = workerTargets.length;
       return await this.adapter.runPhase({
         phase,
         config,
