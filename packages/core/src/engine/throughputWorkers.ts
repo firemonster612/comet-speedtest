@@ -1,3 +1,4 @@
+import { abortableDelay } from "../shared/abortSignals";
 import { createPreloadedWorker } from "../workers/createWorker";
 import type { WorkerPool } from "../workers/workerPool";
 import { nowMs } from "./lifecycle";
@@ -13,9 +14,13 @@ export async function startWorkers(
 ): Promise<void> {
   const { dataLimit } = options.progress;
   const reportIntervalMs = 25;
+  const gap = Math.min(50, options.idleRttMs / 8);
   for (let worker = options.progress.workers.selected; worker < count; worker++) {
-    const target = options.workerTargets[worker]!;
+    if (worker > 0 && gap > 0 && !dataLimit.reached) {
+      await abortableDelay(gap, options.signal);
+    }
     if (dataLimit.reached) break;
+    const target = options.workerTargets[worker]!;
     const workerId = `${options.phase}-${worker}`;
     const handle = await createPreloadedWorker(
       options.phase === "download"
