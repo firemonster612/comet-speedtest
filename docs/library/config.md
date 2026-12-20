@@ -453,6 +453,11 @@ sets `measuredFromWarmup: true` in that case.
 `maxBytes` and whether the byte cap ended the phase (`reached`). The widget shows
 `content.dataLimitNotice` once if either cap ended a phase.
 
+When either final speed exceeds 1.05 Gbit/s, the widget shows
+`content.highSpeedNote` once below the results. It defaults to "Browser tests
+can underestimate speeds above 1 Gbit/s." Set it to `""` to hide the note.
+It has no effect on the measured speeds.
+
 ### Sampling
 
 Both directions use `test.sampling`. The defaults are:

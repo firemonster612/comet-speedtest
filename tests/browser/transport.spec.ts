@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { uploadFixtureOrigin } from "./uploadFixture";
 
@@ -34,10 +34,15 @@ test("a blocked port leaves a completed, data-limited result with both notices",
   await expect(page.getByText("Stopped early to limit data use.")).toBeVisible();
 });
 
-test("the widget explains a sustained drop in upload receipts", async ({ page }) => {
+async function runUpload(
+  page: Page,
+  receiptBytes: (serverMs: number) => number,
+  highSpeedNote?: string,
+) {
   await page.route("**/comet.config.json", (route) =>
     route.fulfill({
       json: {
+        content: { highSpeedNote },
         targets: {
           download: "/unused",
           upload: uploadFixtureOrigin + "/speedtest/upload",
@@ -60,13 +65,34 @@ test("the widget explains a sustained drop in upload receipts", async ({ page })
   let serverMs = 0;
   await page.route("**/receipts?*", (route) => {
     serverMs += 250;
-    bytes += Math.max(1, 16 - serverMs / 250) * 10000;
+    bytes += receiptBytes(serverMs);
     return route.fulfill({ json: { bytes, serverMs, nowMs: serverMs } });
   });
   await page.goto("http://127.0.0.1:4173/");
   await page.locator('[data-comet="action"]').click();
   await expect(page.getByText("Test complete.")).toBeVisible();
+}
+
+test("the widget explains a sustained drop in upload receipts", async ({ page }) => {
+  await runUpload(page, (serverMs) => Math.max(1, 16 - serverMs / 250) * 10000);
   await expect(
     page.getByText("Speed dropped during the test; showing the sustained rate."),
   ).toBeVisible();
 });
+
+const defaultNote = "Browser tests can underestimate speeds above 1 Gbit/s.";
+for (const [label, text] of [
+  ["default", undefined],
+  ["custom", "For higher speeds, try our desktop test."],
+  ["blank", ""],
+] as const) {
+  test(`the widget handles a ${label} high-speed note`, async ({ page }) => {
+    await runUpload(page, () => 50_000_000, text);
+    await expect(page.locator('[data-comet-metric="upload"]')).toHaveAttribute(
+      "data-comet-value",
+      "1600000000",
+    );
+    await expect(page.getByText(defaultNote)).toHaveCount(text === undefined ? 1 : 0);
+    if (text) await expect(page.getByText(text)).toBeVisible();
+  });
+}

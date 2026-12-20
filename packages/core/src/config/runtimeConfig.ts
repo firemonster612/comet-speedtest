@@ -62,6 +62,7 @@ export interface RuntimeContent {
   completeStatus?: string;
   restrictedNotice?: string;
   dataLimitNotice?: string;
+  highSpeedNote?: string;
 }
 
 export interface RuntimeTargets {

@@ -16,6 +16,7 @@ import { useSpeedTestView } from "../hooks/useSpeedTestView";
 import { useThemeRoot } from "../hooks/useTheme";
 import { CometMark } from "./CometMark";
 import { ErrorNotice } from "./ErrorNotice";
+import { HighSpeedNote } from "./HighSpeedNote";
 import { Signal } from "./Signal";
 import { type FinishedReadings, SpeedTape } from "./SpeedTape";
 import { Button } from "./ui/button";
@@ -228,6 +229,13 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             />
           ) : null}
 
+          {controller.result ? (
+            <HighSpeedNote
+              downloadBps={controller.result.download?.bitsPerSecond ?? 0}
+              uploadBps={controller.result.upload?.bitsPerSecond ?? 0}
+              text={content.highSpeedNote}
+            />
+          ) : null}
           {controller.result && speedDropped(controller.result) ? (
             <p className="ls-subtitle">
               Speed dropped during the test; showing the sustained rate.

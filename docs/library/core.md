@@ -428,6 +428,12 @@ const uploadMbps = toMbps(result.upload);
 megabits, the usual unit for advertised speeds), or by `1_048_576` if you want
 mebibits.
 
+A browser can underestimate multi-gigabit speeds when its network thread
+runs out of CPU time. More workers can share that same thread. To check a
+low reading, compare it with a native test on the same device and path.
+The widget's [high-speed note](config.md#test-knobs) depends only on the final
+speeds. It cannot identify the cause of a low reading.
+
 A `ThroughputResult` carries these readings.
 
 - `bitsPerSecond` divides the change in cumulative bytes by the time between
