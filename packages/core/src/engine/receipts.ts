@@ -17,6 +17,8 @@ interface Receipt {
   bytes: number;
   serverMs: number;
   nowMs: number;
+  /** Download receipts: requests the server registered for this test. */
+  requests?: number;
 }
 
 const pollMs = 250;
@@ -35,16 +37,24 @@ export class Receipts {
   // Align warmup and the chart to client events. Rates always use
   // differences between the original server timestamps.
   private clockOffset = 0;
+  private responses = 0;
 
   constructor(
     private readonly run: MeasurementRun,
     private readonly phase: ThroughputPhase,
+    private readonly url: string,
     private readonly warmupMs: number,
     private readonly startedAt: number,
   ) {}
 
   get failed(): boolean {
+    if (this.failure) return true;
     return this.latest ? this.errors >= 3 : performance.now() >= this.deadline;
+  }
+
+  /** A download response arrived: the server registered its request first. */
+  responded(): void {
+    this.responses += 1;
   }
 
   // A byte or time limit may force browser counting before polling fails.
@@ -59,7 +69,7 @@ export class Receipts {
     };
   }
 
-  async poll(url: string, signal: AbortSignal, idleRttMs: number): Promise<void> {
+  async poll(signal: AbortSignal, idleRttMs: number): Promise<void> {
     const progressAt = performance.now();
     // Receipt requests share the saturated link. Allow for queueing
     // without extending the phase or the overall test budget.
@@ -81,17 +91,21 @@ export class Receipts {
           : Math.min(pollTimeout, Math.ceil(this.deadline - performance.now())),
       });
       let response: Response | undefined;
+      // The server registers a download before it responds, so this many
+      // requests were registered before the poll left.
+      const responded = this.responses;
       try {
-        response = await fetch(url, {
+        response = await fetch(this.url, {
           signal: request.signal,
           cache: "no-store",
         });
         if (!response.ok) throw new Error("Receipt unavailable");
         const receipt: Receipt = await response.json();
         if (this.failed || request.signal.aborted) return;
-        const { bytes, serverMs, nowMs } = receipt;
+        const { bytes, serverMs, nowMs, requests } = receipt;
         const previous = this.latest;
         if (
+          (this.phase === "download" && !Number.isSafeInteger(requests)) ||
           !Number.isSafeInteger(bytes) ||
           bytes < 0 ||
           !Number.isFinite(serverMs) ||
@@ -104,6 +118,12 @@ export class Receipts {
               (bytes > previous.bytes && serverMs === previous.serverMs)))
         ) {
           throw new Error("Invalid receipt");
+        }
+        // A download the server never saw would make its count read low.
+        if ((requests ?? Infinity) < responded) {
+          const atMs = performance.now() - this.startedAt;
+          this.failure = { reason: "registration-mismatch", atMs };
+          return;
         }
         this.errors = 0;
         if (!this.baseline) {

@@ -110,7 +110,9 @@ export interface CountingFallback {
     | "timeout"
     | "invalid-receipt"
     | "no-first-receipt"
-    | "insufficient-receipts";
+    | "insufficient-receipts"
+    /** The server registered fewer download requests than had responded. */
+    | "registration-mismatch";
   status?: number;
   /** Elapsed from phase start to the switch to browser counting. */
   atMs: number;

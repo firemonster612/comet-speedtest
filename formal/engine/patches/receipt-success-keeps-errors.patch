@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -105,7 +105,7 @@ export class Receipts {
-         ) {
-           throw new Error("Invalid receipt");
+@@ -125,7 +125,7 @@ export class Receipts {
+           this.failure = { reason: "registration-mismatch", atMs };
+           return;
          }
 -        this.errors = 0;
 +

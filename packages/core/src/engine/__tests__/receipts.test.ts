@@ -18,6 +18,7 @@ async function measure({
   progressMs = 1,
   sinkMs = 0,
   idleRttMs = 0,
+  registered = 2,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -29,6 +30,8 @@ async function measure({
   progressMs?: number;
   sinkMs?: number;
   idleRttMs?: number;
+  /** Download requests the server reports registered; each worker makes one. */
+  registered?: number;
 }) {
   vi.useFakeTimers();
   const ids = new Set<string | null>();
@@ -64,7 +67,12 @@ async function measure({
     }
     const serverMs = 50_000 + polls * 240;
     const bytes = polls * 300 - (polls === holdAt ? 250 : 0);
-    return Response.json({ bytes, serverMs, nowMs: serverMs + 1 });
+    return Response.json({
+      bytes,
+      serverMs,
+      nowMs: serverMs + 1,
+      requests: registered,
+    });
   });
   vi.stubGlobal(
     "Worker",
@@ -75,6 +83,11 @@ async function measure({
           return;
         const { workerId, target } = command.job;
         ids.add(new URL(target).searchParams.get("cometTest"));
+        const response = {
+          data: { type: "response", workerId },
+        } as MessageEvent<WorkerEvent>;
+        if (phase === "download")
+          setTimeout(() => this.onmessage?.(response), progressMs);
         for (let at = progressMs; at < 8000; at += 500) {
           setTimeout(
             () =>
@@ -304,6 +317,18 @@ it("falls back to browser download counts with a reason", async () => {
         downloadReceiptsStartMs: null,
         downloadCountingFallback: { reason: "no-first-receipt", atMs: 3900 },
         measurementBasis: { download: expect.not.stringContaining("receipts") },
+      },
+    },
+  });
+});
+
+it("falls back when the server registered fewer downloads than responded", async () => {
+  expect(await measure({ phase: "download", registered: 1 })).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "registration-mismatch", atMs: 251 },
       },
     },
   });

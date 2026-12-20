@@ -91,8 +91,9 @@ export async function runWorkerPhase(
     holdbackSpanMs(options.idleRttMs),
     options.phase === "download" ? 0 : undefined,
   );
-  const receipts = endpoint
-    ? new Receipts(run, options.phase, sampling.warmupMs, progress.startedAt)
+  const url = endpoint && withTestId(endpoint, options.runId);
+  const receipts = url
+    ? new Receipts(run, options.phase, url, sampling.warmupMs, progress.startedAt)
     : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
@@ -121,6 +122,7 @@ export async function runWorkerPhase(
     if (event.type === "protocol" && source === "throughput") {
       workerProtocol ??= event.protocol;
     }
+    if (event.type === "response") receipts?.responded();
     if (event.type === "bytes" && event.phase === options.phase) {
       // Each worker has its own time origin. Timestamp arrivals on the main clock.
       const at = nowMs();
@@ -134,13 +136,7 @@ export async function runWorkerPhase(
         firstByteAt = at;
         progress.firstByteAt ??= firstByteAt;
         run.resetClock(firstByteAt);
-        if (endpoint && receipts) {
-          void receipts.poll(
-            withTestId(endpoint, options.runId),
-            wait.signal,
-            options.idleRttMs,
-          );
-        }
+        if (receipts) void receipts.poll(wait.signal, options.idleRttMs);
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
       progress.bytesReported += event.bytes;
