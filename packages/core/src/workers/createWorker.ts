@@ -16,7 +16,7 @@ export interface WorkerHandle {
  * `worker-src 'self'` CSP). Where those URLs cannot resolve (Vite pre-bundling
  * `@comet-speedtest/core` into `/.vite/deps/`, or a bundler that drops worker
  * assets), it uses the build-time inline Blob workers instead. Those sources are
- * a lazy chunk, so production bundles never download them.
+ * a lazy chunk shared with upload preloading.
  */
 export async function createWorker(
   kind: WorkerKind,
@@ -62,7 +62,7 @@ function createUrlWorker(kind: WorkerKind, name: string): Worker {
   }
 }
 
-async function createInlineWorker(
+export async function createInlineWorker(
   kind: WorkerKind,
   name: string,
 ): Promise<Worker | null> {

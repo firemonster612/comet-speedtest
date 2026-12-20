@@ -16,6 +16,7 @@ import { MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createWorker } from "../workers/createWorker";
+import { type UploadPreload, uploadWorkerKind } from "../workers/uploadPreload";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
@@ -79,6 +80,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   latencyTarget: string;
   idleRttMs: number;
   budgetDeadline?: number;
+  uploads?: UploadPreload;
   uploadTransport: "fetch-stream" | "xhr-chunked";
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
@@ -194,14 +196,12 @@ export async function runWorkerPhase(
     for (const [worker, target] of workerTargets.entries()) {
       if (dataLimit.reached) break;
       const workerId = `${options.phase}-${worker}`;
-      const handle = await createWorker(
+      const kind =
         options.phase === "download"
           ? "fetch-stream-download"
-          : options.uploadTransport === "fetch-stream"
-            ? "fetch-stream-upload"
-            : "xhr-chunked-upload",
-        workerId,
-      );
+          : uploadWorkerKind(options.uploadTransport);
+      const handle =
+        options.uploads?.take(kind, workerId) ?? (await createWorker(kind, workerId));
       workers.start(
         workerId,
         handle.worker,

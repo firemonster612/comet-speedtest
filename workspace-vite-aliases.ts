@@ -5,7 +5,7 @@ import type { AliasOptions } from "vite";
 
 const workspaceRoot = fileURLToPath(new URL(".", import.meta.url));
 
-export const workspaceSourceAliases: AliasOptions = [
+export const workspaceWidgetAliases: AliasOptions = [
   // The widget's source stylesheet needs Tailwind: apps that alias it to source
   // add @tailwindcss/vite. Published consumers get the prebuilt dist/styles.css.
   {
@@ -21,6 +21,10 @@ export const workspaceSourceAliases: AliasOptions = [
     find: "@comet-speedtest/widget",
     replacement: resolve(workspaceRoot, "packages/widget/src/index.ts"),
   },
+];
+
+export const workspaceSourceAliases: AliasOptions = [
+  ...workspaceWidgetAliases,
   {
     find: /^@comet-speedtest\/core\/diagnostics$/,
     replacement: resolve(workspaceRoot, "packages/core/src/diagnostics.ts"),

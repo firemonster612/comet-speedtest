@@ -21,6 +21,7 @@ import type {
   Unsubscribe,
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
+import { UploadPreload } from "../workers/uploadPreload";
 import { resolveEngineConfig } from "./engineConfig";
 import { EngineEventBus } from "./eventBus";
 import {
@@ -115,7 +116,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     let idleResult: LatencyResult | null = null;
     let downloadResult: ThroughputPhaseResult | null = null;
     let uploadResult: ThroughputPhaseResult | null = null;
-
+    const uploads = new UploadPreload();
     let outcome: RunOutcome;
     try {
       this.emitEvent({ type: "start", runId, config: this.config });
@@ -165,6 +166,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           config: this.config,
           runId,
           signal,
+          uploads,
           uploadTransport: transport,
           loadedLatency: selection.loadedLatency[phase],
           workerTargets: targets[phase],
@@ -182,6 +184,9 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
 
       if (selection.phases.includes("download")) {
         this.enterPhase("download", signal);
+        if (!this.adapter && transports.actual.upload) {
+          uploads.prepare(transports.actual.upload, targets.upload.length);
+        }
         downloadResult = await this.runThroughput(request("download"));
         diagnostics.stopReason.download = downloadResult.stopReason ?? null;
         diagnostics.workersStarted.download = downloadResult.workersStarted;
@@ -241,6 +246,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         upload: uploadResult,
       });
     } finally {
+      uploads.dispose();
       unlinkSignal();
     }
     this.settleRun(outcome, controller.signal.aborted);
@@ -297,9 +303,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
   ): Promise<LatencyResult> {
     let open = true;
     const emit = (sample: LatencySample): void => {
-      if (open) {
-        this.emitLatency(sample);
-      }
+      if (open) this.emitLatency(sample);
     };
     try {
       return await (this.adapter

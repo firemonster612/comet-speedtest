@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -161,7 +161,6 @@
+@@ -194,7 +194,6 @@
    let thrown: unknown = null;
    try {
      for (const [worker, target] of workerTargets.entries()) {
 -      if (dataLimit.reached) break;
        const workerId = `${options.phase}-${worker}`;
-       const handle = await createWorker(
+       const kind =
          options.phase === "download"
