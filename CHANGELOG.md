@@ -14,7 +14,7 @@
 
 - Download and upload accept ordered URL lists. Round 1 passed 55 of 72 condition-direction pairs on eight HTTP/2 ports, up from 46 on one.
 - Before idle latency, Comet probes all selected origins in parallel with the configured latency method and timeout. A blocked latency port falls back to the first reachable download URL. Diagnostics and the widget flag restricted runs. Round 1 still passed 50 pairs with two ports.
-- Workers cycle through reachable URLs, defaulting to one per reachable origin with a minimum of four and a maximum of 32. Round 2 needed 32 uploads to reach 1 Gbit/s link accuracy at 0.1% loss.
+- Comet chooses 4 to 32 workers during warmup. Set a fixed count to override it. The new `connections` diagnostics record the initial count, final count and changes per direction. Round 2 needed 32 uploads to reach 1 Gbit/s link accuracy at 0.1% loss.
 - Fetch uploads stream from the first request. At 50 Mbit/s and 200 ms RTT, round 1 mean upload rose from 14.9 to 41.3 Mbit/s.
 - The first-byte deadline now allows at least 20 idle RTTs when enabled. Round 2 observed a successful 4.8-second startup at 600 ms RTT.
 - A separate latency origin kept probes off busy connections in round 1, cutting median error against ping from roughly 150 ms to 2 ms.
@@ -22,7 +22,7 @@
 
 ### Breaking TypeScript changes
 
-- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `origins`, `restricted`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
+- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `connections`, `origins`, `restricted`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
 
 - `SpeedTestState` is now a readonly union keyed by `status`. All snapshot
   fields and runtime values stay the same. A complete snapshot requires a

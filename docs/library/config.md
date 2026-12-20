@@ -305,13 +305,20 @@ Comet skips origins that time out or fail at the network or CORS layer for
 this run. It checks again on the next run. If a selected phase loses all its
 origins, the run fails with `target-unreachable`. Otherwise workers cycle
 through the reachable URLs in order. With two URLs and four workers, the
-assignments are A, B, A, B. Each phase defaults to one worker per reachable
-origin, with at least four and at most 32. Set `test.download.workers` or
-`test.upload.workers` to an integer from 1 to 32 to override that count.
+assignments are A, B, A, B. The automatic worker limit is the number of
+reachable origins, with a minimum of four and a maximum of 32.
+
+Each direction starts with up to eight workers. At the first sample at or
+after one second of transfer, Comet adds the remaining workers if the browser
+has reported at least 25 Mbit/s on average. All workers share the same warmup
+and measurement interval. With a median idle RTT of at least 50 ms, or too
+little warmup left after the probe, Comet starts with the full pool because
+startup can hide the line rate. Set `test.download.workers` or
+`test.upload.workers` to an integer from 1 to 32 to fix that direction's count.
 
 `result.diagnostics.origins.download` and `.upload` report the counts
-`advertised`, `reachable` and `used`. A worker override can leave reachable
-origins unused. Only a failed reachability check sets `diagnostics.restricted`.
+`advertised`, `reachable` and `used`. Both automatic and fixed counts can
+leave reachable origins unused. Only a failed reachability check sets `diagnostics.restricted`.
 The widget then displays `content.restrictedNotice` under the result.
 With `test.latency.reachabilityCheck: false`, Comet assumes every origin
 is available.

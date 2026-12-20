@@ -550,7 +550,12 @@ fetch-stream again.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
   `measuredFromWarmup: true` means a byte or time cap left no measured window and the
   estimator used the available warmup data.
-- `workersRequested` / `workersStarted` - parallel worker counts per direction.
+- `connections.download` and `connections.upload` report the initial and final
+  worker counts as `start` and `final`. Each entry in `steps` gives the elapsed
+  warmup time in milliseconds (`atMs`) and new total (`count`). On a retry
+  these describe the last attempt. Multiple workers can share a socket.
+- `workersRequested` is the planned limit per direction. `workersStarted`
+  counts workers that signaled readiness.
 - `capabilityReport` - which browser features were available (streaming, workers,
   abort support). `fetchRequestStreaming` is true only when the browser really
   streams request bodies, so Firefox and Safari report `false` and upload uses
