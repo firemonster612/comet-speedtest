@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Breaking TypeScript change
+
+- `SpeedTestState` is now a readonly union keyed by `status`. All snapshot
+  fields and runtime values stay the same. A complete snapshot requires a
+  result. Failed and aborted snapshots require an error. Update hand-built
+  snapshots to match their status, copy before editing, and use an intersection
+  instead of extending or merging the old interface.
+
 ### Fixed
 
 - **`useSpeedTest`: a kept `start` runs the current engine.** `start` used to

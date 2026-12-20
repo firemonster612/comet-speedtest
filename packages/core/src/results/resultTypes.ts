@@ -204,17 +204,48 @@ export type SpeedTestEvent =
   | { type: "result"; result: SpeedTestResult }
   | { type: "error"; error: SpeedTestError };
 
-export interface SpeedTestState {
-  status: "idle" | "running" | "complete" | "error" | "aborted";
+interface NoRun {
+  runId: null;
+  startedAt: null;
+  phase: null;
+  latestSample: null;
+  latestLatencySample: null;
+}
+
+interface StartedRun {
+  runId: string;
+  startedAt: string;
   phase: SpeedTestPhase | null;
-  runId: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
   latestSample: SpeedSample | null;
   latestLatencySample: LatencySample | null;
-  result: SpeedTestResult | null;
-  error: SpeedTestError | null;
 }
+
+interface Pending {
+  completedAt: null;
+  result: null;
+  error: null;
+}
+
+interface Failure {
+  completedAt: string;
+  result: null;
+  error: SpeedTestError;
+}
+
+/** A snapshot. Invalid selection can fail before the engine starts a run. */
+export type SpeedTestState = Readonly<
+  | (NoRun & Pending & { status: "idle" })
+  | (StartedRun & Pending & { status: "running" })
+  | (StartedRun & {
+      status: "complete";
+      phase: null;
+      completedAt: string;
+      result: SpeedTestResult;
+      error: null;
+    })
+  | ((NoRun | StartedRun) & Failure & { status: "error" })
+  | (StartedRun & Failure & { status: "aborted" })
+>;
 
 export type SpeedTestConfig = RuntimeConfig | NormalizedSpeedTestConfig;
 export type Unsubscribe = () => void;

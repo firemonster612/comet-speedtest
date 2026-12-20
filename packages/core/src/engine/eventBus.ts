@@ -5,7 +5,7 @@ import type {
   SpeedTestSubscriber,
   Unsubscribe,
 } from "../results/resultTypes";
-import { cloneSpeedTestState } from "./runHelpers";
+import { cloneSpeedTestState } from "./lifecycle";
 
 type Listener = (event: SpeedTestEvent) => void;
 

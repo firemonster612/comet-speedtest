@@ -28,7 +28,14 @@ if (!validation.ok) {
 
 const engine = createSpeedTest(config);
 const unsubscribe = engine.subscribe((state, event) => {
-  void state.status;
+  if (state.status === "complete") {
+    void state.result.runId;
+  } else if (state.status === "error" || state.status === "aborted") {
+    void state.error.code;
+  } else {
+    const pending: null = state.result ?? state.error;
+    void pending;
+  }
   void event.type;
 });
 unsubscribe();

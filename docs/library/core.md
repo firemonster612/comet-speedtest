@@ -186,8 +186,11 @@ drive a step indicator. Use `window` for the measured windows behind a phase's
 final number, not for live updates. You do not need events to get the final numbers; the
 outcome carries everything. Events are for showing work in progress.
 
-`engine.getState()` returns a snapshot (`status`, current `phase`, latest sample,
-latest result, latest error) if you prefer to poll instead of subscribe.
+`engine.getState()` and `engine.subscribe()` give you a readonly
+`SpeedTestState` snapshot. Check `status` to narrow the type. A `complete`
+snapshot has a `result`, while `error` and `aborted` have an `error`. Both
+fields are null while idle or running. An invalid phase selection can fail
+before the run starts, so check `runId` for null on an error.
 
 ## React hook
 

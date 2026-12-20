@@ -9,7 +9,7 @@ The production app is for teams that want a deployable, branded speed test page 
 # Instructions
 
 - Never consider any task complete until `pnpm check` passes with zero errors and zero warnings.
-- `pnpm check` runs formatting, strict linting (`oxlint --deny-warnings`), dead-code detection (`knip`), repo guardrails (`scripts/check-guardrails.mjs`, including file-size limits, layer imports, timer/effect/suppression bans, and formal-check sync), typechecking, unit tests, the quick formal checks (`pnpm formal:quick`, TLA-ts), builds, browser tests, and package smoke tests.
+- `pnpm check` runs formatting, strict linting (`oxlint --deny-warnings`), dead-code detection (`knip`), repo guardrails (`scripts/check-guardrails.mjs`, including file-size limits, layer imports, timer/effect/suppression bans, and formal-check sync), typechecking, unit tests, the quick formal checks (`pnpm formal:quick`, TLA-ts and Lean), builds, browser tests, and package smoke tests.
 - Prefer larger architectural changes that improve maintainability, scalability, and code quality over messy workarounds.
 - When changing a file listed in a `formal/<check>/check.json` `covers`, review that check's spec against the change (`docs/formal-verification.md`), run `pnpm formal` (needs Java), and re-sync with `node scripts/update-formal-sync.mjs <check>`.
 - Keep the runtime verification guide (located via `agent-ready/guide-path.sh`) up to date whenever user-facing flows change.

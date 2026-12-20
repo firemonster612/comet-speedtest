@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { formalChecks, hashFileSha256 } from "./formal-sync-config.mjs";
+import { inspectSources } from "./guardrail-source.mjs";
 import { latestRelease, publishedPackages, VERSION } from "./release.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,9 +29,10 @@ const files = SOURCE_ROOTS.flatMap((dir) => collectFiles(resolve(root, dir)));
 
 checkFileSizes(files);
 checkSuppressions(files);
-checkRawTimers(files);
-checkRawEffects(files);
-checkLayerImports(files);
+const sources = inspectSources(root, files);
+checkRawTimers(sources);
+checkRawEffects(sources);
+checkLayerImports(sources);
 checkFormalSync();
 checkReleaseVersion();
 
@@ -138,13 +140,10 @@ function checkRawTimers(sourceFiles) {
   ]);
   const baseline = baselines.rawTimers ?? {};
   const seen = new Set();
-  const pattern = /\b(?:setTimeout|setInterval)\s*\(/g;
-
-  for (const { rel, content } of sourceFiles) {
-    if (rel.startsWith("scripts/") || allowed.has(rel)) {
+  for (const { rel, timers: count } of sourceFiles) {
+    if (allowed.has(rel)) {
       continue;
     }
-    const count = [...content.matchAll(pattern)].length;
     if (rel in baseline) {
       seen.add(rel);
       if (count < baseline[rel]) {
@@ -175,9 +174,7 @@ function checkRawTimers(sourceFiles) {
 function checkRawEffects(sourceFiles) {
   const baseline = baselines.effects ?? {};
   const seen = new Set();
-  const pattern = /\buse(?:Layout)?Effect\s*\(/g;
-
-  for (const { rel, content } of sourceFiles) {
+  for (const { rel, effects: count } of sourceFiles) {
     if (
       !rel.startsWith("apps/") &&
       !rel.startsWith("packages/widget/src/") &&
@@ -185,7 +182,6 @@ function checkRawEffects(sourceFiles) {
     ) {
       continue;
     }
-    const count = [...content.matchAll(pattern)].length;
     if (rel in baseline) {
       seen.add(rel);
       if (count < baseline[rel]) {
@@ -211,15 +207,16 @@ function checkRawEffects(sourceFiles) {
 }
 
 function checkLayerImports(sourceFiles) {
-  const importPattern = /(?:from\s+|import\s*\(\s*)["']([^"']+)["']/g;
-
-  for (const { rel, content } of sourceFiles) {
-    if (rel.startsWith("scripts/")) {
-      continue;
-    }
-    for (const match of content.matchAll(importPattern)) {
-      const specifier = match[1];
-      if (rel.startsWith("packages/core/src/config/") && !specifier.startsWith("./")) {
+  for (const { rel, imports } of sourceFiles) {
+    for (const specifier of imports) {
+      const target =
+        specifier.startsWith(".") || isAbsolute(specifier)
+          ? relative(root, resolve(root, dirname(rel), specifier)).replaceAll("\\", "/")
+          : specifier;
+      if (
+        rel.startsWith("packages/core/src/config/") &&
+        !target.startsWith("packages/core/src/config/")
+      ) {
         violations.push(
           `${rel}: core's config module cannot import "${specifier}". Config is the lowest layer; import only its own modules.`,
         );
@@ -227,7 +224,8 @@ function checkLayerImports(sourceFiles) {
       if (
         rel.startsWith("packages/core/src/") &&
         (specifier.startsWith("@comet-speedtest/widget") ||
-          specifier.includes("/apps/"))
+          target.startsWith("packages/widget/") ||
+          target.startsWith("apps/"))
       ) {
         violations.push(
           `${rel}: packages/core cannot import "${specifier}". Core must stay UI-agnostic.`,
@@ -236,7 +234,7 @@ function checkLayerImports(sourceFiles) {
       if (
         rel.startsWith("apps/production/src/") &&
         (specifier === "@comet-speedtest/core/testing" ||
-          specifier.includes("/playground/"))
+          target.startsWith("apps/playground/"))
       ) {
         violations.push(
           `${rel}: apps/production cannot import "${specifier}". Use production package exports only.`,
@@ -251,8 +249,9 @@ function checkLayerImports(sourceFiles) {
         );
       }
       if (
-        (rel.startsWith("apps/") || rel.startsWith("packages/widget/src/")) &&
-        /packages\/(?:core|widget)\/src\//.test(specifier)
+        (rel.startsWith("apps/") && target.startsWith("packages/widget/src/")) ||
+        ((rel.startsWith("apps/") || rel.startsWith("packages/widget/src/")) &&
+          target.startsWith("packages/core/src/"))
       ) {
         violations.push(
           `${rel}: do not import "${specifier}" by path; import the "@comet-speedtest/*" package.`,
@@ -269,10 +268,10 @@ function checkLayerImports(sourceFiles) {
       }
       if (
         rel === "packages/core/src/index.ts" &&
-        (specifier.includes("syntheticAdapter") ||
-          specifier.includes("./testing") ||
-          specifier.includes("./diagnostics") ||
-          specifier.includes("./react"))
+        (target.includes("syntheticAdapter") ||
+          target.startsWith("packages/core/src/testing") ||
+          target.startsWith("packages/core/src/diagnostics") ||
+          target.startsWith("packages/core/src/react"))
       ) {
         violations.push(
           `${rel}: root @comet-speedtest/core must not re-export "${specifier}" (ADR 0001). Export it on /diagnostics, /react, or /testing instead.`,
