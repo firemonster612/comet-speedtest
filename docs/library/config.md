@@ -266,6 +266,25 @@ each cross-origin endpoint.
   connections. In round 1, median absolute error against simultaneous ping
   fell from about 150 ms to 2 ms.
 
+### Upload receipts
+
+Set `targets.uploadReceipts` to the receipt URL on the latency origin, for
+example `https://probe.example.com/speedtest/upload/receipts`. All upload
+ports must share a counter. Comet adds `cometTest=<runId>` to every upload
+and receipt URL. The ID encodes 16 random bytes as 22 unpadded base64url characters.
+
+During upload the client polls every 250 ms with at most one request in
+flight. Return a non-cacheable JSON object such as
+`{"bytes":420000,"serverMs":1340,"nowMs":1343}`. Count payload bytes as
+they arrive. Both timestamps use the server's monotonic clock in milliseconds.
+`serverMs` marks the last read. Return 400 for malformed IDs and an empty
+404 for unknown or expired IDs. Allow the same browser origins as the probes.
+
+The rate uses differences in bytes and read timestamps. Three consecutive
+errors, including 404s, switch the whole estimate to the worker timeline.
+Comet also uses worker counts if the endpoint is absent or the phase ends
+before a usable pair arrives.
+
 ### Reachability and restricted results
 
 Before idle latency, Comet probes each distinct origin needed for the run
@@ -410,9 +429,8 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
   waits for the greater of this value (default 3000 ms) and 20 times the
   median idle RTT. Without an idle reading it uses the configured value.
   Zero disables the watchdog.
-- `maxDurationMs` defaults to `null`. Allow at least
-  `(warmupWindowCount + 1) * samplesPerWindow * intervalMs` for one measured
-  window. The default sampling schedule takes 18 seconds per phase.
+- `maxDurationMs` defaults to `null`. Set it to impose an earlier deadline
+  than `test.sampling.capMs`. Allow time for startup, warmup and a measured bin.
 - `maxBytes` defaults to 1,000,000,000 bytes per phase. If
   `navigator.connection.saveData` is true or `navigator.connection.type` is
   `"cellular"`, the default drops to 250,000,000 bytes. An explicit number
@@ -431,13 +449,26 @@ requires a measured window.
 `maxBytes` and whether the cap ended the phase (`reached`). The widget shows
 `content.dataLimitNotice` once if either cap ended a phase.
 
-Other settings include the sampling schedule and latency probes.
+### Sampling
 
-- `test.sampling` - `method` (`"steady-state"` by default, or `"percentile"`),
-  `intervalMs` (500 ms), `samplesPerWindow` (2), `measuredWindowCount` (16),
-  `warmupWindowCount` (2), `percentile` (75, used with `"percentile"`),
-  `includePartialWindowAtLeastRatio`.
-- `test.latency` - `idleRequests`, `loadedIntervalMs`, `timeoutMs`, `method`
+Both directions use `test.sampling`. The defaults are:
+
+| Field           | Default | Meaning                                                                    |
+| --------------- | ------- | -------------------------------------------------------------------------- |
+| `intervalMs`    | 500     | Bin duration                                                               |
+| `warmupMs`      | 3000    | Initial time excluded from the estimate, rounded up to whole bins          |
+| `minMeasuredMs` | 500     | Minimum elapsed measurement time before testing stability                  |
+| `stableBins`    | 3       | Number of recent cumulative estimates to compare                           |
+| `tolerance`     | 0.007   | Maximum difference from the latest estimate as a fraction of that estimate |
+| `capMs`         | 8000    | Deadline from phase start, including startup and transport retries         |
+
+The earliest stable stop at the defaults is 4.5 seconds. A downward slope
+more than 1.96 standard errors below zero with a fitted drop greater than 5%
+of the mean keeps the phase going to the cap. A byte limit can end it sooner.
+
+### Latency
+
+- `test.latency` - `idleRequests` (default 5), `loadedIntervalMs`, `timeoutMs`, `method`
   (`"HEAD"` or `"GET"`; with `"GET"` each probe's response body is cancelled once
   its headers arrive, so probes don't compete with the throughput phases),
   `enabled` (latency phase on by default), and

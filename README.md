@@ -2,7 +2,9 @@
 
 Browser-first internet speed test toolkit and deployable web app.
 
-Comet separates measurement from UI: `@comet-speedtest/core` handles multi-worker throughput measurement, steady-state estimation, idle and loaded latency (median, IQM, jitter), bufferbloat grading, and connection quality scoring, while the production app gives you a branded static site configured through a single JSON file.
+`@comet-speedtest/core` measures throughput and latency, grades bufferbloat and scores connection quality. The production app builds a branded static site from a single JSON file.
+
+See [Known limits](docs/library/core.md#known-limits) for what packet loss, high latency, CPU limits and temporary speed boosts can do to a result.
 
 ## Pick your path
 

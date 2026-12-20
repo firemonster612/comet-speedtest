@@ -14,7 +14,6 @@
       "fallbackChunkSizeBytes": 16777216
     },
     "latency": {
-      "idleRequests": 8,
       "loadedIntervalMs": 750,
       "timeoutMs": 2500,
       "method": "HEAD"

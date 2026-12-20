@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Shorter measurements
+
+- Idle latency now uses five probes. Each direction measures bytes over time after a 3-second warmup. Three cumulative estimates within 0.7% can end the phase at 4.5 seconds. A significant decline keeps it running to the 8-second cap.
+- Set `targets.uploadReceipts` to count incoming bytes at the server. Three consecutive receipt errors switch to client counting. The local mock advertises receipts.
+- Diagnostics include `stopReason` per direction and `uploadCounting`. The widget flags drops over 10% on time-limited results.
+- **Breaking config change.** Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).
+- Throughput results no longer include `method` or `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
+
 ### Transport and data use
 
 - Download and upload accept ordered URL lists. Round 1 passed 55 of 72 condition-direction pairs on eight HTTP/2 ports, up from 46 on one.
@@ -10,11 +18,11 @@
 - Fetch uploads stream from the first request. At 50 Mbit/s and 200 ms RTT, round 1 mean upload rose from 14.9 to 41.3 Mbit/s.
 - The first-byte deadline now allows at least 20 idle RTTs when enabled. Round 2 observed a successful 4.8-second startup at 600 ms RTT.
 - A separate latency origin kept probes off busy connections in round 1, cutting median error against ping from roughly 150 ms to 2 ms.
-- The default sampling schedule stays at 18 seconds per phase. Round 2's 30-second trial averaged 3.06 GB per run. The default cap is 1 GB per phase, or 250 MB on cellular or Save-Data connections. Set `maxBytes` to override it or `null` to opt out. If the cap ends warmup early, Comet reports the available data and sets `measuredFromWarmup`.
+- Round 2's 30-second trial averaged 3.06 GB per run. The default cap is 1 GB per phase, or 250 MB on cellular or Save-Data connections. Set `maxBytes` to override it or `null` to opt out. If the cap ends warmup early, Comet reports the available data and sets `measuredFromWarmup`.
 
 ### Breaking TypeScript changes
 
-- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `origins`, `restricted` and `dataLimit`.
+- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `origins`, `restricted`, `dataLimit`, `stopReason` and `uploadCounting`.
 
 - `SpeedTestState` is now a readonly union keyed by `status`. All snapshot
   fields and runtime values stay the same. A complete snapshot requires a

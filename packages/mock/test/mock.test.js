@@ -232,7 +232,7 @@ describe("mock endpoints", () => {
     }
   });
 
-  test("an upload the client aborts mid-body ends quietly", async () => {
+  test("a receipt counts bytes before an aborted upload finishes", async () => {
     const root = await mkdtemp(resolve(tmpdir(), "comet-mock-abort-"));
     let middleware;
     cometMockEndpoints({ root }).configureServer({
@@ -248,13 +248,8 @@ describe("mock endpoints", () => {
     const closed = new Promise((resolveClosed) => {
       serverRequestClosed = resolveClosed;
     });
-    let serverReceived;
-    const received = new Promise((resolveReceived) => {
-      serverReceived = resolveReceived;
-    });
     const server = createServer((request, response) => {
-      request.once("close", serverRequestClosed);
-      request.once("data", serverReceived);
+      if (request.method === "POST") request.once("close", serverRequestClosed);
       middleware(request, response, (error) => nextCalls.push(error));
     });
 
@@ -265,17 +260,23 @@ describe("mock endpoints", () => {
       const client = httpRequest({
         host: "127.0.0.1",
         port: server.address().port,
-        path: "/speedtest/upload",
+        path: "/speedtest/upload?cometTest=BBBBBBBBBBBBBBBBBBBBBA",
         method: "POST",
         headers: { "content-length": String(1024 * 1024) },
       });
       client.on("error", () => {});
       client.write(new Uint8Array(64 * 1024));
-      await received;
+      const url = `http://127.0.0.1:${server.address().port}/speedtest/upload/receipts?cometTest=BBBBBBBBBBBBBBBBBBBBBA`;
+      let bytes = 0;
+      for (let attempt = 0; attempt < 20 && bytes < 65536; attempt++) {
+        const response = await fetch(url);
+        if (response.ok) bytes = (await response.json()).bytes;
+      }
       client.destroy();
       await closed;
       await nextMacrotask();
 
+      assert.equal(bytes, 65536);
       assert.deepEqual(nextCalls, []);
     } finally {
       server.close();

@@ -190,8 +190,10 @@ latency samples, phase completion, final result, and run errors. You do not need
 events to get the final numbers; the outcome carries those. Events are for
 showing work in progress.
 
-Throughput defaults to the `steady-state` estimator over 1-second windows (2
-warmup, 16 measured), which rejects PowerBoost spikes and transient micro-drops.
+Comet measures bytes over elapsed time after a 3-second warmup. Each phase
+stops when three cumulative estimates agree within 0.7% or after 8 seconds.
+A significant downward trend keeps the phase running to the cap.
+Set `targets.uploadReceipts` to count bytes received at the server.
 Latency results include `medianMs`, `iqmMs` (interquartile mean), `p95Ms`, and
 `jitterMs`.
 

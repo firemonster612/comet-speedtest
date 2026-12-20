@@ -426,21 +426,16 @@ const uploadMbps = toMbps(result.upload);
 
 `bitsPerSecond` is bits per second. Divide by `1_000_000` for Mbps (decimal
 megabits, the usual unit for advertised speeds), or by `1_048_576` if you want
-mebibits. Do not confuse this with `bytesTransferred`, which is the total bytes
-moved during the phase, not a rate.
+mebibits.
 
-A `ThroughputResult` carries:
+A `ThroughputResult` carries these readings.
 
-- `bitsPerSecond` - the headline rate, computed by the configured `method`
-  (`"steady-state"` by default, or `"percentile"` at the configured `percentile`).
-- `bytesTransferred` - total bytes moved during the phase.
-- `durationMs` - measured duration.
-- `method?` - which estimator produced `bitsPerSecond` (`"steady-state"` or
-  `"percentile"`).
-- `percentile` - configured percentile (used when `method` is `"percentile"`,
-  default 75).
-- `sampleIntervalMs`, `samplesPerWindow`, `measuredWindowCount`,
-  `warmupWindowCount` - the sampling parameters the run used.
+- `bitsPerSecond` uses all measured bytes divided by elapsed measurement time,
+  converted to bits per second. A byte limit reached during warmup uses the available data.
+- `bytesTransferred` and `durationMs` total the sampled intervals, including
+  warmup. Server-counted uploads cover the interval between receipt readings.
+- `sampleIntervalMs` is the nominal bin width. Each window holds one sample.
+  `measuredWindowCount` and `warmupWindowCount` give actual counts.
 - `samples?` and `windows?` - the raw per-sample and per-window data. These are
   optional. They are present when raw samples are kept and absent (or stripped)
   otherwise.
@@ -538,6 +533,13 @@ fetch-stream again. When the retry fails too, the problem was not the transport
 (a server error, for example), so nothing is remembered and the next run tries
 fetch-stream again.
 
+- `stopReason.download` and `stopReason.upload` are `stable`, `cap`, `trend`,
+  `dataLimit` or `null` for a phase without a completed measurement. A
+  `trend` stop reached the time cap after a significant decline. When a
+  `trend` or `cap` result drops more than 10% between the first and last
+  thirds, the widget shows a single drop notice.
+- `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
+  and `client` otherwise.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
@@ -868,6 +870,17 @@ const selection = await selectTarget({
 `@comet-speedtest/core/diagnostics` exports `detectCapabilities`, `resolveTransports`,
 `aggregateLatency`, `percentile`, and `buildWindows` for callers building their
 own measurement flow. Most apps never need them.
+
+## Known limits
+
+- Lossy gigabit uploads can read low because the browser uses the operating
+  system's loss-based congestion control. At 1 Gbit/s with 1% packet loss,
+  upload measured 42% low even with 64 connections.
+- Client CPU and the browser receive path limit multi-gigabit downloads.
+  Our VM reached about 2.5 to 3.9 Gbit/s.
+- An ISP speed boost that lasts longer than the test appears as the measured rate.
+- Very high round-trip times, such as geostationary satellite links, can
+  require more time than the phase cap allows and produce low readings.
 
 ## Common mistakes
 
