@@ -32,6 +32,9 @@ runMeasurementWorker("start-download", async (job, runtime) => {
     fetch(`${urlPrefix}${Date.now()}-${++seq}`, {
       cache: "no-store",
       signal: runtime.signal,
+    }).then((response) => {
+      runtime.post({ type: "response", workerId: job.workerId });
+      return response;
     });
 
   let nextFetch: Promise<Response> | null = null;

@@ -806,7 +806,13 @@ function stubNetwork(trace: TraceLine[], network: Network) {
       }
       const serverMs = 200 * i;
       trace.push({ k: "receipt", r: serverMs, p, a: received });
-      return Response.json({ bytes: received, serverMs, nowMs: serverMs + 1 });
+      // The scripted workers report no responses, so no registrations are owed.
+      return Response.json({
+        bytes: received,
+        serverMs,
+        nowMs: serverMs + 1,
+        requests: 0,
+      });
     }
     const idle = trace.some(({ k }) => k === "phase-start");
     trace.push({ k: idle ? "idle" : "probe", r: 1, p: id(url) });

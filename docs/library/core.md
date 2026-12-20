@@ -578,6 +578,8 @@ fetch-stream again.
     Other failures give `network`, `timeout` or `invalid-receipt`.
   - `insufficient-receipts` means a byte or time limit ended the phase before
     Comet had a usable pair of readings for the final measurement.
+  - `registration-mismatch` means a download receipt reported fewer
+    registered requests than had responded, so the server missed a download.
 - `downloadReceiptsStartMs` and `uploadReceiptsStartMs` measure time from
   phase start to the first successful receipt, or `null` if none arrived.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`

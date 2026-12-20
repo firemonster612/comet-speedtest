@@ -298,7 +298,13 @@ Set `targets.downloadReceipts` to a download counter on the latency origin,
 for example `https://probe.example.com/speedtest/download/receipts`. Comet
 adds `cometTest=<runId>` to every download request and polls the counter
 exactly as it polls [upload receipts](#upload-receipts), with the same
-response, startup grace, error and fallback rules.
+response, startup grace, error and fallback rules. Each download receipt also
+carries `requests`, the number of this test's download requests the server
+registered, for example `{"bytes":420000,"serverMs":1340,"nowMs":1343,"requests":6}`.
+Register a request before sending its response. If a receipt reports fewer
+requests than had responded before Comet sent the poll, the server missed a
+download and would count low, so Comet switches to browser counts with
+`registration-mismatch`.
 
 Count what reached the client's sockets on every download origin: bytes the
 client acknowledged in order plus data it acknowledged selectively (SACK).

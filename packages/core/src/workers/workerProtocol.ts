@@ -51,4 +51,6 @@ export type WorkerEvent =
       ok: boolean;
     }
   | { type: "protocol"; workerId: string; protocol: string }
+  /** A download request got its response, so the server has registered it. */
+  | { type: "response"; workerId: string }
   | { type: "error"; workerId: string; error: { message: string; name?: string } };
