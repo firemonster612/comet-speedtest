@@ -333,9 +333,7 @@ export async function runWorkerPhase(
       }),
     );
   }
-  if (thrown) {
-    throw thrown;
-  }
+  if (thrown) throw thrown;
   if (allWorkersFailed()) {
     throw throughputErrors[0] ?? new Error(`${options.phase} workers failed`);
   }
