@@ -335,6 +335,8 @@ missing or probes are disabled on HTTPS.
 
 - HTTP/1.1 allows up to six parallel connections per origin. Four bulk
   origins can supply up to 24 connections with an explicit worker count.
+- Automatic downloads use one connection per 10 ms of idle RTT, and at least
+  four or one per origin. Automatic uploads use up to 24 HTTP/1.1 connections.
 - HTTP/2 and HTTP/3 multiplex workers on one connection per origin. A single
   HTTP/2 origin still gets four workers by default.
 - On a mixed set, workers take turns across URLs, skipping origins at their

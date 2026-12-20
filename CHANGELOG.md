@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Comet plans up to six connections per HTTP/1.1 origin and one per HTTP/2 or HTTP/3 origin. Automatic HTTP/1.1 uploads start with XHR. Diagnostics include the connection plan and upload counting basis.
+- Comet plans up to six connections per HTTP/1.1 origin and one per HTTP/2 or HTTP/3 origin. Automatic HTTP/1.1 uploads start with XHR and use up to 24 connections. Diagnostics include the connection plan and upload counting basis.
 - Automatic byte limits now scale to six seconds at the warmup rate, from 1 GB to 10 GB per phase by default. Set `autoMaxBytes` to change the ceiling. Save-Data and cellular keep the 250 MB limit. Explicit `maxBytes` settings still take precedence.
 
 - Fixed a 0.6.0 bug where some download workers started after measurement began. Comet bundles worker scripts with the app and shares a Blob URL per worker kind. Sites that block Blob workers can still use the emitted files.

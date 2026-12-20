@@ -152,11 +152,12 @@ export function planPhases(
 }
 
 /**
- * Assigns a phase's workers to its reachable URLs. Uploads use every socket in
- * the origins' budget: the browser's send buffer and loss-based congestion
- * control cap each upload socket, and an XHR socket idles while the server
- * answers. Downloads add one socket per 10 ms of idle RTT, since the server
- * fills a short path with a few flows.
+ * Assigns a phase's workers to its reachable URLs. Uploads use up to 24
+ * sockets of the origins' budget: the browser's send buffer and loss-based
+ * congestion control cap each upload socket, and an XHR socket idles while the
+ * server answers. More overran shallow queues in the farm. Downloads add one
+ * socket per 10 ms of idle RTT, since the server fills a short path with a few
+ * flows.
  */
 export function planWorkers(
   config: NormalizedSpeedTestConfig,
@@ -168,7 +169,9 @@ export function planWorkers(
   const plans = diagnostics.connections[phase];
   const budget = plans.reduce((sum, plan) => sum + sockets(plan.protocol), 0);
   const forPath =
-    phase === "upload" ? budget : Math.min(budget, Math.ceil(idleRttMs / 10));
+    phase === "upload"
+      ? Math.min(budget, 24)
+      : Math.min(budget, Math.ceil(idleRttMs / 10));
   const count =
     plans.length === 0
       ? 0
