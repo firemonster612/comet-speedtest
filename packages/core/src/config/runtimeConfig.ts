@@ -61,6 +61,7 @@ export interface RuntimeContent {
   runningStatus?: string;
   completeStatus?: string;
   restrictedNotice?: string;
+  speedDropNotice?: string;
   dataLimitNotice?: string;
   highSpeedNote?: string;
   longPathNote?: string;

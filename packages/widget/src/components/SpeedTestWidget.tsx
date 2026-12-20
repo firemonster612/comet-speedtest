@@ -236,10 +236,10 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
               text={content.highSpeedNote}
             />
           ) : null}
-          {controller.result && speedDropped(controller.result) ? (
-            <p className="ls-subtitle">
-              Speed dropped during the test; showing the sustained rate.
-            </p>
+          {content.speedDropNotice &&
+          controller.result &&
+          speedDropped(controller.result) ? (
+            <p className="ls-subtitle">{content.speedDropNotice}</p>
           ) : null}
           {controller.result?.diagnostics.longPath &&
           Date.parse(controller.result.completedAt) -

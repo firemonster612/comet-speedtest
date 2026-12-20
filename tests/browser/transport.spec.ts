@@ -37,12 +37,12 @@ test("a blocked port leaves a completed, data-limited result with both notices",
 async function runUpload(
   page: Page,
   receiptBytes: (serverMs: number) => number,
-  highSpeedNote?: string,
+  content: Record<string, string | undefined>,
 ) {
   await page.route("**/comet.config.json", (route) =>
     route.fulfill({
       json: {
-        content: { highSpeedNote },
+        content,
         targets: {
           download: "/unused",
           upload: uploadFixtureOrigin + "/speedtest/upload",
@@ -73,12 +73,20 @@ async function runUpload(
   await expect(page.getByText("Test complete.")).toBeVisible();
 }
 
-test("the widget explains a sustained drop in upload receipts", async ({ page }) => {
-  await runUpload(page, (serverMs) => Math.max(1, 16 - serverMs / 250) * 10000);
-  await expect(
-    page.getByText("Speed dropped during the test; showing the sustained rate."),
-  ).toBeVisible();
-});
+const defaultDrop = "Speed dropped during the test; showing the sustained rate.";
+for (const [label, text] of [
+  ["default", undefined],
+  ["custom", "Upload speed fell."],
+  ["blank", ""],
+] as const) {
+  test(`the widget handles a ${label} speed drop notice`, async ({ page }) => {
+    await runUpload(page, (serverMs) => Math.max(1, 16 - serverMs / 250) * 10000, {
+      speedDropNotice: text,
+    });
+    await expect(page.getByText(defaultDrop)).toHaveCount(text === undefined ? 1 : 0);
+    if (text) await expect(page.getByText(text)).toBeVisible();
+  });
+}
 
 const defaultNote = "Browser tests can underestimate speeds above 1 Gbit/s.";
 for (const [label, text] of [
@@ -87,7 +95,7 @@ for (const [label, text] of [
   ["blank", ""],
 ] as const) {
   test(`the widget handles a ${label} high-speed note`, async ({ page }) => {
-    await runUpload(page, () => 50_000_000, text);
+    await runUpload(page, () => 50_000_000, { highSpeedNote: text });
     await expect(page.locator('[data-comet-metric="upload"]')).toHaveAttribute(
       "data-comet-value",
       "1600000000",

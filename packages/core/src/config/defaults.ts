@@ -62,6 +62,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
       "Some test ports were blocked on this network, so this test used fewer connections. Your line may be faster than shown.",
     longPathNote:
       "Long-latency connection: this test took longer to measure accurately.",
+    speedDropNotice: "Speed dropped during the test; showing the sustained rate.",
     dataLimitNotice: "Stopped early to limit data use.",
     highSpeedNote: "Browser tests can underestimate speeds above 1 Gbit/s.",
   },

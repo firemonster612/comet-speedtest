@@ -19,7 +19,7 @@ All 48 low-latency trials used the final build. Of the 39 long-path trials, 33 u
 
 - Comet sends five idle latency probes and normally measures each direction between the first and last arrivals after a 3-second warmup. Stable speeds can finish a phase in 4.5 seconds. The usual phase limit is 8 seconds from the first payload byte, with a 12-second ceiling including setup.
 - Set [`targets.uploadReceipts`](docs/library/config.md#upload-receipts) to measure bytes received by the server. After the first receipt, three consecutive errors switch counting back to the client. When the whole-test deadline cuts an upload short, Comet can use receipt bins after the first 2 seconds. The local mock supports receipts.
-- `diagnostics.stopReason` distinguishes stable speeds (`stable`), the whole-test deadline (`budget`), the phase limit (`cap`), a decline that kept the phase running until its limit (`trend`) and the byte cap (`dataLimit`). The widget flags drops over 10% on time-limited results.
+- `diagnostics.stopReason` distinguishes stable speeds (`stable`), the whole-test deadline (`budget`), the phase limit (`cap`), a decline that kept the phase running until its limit (`trend`) and the byte cap (`dataLimit`). The widget shows `content.speedDropNotice` for drops over 10% on time-limited results.
 - A steady average alone no longer ends a phase. Comet keeps measuring if the standard deviation of the measured rates exceeds 5% of their mean. `diagnostics.variability` reports this for each direction.
 - Above 50 ms median idle latency, Comet sets `diagnostics.longPath` and allows more time. The widget shows `content.longPathNote` only if such a run takes longer than 15 seconds.
 - If either speed exceeds 1.05 Gbit/s, the widget shows one note about browser limits. Customize `content.highSpeedNote` or set it to `""` to hide it. See [Known limits](docs/library/core.md#known-limits) for conditions that can skew a reading.
@@ -58,7 +58,8 @@ The rate changed every 4 seconds. Both downloads passed the three live runs but 
 ### Breaking changes
 
 - Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).
-- Throughput results drop `method` and `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
+- Every upload URL now carries `?cometTest=<id>`, even without upload receipts. Allow this query parameter on your upload endpoint.
+- The public `SamplingMethod` type is gone. Throughput results drop `method` and `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
 - Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics need `origins`, `restricted`, `longPath`, `variability`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
 - `SpeedTestState` is a readonly union keyed by `status`. Complete snapshots require a result. Failed and aborted snapshots require an error. Copy snapshots before editing and use an intersection to extend the type.
 

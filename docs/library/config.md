@@ -458,6 +458,14 @@ When either final speed exceeds 1.05 Gbit/s, the widget shows
 can underestimate speeds above 1 Gbit/s." Set it to `""` to hide the note.
 It has no effect on the measured speeds.
 
+When median idle RTT exceeds 50 ms and the run takes longer than 15 seconds,
+the widget shows `content.longPathNote`. It defaults to "Long-latency connection: this test took longer to measure accurately."
+
+If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
+more than 10% from the first to the last third of its measured bins, the widget
+shows `content.speedDropNotice` once. It defaults to "Speed dropped during the test; showing the sustained rate."
+Set either message to `""` to hide it.
+
 ### Sampling
 
 Both directions use `test.sampling`. The defaults are:
@@ -488,9 +496,10 @@ The whole-test budget starts at Go and includes reachability and idle probes.
 It is 14.6 seconds up to 50 ms median idle RTT, then adds 150 ms per extra
 millisecond of RTT through 80 ms and 40 ms per millisecond thereafter.
 Comet reserves 550 ms for scheduling and displaying the result. Upload gets
-one extra second in the split and any unused download time. The budget can only shorten a phase. Without a
-successful idle probe, the original phase limits apply. Browser stalls can
-still delay the result.
+one extra second in the split and any unused download time. Even if probes
+time out, each phase keeps its first-byte allowance from request dispatch.
+The phase limits always apply. Comet skips the whole-test budget if every
+idle probe fails. Browser stalls can still delay the result.
 
 When the budget cuts a server-counted upload, the result uses the total
 bytes and duration after the first two seconds of receipt bins. Missed polls
