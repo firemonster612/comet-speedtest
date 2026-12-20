@@ -2,6 +2,10 @@
 
 ## 0.6.0 - 2026-12-20
 
+### Known shortfall in this release
+
+With the server's default 8 bulk ports, uploads on lossy paths read about 55% low at 50 Mbit/s with 80 ms RTT and 1% loss, and at 300 Mbit/s with 200 ms RTT and 0.1% loss. Fixed in 0.6.1, which adds automatic connection scaling up to 32 bulk ports.
+
 ### Shorter speed tests
 
 - A typical run takes about 15 seconds. Comet sends five idle latency probes, then measures each direction between the first and last arrivals after a 3-second warmup. Stable speeds can finish a phase in 4.5 seconds. The usual limit is 8 seconds from the first payload byte, with extra time for long round trips and a 12-second ceiling including setup.
