@@ -925,7 +925,12 @@ own measurement flow. Most apps never need them.
 - Lossy gigabit uploads can read low because the browser uses the operating
   system's loss-based congestion control. At 1 Gbit/s with 1% packet loss,
   upload measured 42% low even with 64 connections.
-- Above about 3.7 Gbit/s down and 2.5 Gbit/s up per CPU core (measured on a 2.5 GHz Zen 5 core at 0 ms RTT), the browser's own network thread is the limit, not the line. Extra browser cores don't raise it. The limit depends on the browser: Firefox 142 measured 36% lower down and 10% lower up than Chromium at 5 Gbit/s.
+- On fast lines the browser's own network thread can be the limit, not the
+  line. On a 10 Gbit/s line with 0 ms RTT and TCP offloads on, Chromium 141
+  measured HTTPS over HTTP/2 at 7.8 to 9.3 Gbit/s down and about 4.5 Gbit/s
+  up. Plain HTTP/1.1 uploaded 9.4 Gbit/s on the same line. The limits
+  depend on the browser: on an earlier rig with offloads off, Firefox 142
+  measured 36% lower down and 10% lower up than Chromium at 5 Gbit/s.
 - An ISP speed boost that lasts longer than the test appears as the measured rate.
 - Downloads on long, lossy paths can read high. The browser can only read data
   that arrived in order. After a loss, later data waits in the receiver's kernel
