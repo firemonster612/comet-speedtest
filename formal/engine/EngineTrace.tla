@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Each worker reports one byte. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
+CONSTANTS SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -37,12 +37,13 @@ BaseWidth == IF ReceiptShape = 0 THEN 100 ELSE 500
 Width == IF 2*IdleRttMs > BaseWidth THEN 2*IdleRttMs ELSE BaseWidth
 Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
+Late == IF SilentUpload = 1 /\ IdleRttMs = 0 THEN 1 ELSE 0
 Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
-Bytes == IF TimedOut THEN 0 ELSE Started-Silent
+Bytes == IF TimedOut THEN 0 ELSE Started-Silent+Late
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
 \* A time cap can cut the last bin short.
-BaseCap == IF Silent = 1 THEN 1400 ELSE IF ReceiptShape # 0 THEN 3500 ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
+BaseCap == IF Silent = 1 THEN (IF SilentUpload = 1 THEN 4000 ELSE 2400) ELSE IF ReceiptShape # 0 THEN 3500 ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
 WarmMs == IF ReceiptShape # 0 THEN 500 ELSE 100 * Warmup
 WarmEnd == ((WarmMs+Width-1) \div Width)*Width
 Cap == IF WarmEnd < BaseCap /\ WarmEnd + 10*IdleRttMs > BaseCap
@@ -142,6 +143,13 @@ ReceiptEvents ==
   Tick(1) \o Tick(2) \o Tick(3) \o Tick(4) \o Tick(5) \o Tick(6) \o Tick(7)
   \o [i \in 1..(IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,"upload")]
 
+\* A late POST reports after 27 full ticks. Its data still counts.
+ClientEvents(p) ==
+  IF Late = 1 THEN [i \in 1..27 |-> Value("sample",p,3)]
+                   \o <<Value("bytes",p,4)>>
+                   \o [i \in 28..Samples |-> Value("sample",p,4)]
+  ELSE [i \in 1..Samples |-> Value("sample",p,Bytes)]
+
 PhaseStart(e) ==
   IF Len(Reachable) = 0 THEN Unexpected
   ELSE CASE e.p = "idle-latency" ->
@@ -149,7 +157,7 @@ PhaseStart(e) ==
                           Value("latency-sample", e.p, IdleRttMs)>>
          [] e.p \in Throughput ->
               <<e>> \o Transfers(e.p)
-              \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE [i \in 1..Samples |-> Value("sample", e.p, Bytes)]
+              \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE ClientEvents(e.p)
               \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)])
          [] OTHER -> <<e>>
 
@@ -176,11 +184,14 @@ Flags ==
   \cup (IF Limited THEN {"limit"} ELSE {})
   \cup (IF ReceiptShape = 0 /\ Warmup >= Samples THEN {"warmup"} ELSE {})
 
-\* The fourth worker dispatches 150 ms late and sends no bytes. Hold
-\* complete measurement bins until it leaves the selected pool.
+\* Dispatch the fourth worker 150 ms late. Its deadline only bounds
+\* warmup. An upload delivered at 2710 ms misses the first measured bin.
 WorkerReport ==
-  LET wait == 150 + (IF 4*IdleRttMs > 500 THEN 4*IdleRttMs ELSE 500)
-  IN IF Silent = 1 THEN <<[Obs("workers",4,"") EXCEPT !.a = 3],
+  LET wait == 150 + (IF SilentUpload = 1
+                     THEN IF 12*IdleRttMs > 2500 THEN 12*IdleRttMs ELSE 2500
+                     ELSE IF 8*IdleRttMs > 1000 THEN 8*IdleRttMs ELSE 1000)
+  IN IF Silent = 1 THEN <<Value("late","",Late), Value("silent","",1-Late),
+                          [Obs("workers",4,"") EXCEPT !.a = 3],
                           Value("warm","",(wait+Width-1) \div Width)>> ELSE <<>>
 
 Observed(o) ==

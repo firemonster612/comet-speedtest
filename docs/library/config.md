@@ -297,10 +297,12 @@ each origin and the same `test.latency.method` and `test.latency.timeoutMs`
 for all requests (HEAD and 2500 ms by default). Any HTTP response proves
 connectivity, including a 405 from a POST-only endpoint.
 
-When at least one worker has delivered data, Comet drops silent workers
-after the longer of 500 ms or four idle round trips from dispatch. The
-first measured bin must start after every remaining worker has delivered
-data. The phase watchdog still applies when no worker has delivered data.
+Warmup waits for each worker's first payload, up to the phase budget.
+Downloads allow at least one second or eight idle round trips from dispatch,
+whichever is longer. Uploads allow at least 2.5 seconds or twelve idle
+round trips to account for preflight and the first POST. A slow worker
+keeps running after that wait. A worker that never delivers by the end
+of the phase reports a recoverable error if its deadline passed.
 
 If the latency origin is blocked, idle and loaded latency use the first
 reachable download URL. An upload-only run uses the first reachable upload

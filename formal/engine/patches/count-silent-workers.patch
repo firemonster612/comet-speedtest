@@ -1,11 +1,12 @@
 diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engine/workerStartup.ts
 --- a/packages/core/src/engine/workerStartup.ts
 +++ b/packages/core/src/engine/workerStartup.ts
-@@ -53,6 +53,7 @@
+@@ -54,7 +54,7 @@
+   }
+
+   finish(start: number | undefined, at: number, errors: Error[]): void {
+-    this.counts.measured = this.arrivals.filter(
++    this.counts.measured = this.pending.size + this.arrivals.filter(
+       (time) => time <= (start ?? -Infinity),
+     ).length;
      for (const [id, deadline] of this.pending) {
-       if (at < deadline) continue;
-       this.pending.delete(id);
-+      this.counts.measured++;
-       this.pool.drop(id);
-       if (!this.pending.size) this.run.workerStart = at;
-     }

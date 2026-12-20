@@ -49,8 +49,8 @@ function result(
         upload: { maxBytes: null, reached: false },
       },
       workers: {
-        download: { selected: 1, measured: 1 },
-        upload: { selected: 1, measured: 1 },
+        download: { selected: 1, measured: 1, late: 0 },
+        upload: { selected: 1, measured: 1, late: 0 },
       },
       workersRequested: { download: 1, upload: 1 },
       workersStarted: { download: 1, upload: 1 },

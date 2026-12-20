@@ -566,8 +566,10 @@ fetch-stream again.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
   `measuredFromWarmup: true` means a byte or time cap left no measured window and the
   estimator used the available warmup data.
-- `workers.download` and `workers.upload` report `selected` (assigned slots) and
-  `measured` (workers that delivered a nonzero payload).
+- `workers.download` and `workers.upload` report `selected` (assigned slots),
+  `measured` (workers with data by the start of the first measured window)
+  and `late` (first payload after the worker deadline). A late worker can
+  count as measured if the ordinary warmup was longer than its deadline.
 - `workersRequested` / `workersStarted` - parallel worker counts per direction.
 - `capabilityReport` - which browser features were available (streaming, workers,
   abort support). `fetchRequestStreaming` is true only when the browser really

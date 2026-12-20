@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Fixed a 0.6.0 bug where some download workers started after measurement began. Comet bundles worker scripts with the app and shares a Blob URL per worker kind. Sites that block Blob workers can still use the emitted files.
-- Once traffic starts, Comet waits for each selected worker to deliver bytes or time out before measuring. Diagnostics report selected and measured worker counts for each direction.
+- Warmup waits for the first bytes from each worker within the phase budget. Slow workers keep running after the wait. Diagnostics report selected, measured and late worker counts for each direction.
 
 ## 0.6.0 - 2026-12-20
 

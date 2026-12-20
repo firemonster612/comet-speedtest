@@ -133,7 +133,10 @@ export interface SpeedTestDiagnostics {
     ThroughputPhase,
     { maxBytes: number | null; reached: boolean; measuredFromWarmup?: boolean }
   >;
-  workers: Record<ThroughputPhase, { selected: number; measured: number }>;
+  workers: Record<
+    ThroughputPhase,
+    { selected: number; measured: number; late: number }
+  >;
   workersRequested: Record<ThroughputPhase, number>;
   workersStarted: Record<ThroughputPhase, number>;
   capabilityReport: CapabilityReport;

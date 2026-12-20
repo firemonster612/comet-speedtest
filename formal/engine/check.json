@@ -390,31 +390,61 @@
       "kind": "mutation",
       "change": "Time the worker from construction instead of dispatch.",
       "patch": "patches/drop-before-dispatch.patch",
-      "scenario": "a stalled worker gets half a second from dispatch"
+      "scenario": "a stalled download gets one second from dispatch"
     },
     {
       "kind": "mutation",
-      "change": "Drop a silent worker before the half-second floor.",
+      "change": "Omit the one-second download wait.",
       "patch": "patches/omit-worker-floor.patch",
-      "scenario": "a stalled worker gets half a second from dispatch"
+      "scenario": "a stalled download gets one second from dispatch"
     },
     {
       "kind": "mutation",
-      "change": "Give distant workers fewer than four round trips.",
+      "change": "Give distant downloads only four round trips.",
       "patch": "patches/omit-worker-rtt.patch",
-      "scenario": "a distant worker gets four round trips from dispatch"
+      "scenario": "a distant download gets eight round trips from dispatch"
     },
     {
       "kind": "mutation",
-      "change": "Count expired workers as measured.",
+      "change": "Count silent workers as measured.",
       "patch": "patches/count-silent-workers.patch",
-      "scenario": "a stalled worker gets half a second from dispatch"
+      "scenario": "a stalled download gets one second from dispatch"
     },
     {
       "kind": "mutation",
       "change": "Measure bins that overlap a pending worker.",
       "patch": "patches/include-worker-ramp.patch",
-      "scenario": "a stalled worker gets half a second from dispatch"
+      "scenario": "a stalled download gets one second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Skip the 2.5 second upload allowance.",
+      "patch": "patches/omit-upload-floor.patch",
+      "scenario": "a late upload still contributes after the wait"
+    },
+    {
+      "kind": "mutation",
+      "change": "Give distant uploads only eight round trips.",
+      "patch": "patches/omit-upload-rtt.patch",
+      "scenario": "a distant upload gets twelve round trips from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Omit the late payload count.",
+      "patch": "patches/forget-late-upload.patch",
+      "scenario": "a late upload still contributes after the wait"
+    },
+    {
+      "kind": "mutation",
+      "change": "Omit the error for a silent worker.",
+      "patch": "patches/omit-stalled-error.patch",
+      "scenario": "a stalled download gets one second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Count an upload that first sent data after measurement began.",
+      "patch": "patches/late-in-measured.patch",
+      "scenario": "a late upload still contributes after the wait"
     }
   ]
 }

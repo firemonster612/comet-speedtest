@@ -1,60 +1,65 @@
 import type { SpeedTestDiagnostics, ThroughputPhase } from "../results/resultTypes";
 import type { MeasurementRun } from "../sampling/measurementRun";
-import type { WorkerPool } from "../workers/workerPool";
 
-// Request dispatch is not payload delivery. Until a worker transfers bytes,
-// keep it out of the measured count and hold the measurement boundary.
+// A deadline bounds the wait for the first payload. A slow connection can
+// still contribute after that point, particularly after upload preflight.
 export class WorkerStartup {
   private readonly pending = new Map<string, number>();
+  private readonly arrivals: number[] = [];
   private readonly timeout: number;
-  private firstPayload?: number;
+  private started = -Infinity;
 
   constructor(
-    private readonly pool: WorkerPool,
     private readonly counts: SpeedTestDiagnostics["workers"][ThroughputPhase],
     private readonly run: MeasurementRun,
+    phase: ThroughputPhase,
     idleRttMs: number,
   ) {
-    this.timeout = Math.max(500, Math.ceil(4 * idleRttMs));
-    counts.selected = counts.measured = 0;
+    this.timeout =
+      phase === "download"
+        ? Math.max(1000, Math.ceil(8 * idleRttMs))
+        : Math.max(2500, Math.ceil(12 * idleRttMs));
+    counts.selected = counts.measured = counts.late = 0;
   }
 
   select(id: string, at: number): void {
     this.counts.selected++;
     this.pending.set(id, at + this.timeout);
-    this.run.workerStart = Infinity;
+    this.updateBoundary();
   }
 
   dispatch(id: string, at: number): void {
-    if (this.pending.has(id)) this.pending.set(id, at + this.timeout);
-  }
-
-  payload(id: string, at: number): boolean {
     const deadline = this.pending.get(id);
-    if (deadline === undefined) return true;
-    // The existing phase watchdog governs a wholly silent pool. Never drop
-    // the whole pool while waiting for the first working connection.
-    this.firstPayload ??= at;
-    const late = at > this.firstPayload && at > deadline;
+    if (deadline === undefined || at >= deadline) return;
+    this.pending.set(id, at + this.timeout);
+    this.updateBoundary();
+  }
+
+  payload(id: string, at: number): void {
+    const deadline = this.pending.get(id);
+    if (deadline === undefined) return;
+    this.arrivals.push(at);
+    if (at > deadline) this.counts.late++;
+    this.started = Math.max(this.started, Math.min(at, deadline));
     this.pending.delete(id);
-    if (late) this.pool.drop(id);
-    else this.counts.measured++;
-    if (!this.pending.size) this.run.workerStart = at;
-    return !late;
+    this.updateBoundary();
   }
 
-  nextDeadline(): number {
-    return this.firstPayload === undefined
-      ? Infinity
-      : Math.min(...this.pending.values());
+  failed(id: string): void {
+    if (this.pending.delete(id)) this.updateBoundary();
   }
 
-  expire(at: number): void {
+  private updateBoundary(): void {
+    this.run.workerStart = Math.max(this.started, ...this.pending.values());
+  }
+
+  finish(start: number | undefined, at: number, errors: Error[]): void {
+    this.counts.measured = this.arrivals.filter(
+      (time) => time <= (start ?? -Infinity),
+    ).length;
     for (const [id, deadline] of this.pending) {
-      if (at < deadline) continue;
-      this.pending.delete(id);
-      this.pool.drop(id);
-      if (!this.pending.size) this.run.workerStart = at;
+      if (at >= deadline)
+        errors.push(new Error(`${id}: no payload before the phase ended`));
     }
   }
 }

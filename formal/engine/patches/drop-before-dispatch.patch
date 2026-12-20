@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engine/workerStartup.ts
 --- a/packages/core/src/engine/workerStartup.ts
 +++ b/packages/core/src/engine/workerStartup.ts
-@@ -26,7 +26,7 @@
-   }
+@@ -30,7 +30,7 @@
 
    dispatch(id: string, at: number): void {
--    if (this.pending.has(id)) this.pending.set(id, at + this.timeout);
-+    if (false) this.pending.set(id, at + this.timeout);
+     const deadline = this.pending.get(id);
+-    if (deadline === undefined || at >= deadline) return;
++    if (true) return;
+     this.pending.set(id, at + this.timeout);
+     this.updateBoundary();
    }
-
-   payload(id: string, at: number): boolean {
