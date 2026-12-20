@@ -1,8 +1,9 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+index 13c07d8..5f1a834 100644
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -15,7 +15,6 @@
-   const reportIntervalMs = 25;
+@@ -20,7 +20,6 @@ export async function startWorkers(
+       : undefined;
    for (let worker = options.progress.workers.selected; worker < count; worker++) {
      const target = options.workerTargets[worker]!;
 -    if (dataLimit.reached) break;

@@ -1,9 +1,10 @@
 diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
+index bdf9f38..a7df849 100644
 --- a/packages/core/src/engine/phaseTargets.ts
 +++ b/packages/core/src/engine/phaseTargets.ts
-@@ -78,7 +78,7 @@
-       const capacity = plan.protocol === "http/1.1" ? 6 : 1;
-       if (plan.connections < capacity) plan.connections++;
+@@ -88,7 +88,7 @@ function assignWorkers(urls: string[], count: number, plans: Connection[]) {
+       const plan = byOrigin.get(origin(url))!;
+       if (plan.connections < sockets(plan.protocol)) plan.connections++;
        else if (fillConnections) continue;
 -      workerTargets.push(url);
 +      workerTargets.push(urls[0]!);
