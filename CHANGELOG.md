@@ -11,9 +11,10 @@ On links that fluctuate sharply, a short test can read 7% to 10% high or low dep
 ### Shorter speed tests
 
 - With up to 50 ms of idle latency, a test takes 15 seconds or less. Higher latency can stretch the test to about 30 seconds on satellite connections. Across the live runs, the median was [median] seconds, the 95th percentile was [p95] seconds and [share] took longer than 15 seconds.
-- Comet sends five idle latency probes, then measures each direction between the first and last arrivals after a 3-second warmup. Stable speeds can finish a phase in 4.5 seconds. The usual phase limit is 8 seconds from the first payload byte, with a 12-second ceiling including setup.
-- Set [`targets.uploadReceipts`](docs/library/config.md#upload-receipts) to measure bytes received by the server. After the first receipt, three consecutive errors switch counting back to the client. The local mock supports receipts.
+- Comet sends five idle latency probes and normally measures each direction between the first and last arrivals after a 3-second warmup. Stable speeds can finish a phase in 4.5 seconds. The usual phase limit is 8 seconds from the first payload byte, with a 12-second ceiling including setup.
+- Set [`targets.uploadReceipts`](docs/library/config.md#upload-receipts) to measure bytes received by the server. After the first receipt, three consecutive errors switch counting back to the client. When the whole-test deadline cuts an upload short, Comet can use receipt bins after the first 2 seconds. The local mock supports receipts.
 - `diagnostics.stopReason` distinguishes stable speeds (`stable`), the whole-test deadline (`budget`), the phase limit (`cap`), a decline that kept the phase running until its limit (`trend`) and the byte cap (`dataLimit`). The widget flags drops over 10% on time-limited results.
+- A steady average alone no longer ends a phase. Comet keeps measuring if the standard deviation of the measured rates exceeds 5% of their mean. `diagnostics.variability` reports this for each direction.
 - Above 50 ms median idle latency, Comet sets `diagnostics.longPath` and allows more time. The widget shows `content.longPathNote` only if such a run takes longer than 15 seconds.
 - If either speed exceeds 1.05 Gbit/s, the widget shows one note about browser limits. Customize `content.highSpeedNote` or set it to `""` to hide it. See [Known limits](docs/library/core.md#known-limits) for conditions that can skew a reading.
 
@@ -27,7 +28,7 @@ On links that fluctuate sharply, a short test can read 7% to 10% high or low dep
 
 - Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).
 - Throughput results drop `method` and `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
-- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics need `origins`, `restricted`, `longPath`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
+- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics need `origins`, `restricted`, `longPath`, `variability`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
 - `SpeedTestState` is a readonly union keyed by `status`. Complete snapshots require a result. Failed and aborted snapshots require an error. Copy snapshots before editing and use an intersection to extend the type.
 
 ### Fixed
