@@ -62,7 +62,6 @@ export interface RuntimeContent {
   completeStatus?: string;
   restrictedNotice?: string;
   dataLimitNotice?: string;
-  clientLimitedNotice?: string;
 }
 
 export interface RuntimeTargets {

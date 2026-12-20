@@ -33,7 +33,6 @@ export function createRunDiagnostics(input: {
 }): SpeedTestDiagnostics {
   const { config, selection, selectedThroughputPhases, capabilities } = input;
   return {
-    clientLimited: { download: false, upload: false },
     stopReason: { download: null, upload: null },
     uploadCounting: "client",
     uploadReceiptsStartMs: null,

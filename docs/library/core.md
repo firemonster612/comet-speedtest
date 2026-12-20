@@ -541,14 +541,6 @@ fetch-stream again.
   `trend` stop reached the time cap after a significant decline. When a
   `trend` or `cap` result drops more than 10% between the first and last
   thirds, the widget shows a single drop notice.
-- `clientLimited.download` and `clientLimited.upload` flag likely browser
-  bottlenecks. Comet checks how worker progress messages arrive and how the
-  load changes latency. Downloads also need an even split of bytes across
-  workers. A warning leaves the measured speed unchanged.
-  The check needs multiple active workers and sustained traffic of at least
-  1 Gbit/s. A short byte cap can leave too few reports. A clear flag means
-  there was insufficient evidence of a device limit. Browsers do not expose
-  network process CPU time, so this is a heuristic.
 - `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
   and `client` otherwise.
 - `uploadReceiptsStartMs` measures time from upload phase start to the

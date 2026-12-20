@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { ClientPressure } from "../clientPressure";
+import { ClientPressure } from "./clientPressure";
 
 function reports({ delay = 0, secondBytes = 4_000_000, interval = 25 } = {}) {
   const pressure = new ClientPressure(25);

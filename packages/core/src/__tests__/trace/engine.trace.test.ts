@@ -192,7 +192,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         });
       }
       if (event.type === "result") {
-        const { restricted, dataLimit, stopReason, uploadCounting, clientLimited } =
+        const { restricted, dataLimit, stopReason, uploadCounting } =
           event.result.diagnostics;
         const limit = dataLimit[this.network.phase];
         if (uploadCounting === "server") {
@@ -210,9 +210,6 @@ class EngineRecorder implements DeterministicPhaseAdapter {
           ps: [
             stopReason[this.network.phase] ?? "missing",
             uploadCounting,
-            clientLimited.download || clientLimited.upload
-              ? "device-limit"
-              : "device-clear",
             ...(restricted ? ["restricted"] : []),
             ...(limit.reached ? ["limit"] : []),
             ...(limit.measuredFromWarmup ? ["warmup"] : []),

@@ -173,7 +173,6 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         this.enterPhase("download", signal);
         downloadResult = await this.runThroughput(request("download"));
         diagnostics.stopReason.download = downloadResult.stopReason ?? null;
-        diagnostics.clientLimited.download = downloadResult.clientLimited ?? false;
         diagnostics.workersStarted.download = downloadResult.workersStarted;
         diagnostics.httpProtocol.download = downloadResult.httpProtocol ?? null;
         diagnostics.errors.push(...downloadResult.workerErrors);
@@ -192,7 +191,6 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         );
         diagnostics.stopReason.upload = uploadResult.stopReason ?? null;
         diagnostics.uploadReceiptsStartMs = uploadResult.uploadReceiptsStartMs ?? null;
-        diagnostics.clientLimited.upload = uploadResult.clientLimited ?? false;
         if (uploadResult.uploadCounting === "server") {
           diagnostics.uploadCounting = "server";
           diagnostics.measurementBasis.upload = "server upload receipts";

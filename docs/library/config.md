@@ -453,11 +453,6 @@ sets `measuredFromWarmup: true` in that case.
 `maxBytes` and whether the byte cap ended the phase (`reached`). The widget shows
 `content.dataLimitNotice` once if either cap ended a phase.
 
-If Comet detects a device bottleneck in either direction, the widget shows
-`content.clientLimitedNotice` once. The default is "This device limited the
-test. Your line may be faster." Read `diagnostics.clientLimited.download`
-and `diagnostics.clientLimited.upload` to see which direction triggered it.
-
 ### Sampling
 
 Both directions use `test.sampling`. The defaults are:

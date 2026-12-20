@@ -10,7 +10,6 @@
     "packages/core/src/config/selection.ts",
     "packages/core/src/transport/registry.ts",
     "packages/core/src/engine/uploadReceipts.ts",
-    "packages/core/src/sampling/clientPressure.ts",
     "packages/core/src/sampling/measurementRun.ts",
     "packages/core/src/sampling/steadyState.ts"
   ],
@@ -115,12 +114,6 @@
     }
   ],
   "codePatches": [
-    {
-      "kind": "mutation",
-      "patch": "patches/client-limit-without-evidence.patch",
-      "scenario": "workers skip the blocked origin after idle latency",
-      "change": "A short, byte-capped transfer reports a device limit."
-    },
     {
       "kind": "mutation",
       "change": "Every worker uses the first reachable origin.",

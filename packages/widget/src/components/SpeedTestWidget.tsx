@@ -233,9 +233,6 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
               Speed dropped during the test; showing the sustained rate.
             </p>
           ) : null}
-          {diagnostics && Object.values(diagnostics.clientLimited).some(Boolean) ? (
-            <p className="ls-subtitle">{content.clientLimitedNotice}</p>
-          ) : null}
           {controller.result?.diagnostics.restricted ? (
             <p className="ls-subtitle">{content.restrictedNotice}</p>
           ) : null}

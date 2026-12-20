@@ -1,5 +1,5 @@
-import type { ThroughputPhase } from "../results/resultTypes";
-import type { ByteEvent } from "./sampleCollector";
+import type { ThroughputPhase } from "../../results/resultTypes";
+import type { ByteEvent } from "../sampleCollector";
 
 interface WorkerTiming {
   first: number;

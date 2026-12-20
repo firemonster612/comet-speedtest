@@ -157,10 +157,8 @@ PhaseEnd(o) ==
                          \o Tail(o)
      ELSE <<Value(e.k, e.p, ResultBytes)>> \o Tail(o)
 
-\* The scripted workers report one byte apiece. Neither a blocked port nor a
-\* data cap is evidence of client saturation in either direction.
 Flags ==
-  {"device-clear", IF Client THEN "client" ELSE "server",
+  {IF Client THEN "client" ELSE "server",
    IF ReceiptShape = 0 THEN StopReason(Limited,TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
   \cup (IF Blocked = {} THEN {} ELSE {"restricted"})
   \cup (IF Limited THEN {"limit"} ELSE {})

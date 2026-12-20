@@ -104,12 +104,6 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
   },
   {
     section: "content",
-    key: "clientLimitedNotice",
-    label: "Device limit notice",
-    kind: "string",
-  },
-  {
-    section: "content",
     key: "dataLimitNotice",
     label: "Data limit notice",
     kind: "string",

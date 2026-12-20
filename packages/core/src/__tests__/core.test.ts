@@ -171,10 +171,6 @@ describe("@comet-speedtest/core engine integration", () => {
       loadedLatency: { download: false, upload: false },
     });
     expect(result.diagnostics.workersRequested).toEqual({ download: 4, upload: 0 });
-    expect(result.diagnostics.clientLimited).toEqual({
-      download: false,
-      upload: false,
-    });
   });
 
   it("honors per-call upload-only selection without requiring download streaming", async () => {

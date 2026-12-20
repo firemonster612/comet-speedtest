@@ -12,7 +12,6 @@ import type {
   ThroughputPhase,
   ThroughputResult,
 } from "../results/resultTypes";
-import { ClientPressure } from "../sampling/clientPressure";
 import { MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
@@ -25,7 +24,6 @@ import { UploadReceipts, withTestId } from "./uploadReceipts";
 
 export interface ThroughputPhaseResult {
   throughput: ThroughputResult;
-  clientLimited?: boolean;
   stopReason?: StopReason | null;
   uploadCounting?: "client" | "server";
   uploadReceiptsStartMs?: number | null;
@@ -111,8 +109,12 @@ export async function runWorkerPhase(
     : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
-  const workers = new WorkerPool((event) => handleWorkerEvent(event, "throughput"));
-  const loadedLatency = new WorkerPool((event) => handleWorkerEvent(event, "latency"));
+  const workers = new WorkerPool((event) => {
+    handleWorkerEvent(event, "throughput");
+  });
+  const loadedLatency = new WorkerPool((event) => {
+    handleWorkerEvent(event, "latency");
+  });
 
   function handleWorkerEvent(
     event: WorkerEvent,
@@ -141,7 +143,6 @@ export async function runWorkerPhase(
         }
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
-      pressure.record(event, at);
       progress.bytesReported += event.bytes;
       if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
         dataLimit.reached = true;
@@ -166,7 +167,6 @@ export async function runWorkerPhase(
   const throughputConfig = options.config.test[options.phase];
   const reportIntervalMs = 25;
   let firstByteAt: number | undefined;
-  const pressure = new ClientPressure(reportIntervalMs);
   let sampleCount = 0;
   let workersStarted = 0;
   let readyThroughputWorkers = 0;
@@ -333,7 +333,9 @@ export async function runWorkerPhase(
       }),
     );
   }
-  if (thrown) throw thrown;
+  if (thrown) {
+    throw thrown;
+  }
   if (allWorkersFailed()) {
     throw throughputErrors[0] ?? new Error(`${options.phase} workers failed`);
   }
@@ -360,12 +362,6 @@ export async function runWorkerPhase(
     options.emit.window(window);
   }
 
-  result.clientLimited = pressure.limited(
-    options.phase,
-    result.throughput.bitsPerSecond,
-    options.idleRttMs,
-    result.loadedLatency?.medianMs ?? null,
-  );
   return result;
 }
 
