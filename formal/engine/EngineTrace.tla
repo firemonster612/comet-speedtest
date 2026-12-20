@@ -83,7 +83,7 @@ Received(i) ==
                           ELSE 380 + (i-7)*55
     [] ReceiptShape = 3 -> 500*i + 5*i*(i+1)
     [] ReceiptShape = 4 -> IF i <= 5 THEN <<50,120,190,220,250>>[i] ELSE 50*i
-    [] ReceiptShape = 5 /\ i >= 11 -> 50*i + 1
+    [] ReceiptShape = 5 -> 50*i + (IF i >= 2 THEN 2 ELSE 0) + (IF i >= 11 THEN 1 ELSE 0)
     [] OTHER -> 50*i
 Poll(i) ==
   IF i \in ReceiptErrors THEN Obs("404",i,ReceiptPhase)

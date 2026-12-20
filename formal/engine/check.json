@@ -372,14 +372,14 @@
     {
       "kind": "mutation",
       "patch": "patches/no-budget.patch",
-      "scenario": "the run budget precedes stability and skips four receipt bins",
+      "scenario": "the run budget precedes stability and averages whole receipt bins",
       "change": "Ignore the run deadline when the rate also meets the stability rule."
     },
     {
       "kind": "mutation",
-      "patch": "patches/clip-skip-zero.patch",
-      "scenario": "the run budget precedes stability and skips four receipt bins",
-      "change": "Include the first two seconds of receipt bins in a budget-limited upload."
+      "patch": "patches/clip-uses-window.patch",
+      "scenario": "the run budget precedes stability and averages whole receipt bins",
+      "change": "A budget-clipped upload reports the shifted rate window instead of whole server bins."
     },
     {
       "kind": "mutation",
