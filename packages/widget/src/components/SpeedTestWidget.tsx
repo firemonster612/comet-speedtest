@@ -279,6 +279,9 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           content.longPathNote ? (
             <p className="ls-subtitle">{content.longPathNote}</p>
           ) : null}
+          {result?.diagnostics.lossLimited && content.lossLimitedNote ? (
+            <p className="ls-subtitle">{content.lossLimitedNote}</p>
+          ) : null}
           {result?.diagnostics.restricted ? (
             <p className="ls-subtitle">{content.restrictedNotice}</p>
           ) : null}

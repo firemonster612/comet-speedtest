@@ -65,6 +65,7 @@ export interface RuntimeContent {
   dataLimitNotice?: string;
   highSpeedNote?: string;
   longPathNote?: string;
+  lossLimitedNote?: string;
 }
 
 export interface RuntimeTargets {

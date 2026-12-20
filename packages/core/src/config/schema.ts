@@ -116,6 +116,12 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
   },
   {
     section: "content",
+    key: "lossLimitedNote",
+    label: "Packet loss note",
+    kind: "string",
+  },
+  {
+    section: "content",
     key: "speedDropNotice",
     label: "Speed drop notice",
     kind: "string",

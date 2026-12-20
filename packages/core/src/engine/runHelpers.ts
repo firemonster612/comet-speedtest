@@ -4,7 +4,7 @@ import {
   type NormalizedTestSelectionConfig,
 } from "../config";
 import { defaultMaxBytes } from "../config/defaults";
-import { gradeBufferbloat } from "../results/bufferbloat";
+import { gradeBufferbloat, uploadLossLimited } from "../results/bufferbloat";
 import type {
   CapabilityReport,
   LatencyResult,
@@ -100,6 +100,7 @@ export function createRunDiagnostics(input: {
     fallbackReasons: [],
     restricted: false,
     longPath: false,
+    lossLimited: false,
     variability: { download: null, upload: null },
     origins: {
       download: { advertised: 0, reachable: 0, used: 0 },
@@ -152,6 +153,7 @@ export function buildSuccessResult(ctx: {
     underDownloadLoad: ctx.download?.loadedLatency ?? null,
     underUploadLoad: ctx.upload?.loadedLatency ?? null,
   };
+  ctx.diagnostics.lossLimited = uploadLossLimited(latency);
   return {
     runId: ctx.runId,
     startedAt: ctx.startedAt,

@@ -555,6 +555,10 @@ fetch-stream again.
 - `budget` marks a phase shortened by the whole-test deadline. `longPath`
   is true above 50 ms median idle latency. On these paths the widget shows
   `content.longPathNote` only if the run exceeded 15 seconds.
+- `lossLimited` is true when upload latency stayed within 3% of idle latency.
+  A loss-based sender at link capacity fills the bottleneck queue, so a flat
+  latency means packet loss set the upload speed. The widget then shows
+  `content.lossLimitedNote`.
 - `variability.download` and `variability.upload` report the population
   coefficient of variation `cv` of the final measured bin rates. A value
   above 0.05 sets `variable`. An unmeasured direction is `null`. With no
@@ -921,9 +925,13 @@ own measurement flow. Most apps never need them.
   upload measured 42% low even with 64 connections.
 - Above about 3.7 Gbit/s down and 2.5 Gbit/s up per CPU core (measured on a 2.5 GHz Zen 5 core at 0 ms RTT), the browser's own network thread is the limit, not the line. Extra browser cores don't raise it. The limit depends on the browser: Firefox 142 measured 36% lower down and 10% lower up than Chromium at 5 Gbit/s.
 - An ISP speed boost that lasts longer than the test appears as the measured rate.
-- On a bursty connection, a short download can read high. Replaying 12 tests at
-  50 Mbit/s and 200 ms RTT gave estimates above expected payload throughput
-  by 3% to 13%.
+- Downloads on long, lossy paths can read high. The browser can only read data
+  that arrived in order. After a loss, later data waits in the receiver's kernel
+  until the retransmission fills the gap. At 200 ms RTT behind a 50 ms queue,
+  the server's own TCP counters showed wire bytes growing at the line rate,
+  while in-order bytes grew 6% to 14% faster as about 1 second of held-back
+  data drained during the measured window. Readings were 2% to 8% high at
+  50 Mbit/s and 300 Mbit/s.
 - Very high round-trip times, such as geostationary satellite links, can
   require more time than the phase cap allows and produce low readings.
 

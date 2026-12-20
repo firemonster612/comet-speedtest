@@ -490,6 +490,12 @@ It has no effect on the measured speeds.
 When median idle RTT exceeds 50 ms and the run takes longer than 15 seconds,
 the widget shows `content.longPathNote`. It defaults to "Long-latency connection: this test took longer to measure accurately."
 
+When the upload raised median latency by less than 3% over idle, it never
+filled the bottleneck queue, so packet loss rather than the line set its speed.
+Comet sets `diagnostics.lossLimited` and the widget shows
+`content.lossLimitedNote`. It defaults to "Packet loss limited the upload speed
+on this connection."
+
 If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
 more than 10% from the first to the last third of its measured bins, the widget
 shows `content.speedDropNotice` once. It defaults to "Speed dropped during the test; showing the sustained rate."

@@ -39,6 +39,7 @@ function result(
       fallbackReasons: [],
       restricted: false,
       longPath: false,
+      lossLimited: false,
       variability: { download: null, upload: null },
       origins: {
         download: { advertised: 1, reachable: 1, used: 1 },

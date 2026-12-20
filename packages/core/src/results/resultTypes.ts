@@ -147,6 +147,11 @@ export interface SpeedTestDiagnostics {
   fallbackReasons: string[];
   restricted: boolean;
   longPath: boolean;
+  /**
+   * The upload added under 3% to idle latency, so it never filled the
+   * bottleneck queue: packet loss, not link capacity, set its speed.
+   */
+  lossLimited: boolean;
   variability: Record<ThroughputPhase, { cv: number | null; variable: boolean } | null>;
   origins: Record<
     ThroughputPhase,
