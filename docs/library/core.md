@@ -559,6 +559,17 @@ fetch-stream again.
   positive mean, `cv` is `null` and `variable` is false.
 - `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
   and `client` otherwise.
+- `uploadCountingFallback` explains why a configured receipt endpoint gave
+  way to browser counting. It is `null` if receipts held, were disabled or
+  the test skipped upload. For example, `{ reason: "http-429", status: 429, atMs: 4250 }`
+  means the server rate-limited the poll that triggered fallback 4.25 seconds
+  after the upload phase started.
+  - `no-first-receipt` means the startup grace period expired.
+  - After the first receipt, the third consecutive failure determines the
+    reason. HTTP responses give `http-429` or `http-error` and include `status`.
+    Other failures give `network`, `timeout` or `invalid-receipt`.
+  - `insufficient-receipts` means a byte or time limit ended the phase before
+    Comet had a usable pair of readings for the final measurement.
 - `uploadReceiptsStartMs` measures time from upload phase start to the
   first successful receipt, or `null` if none arrived.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`

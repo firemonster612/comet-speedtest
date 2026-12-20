@@ -1,4 +1,4 @@
-import type { SpeedSample } from "../results/resultTypes";
+import type { SpeedSample, UploadCountingFallback } from "../results/resultTypes";
 import type { MeasurementRun } from "../sampling/measurementRun";
 import { bitsPerSecond } from "../sampling/sampleCollector";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
@@ -21,6 +21,7 @@ export class UploadReceipts {
   private latest?: Receipt;
   private baseline?: Receipt;
   private errors = 0;
+  private failure?: UploadCountingFallback;
   private deadline = Infinity;
   firstReceiptAt: number | null = null;
   // Align warmup and the chart to client events. Rates always use
@@ -30,15 +31,31 @@ export class UploadReceipts {
   constructor(
     private readonly run: MeasurementRun,
     private readonly warmupMs: number,
+    private readonly startedAt: number,
   ) {}
 
   get failed(): boolean {
     return this.latest ? this.errors >= 3 : performance.now() >= this.deadline;
   }
 
+  // A byte or time limit may force browser counting before polling fails.
+  fallback(): UploadCountingFallback {
+    if (this.failure) return this.failure;
+    if (!this.latest && this.failed) {
+      return { reason: "no-first-receipt", atMs: this.deadline - this.startedAt };
+    }
+    return {
+      reason: "insufficient-receipts",
+      atMs: performance.now() - this.startedAt,
+    };
+  }
+
   async poll(url: string, signal: AbortSignal, idleRttMs: number): Promise<void> {
     const progressAt = performance.now();
-    this.deadline = progressAt + Math.max(1500, 3 * idleRttMs);
+    // Receipt requests share the saturated uplink. Allow for queueing
+    // without extending the phase or the overall test budget.
+    const pollTimeout = Math.max(2000, Math.ceil(6 * idleRttMs));
+    this.deadline = progressAt + Math.max(3000, 8 * idleRttMs);
     let next = progressAt + pollMs;
     while (!signal.aborted && !this.failed) {
       try {
@@ -50,10 +67,13 @@ export class UploadReceipts {
       next = performance.now() + pollMs;
       const request = composeAbortSignal({
         signal,
-        timeoutMs: this.latest ? 2000 : Math.ceil(this.deadline - performance.now()),
+        timeoutMs: this.latest
+          ? pollTimeout
+          : Math.min(pollTimeout, Math.ceil(this.deadline - performance.now())),
       });
+      let response: Response | undefined;
       try {
-        const response = await fetch(url, {
+        response = await fetch(url, {
           signal: request.signal,
           cache: "no-store",
         });
@@ -92,7 +112,15 @@ export class UploadReceipts {
       } catch {
         // The sink returns 404 until it reads the first upload byte.
         // During startup only the deadline can disable receipts.
-        if (this.latest && !signal.aborted) this.errors++;
+        if (!this.latest || signal.aborted) continue;
+        this.errors++;
+        if (this.failed) {
+          this.failure = pollFailure(
+            response,
+            request.signal.aborted,
+            performance.now() - this.startedAt,
+          );
+        }
       } finally {
         request.dispose();
       }
@@ -119,4 +147,16 @@ export class UploadReceipts {
       workerBreakdown: [],
     };
   }
+}
+
+function pollFailure(
+  response: Response | undefined,
+  timedOut: boolean,
+  atMs: number,
+): UploadCountingFallback {
+  if (timedOut) return { reason: "timeout", atMs };
+  if (!response) return { reason: "network", atMs };
+  if (response.ok) return { reason: "invalid-receipt", atMs };
+  const { status } = response;
+  return { reason: status === 429 ? "http-429" : "http-error", status, atMs };
 }

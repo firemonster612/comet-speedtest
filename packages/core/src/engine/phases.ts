@@ -29,6 +29,7 @@ export interface ThroughputPhaseResult {
   stopReason?: StopReason | null;
   uploadCounting?: "client" | "server";
   uploadReceiptsStartMs?: number | null;
+  uploadCountingFallback?: SpeedTestDiagnostics["uploadCountingFallback"];
   loadedLatency: LatencyResult | null;
   workersStarted: number;
   workerErrors: SpeedTestError[];
@@ -109,7 +110,9 @@ export async function runWorkerPhase(
     options.config.result.includeRawSamples,
     nowMs,
   );
-  const receipts = endpoint ? new UploadReceipts(run, sampling.warmupMs) : null;
+  const receipts = endpoint
+    ? new UploadReceipts(run, sampling.warmupMs, progress.startedAt)
+    : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
   const workers = new WorkerPool((event) => {
@@ -320,6 +323,9 @@ export async function runWorkerPhase(
   }
 
   const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
+  if (receipts && result.uploadCounting === "client") {
+    result.uploadCountingFallback = receipts.fallback();
+  }
   if (receipts?.firstReceiptAt != null) {
     result.uploadReceiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
   }

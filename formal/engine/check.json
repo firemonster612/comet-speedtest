@@ -317,14 +317,14 @@
     {
       "kind": "mutation",
       "patch": "patches/receipt-ignores-startup-rtt.patch",
-      "scenario": "three idle RTTs allow a late first receipt",
-      "change": "Long paths lose the three-RTT startup allowance."
+      "scenario": "eight idle RTTs allow a late first receipt",
+      "change": "Long paths lose the eight-RTT startup allowance."
     },
     {
       "kind": "mutation",
       "patch": "patches/receipt-extends-startup.patch",
       "scenario": "missing first receipt switches at the startup deadline",
-      "change": "Polling continues past the 1500 ms startup deadline."
+      "change": "Polling continues past the 3000 ms startup deadline."
     },
     {
       "kind": "mutation",
@@ -347,19 +347,19 @@
     {
       "kind": "mutation",
       "patch": "patches/short-rtt-bins.patch",
-      "scenario": "three idle RTTs allow a late first receipt",
+      "scenario": "eight idle RTTs allow a late first receipt",
       "change": "Ignore the two-RTT minimum bin width."
     },
     {
       "kind": "mutation",
       "patch": "patches/short-rtt-cap.patch",
-      "scenario": "three idle RTTs allow a late first receipt",
+      "scenario": "eight idle RTTs allow a late first receipt",
       "change": "End the phase before ten round trips of measurement."
     },
     {
       "kind": "mutation",
       "patch": "patches/early-rtt-stability.patch",
-      "scenario": "three idle RTTs allow a late first receipt",
+      "scenario": "eight idle RTTs allow a late first receipt",
       "change": "Accept stability before ten round trips of measurement."
     },
     {
@@ -445,6 +445,18 @@
       "change": "Count an upload that first sent data after measurement began.",
       "patch": "patches/late-in-measured.patch",
       "scenario": "a late upload still contributes after the wait"
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-timeout-floor.patch",
+      "scenario": "a stalled poll gets two seconds",
+      "change": "Shorten the two-second receipt timeout."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-timeout-rtt.patch",
+      "scenario": "a stalled poll gets six idle round trips",
+      "change": "Ignore the loaded path allowance for receipt polls."
     }
   ]
 }
