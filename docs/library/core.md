@@ -931,7 +931,10 @@ own measurement flow. Most apps never need them.
   the server's own TCP counters showed wire bytes growing at the line rate,
   while in-order bytes grew 6% to 14% faster as about 1 second of held-back
   data drained during the measured window. Readings were 2% to 8% high at
-  50 Mbit/s and 300 Mbit/s.
+  50 Mbit/s and 300 Mbit/s. Starting some download connections later makes
+  this worse. Their own startup overshoot then lands inside the window, so
+  held-back data grows during the measurement and the reading drops 4% to 34%
+  below the line.
 - Very high round-trip times, such as geostationary satellite links, can
   require more time than the phase cap allows and produce low readings.
 
