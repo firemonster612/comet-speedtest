@@ -286,6 +286,32 @@ export function applyUploadProtocol(
   diagnostics.measurementBasis = measurementBasisFor(diagnostics.actualTransports);
 }
 
+/** Records a finished phase's stop reason, counting basis and worker results. */
+export function recordPhase(
+  diagnostics: SpeedTestDiagnostics,
+  phase: ThroughputPhase,
+  result: ThroughputPhaseResult,
+): void {
+  const counting = result.counting === "server" ? "server" : "client";
+  const fallback = result.countingFallback ?? null;
+  const startMs = result.receiptsStartMs ?? null;
+  if (phase === "download") {
+    diagnostics.downloadCounting = counting;
+    diagnostics.downloadCountingFallback = fallback;
+    diagnostics.downloadReceiptsStartMs = startMs;
+  } else {
+    diagnostics.uploadCounting = counting;
+    diagnostics.uploadCountingFallback = fallback;
+    diagnostics.uploadReceiptsStartMs = startMs;
+  }
+  if (counting === "server")
+    diagnostics.measurementBasis[phase] = `server ${phase} receipts`;
+  diagnostics.stopReason[phase] = result.stopReason ?? null;
+  diagnostics.workersStarted[phase] = result.workersStarted;
+  diagnostics.httpProtocol[phase] = result.httpProtocol ?? null;
+  diagnostics.errors.push(...result.workerErrors);
+}
+
 export function measurementBasisFor(actualTransports: {
   download: "fetch-stream" | "xhr-chunked" | null;
   upload: "fetch-stream" | "xhr-chunked" | null;

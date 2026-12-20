@@ -2,7 +2,6 @@ import type { NormalizedSpeedTestConfig } from "../config";
 import { absolutePhaseLimitMs, automaticByteFloor } from "../config/defaults";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
-  CountingFallback,
   LatencyResult,
   LatencySample,
   SpeedSample,
@@ -13,7 +12,7 @@ import type {
   ThroughputPhase,
   ThroughputResult,
 } from "../results/resultTypes";
-import { MeasurementRun } from "../sampling/measurementRun";
+import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createPreloadedWorker } from "../workers/createWorker";
@@ -30,7 +29,7 @@ export interface ThroughputPhaseResult {
   stopReason?: StopReason | null;
   counting?: "client" | "server";
   receiptsStartMs?: number | null;
-  countingFallback?: CountingFallback | null;
+  countingFallback?: SpeedTestDiagnostics["uploadCountingFallback"];
   loadedLatency: LatencyResult | null;
   workersStarted: number;
   workerErrors: SpeedTestError[];
@@ -103,18 +102,15 @@ export async function runWorkerPhase(
   let budgetReached = false;
   const { dataLimit } = progress;
   const wait = composeAbortSignal({ signal: options.signal });
-  const { downloadReceipts, uploadReceipts } = options.config.targets;
-  const endpoint = options.phase === "download" ? downloadReceipts : uploadReceipts;
+  const endpoint = options.config.targets[`${options.phase}Receipts`];
   const sampling = samplingForPath(options.config.test.sampling, options.idleRttMs);
-  const holdbackSpanMs = holdbackSpan(options.idleRttMs);
   const run = new MeasurementRun(
     options.phase,
     sampling,
     options.config.result.includeRawSamples,
     nowMs,
-    holdbackSpanMs,
-    // Download receipts include SACKed data, so nothing is held back.
-    options.phase === "download" ? 0 : holdbackSpanMs,
+    holdbackSpanMs(options.idleRttMs),
+    options.phase === "download" ? 0 : undefined,
   );
   const receipts = endpoint
     ? new Receipts(run, options.phase, sampling.warmupMs, progress.startedAt)
@@ -366,16 +362,6 @@ export async function runWorkerPhase(
   }
 
   return result;
-}
-
-/**
- * Receiver holdback workaround: how far each end of a rate window may move to
- * skip data that loss recovery held back from in-order counts, which lag the
- * wire for one or two round trips. Delete once every count includes SACKed
- * data, as download receipts do.
- */
-function holdbackSpan(idleRttMs: number): number {
-  return Math.max(500, Math.ceil(3 * idleRttMs));
 }
 
 function buildThroughputPhaseResult(input: {

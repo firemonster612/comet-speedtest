@@ -51,6 +51,7 @@ import {
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
+  recordPhase,
   phaseProgress,
   resolveRunSelection,
   resolveRunTransports,
@@ -187,16 +188,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       if (selection.phases.includes("download")) {
         this.enterPhase("download", signal);
         downloadResult = await this.runThroughput(request("download"));
-        diagnostics.stopReason.download = downloadResult.stopReason ?? null;
-        diagnostics.downloadReceiptsStartMs = downloadResult.receiptsStartMs ?? null;
-        diagnostics.downloadCountingFallback = downloadResult.countingFallback ?? null;
-        if (downloadResult.counting === "server") {
-          diagnostics.downloadCounting = "server";
-          diagnostics.measurementBasis.download = "server download receipts";
-        }
-        diagnostics.workersStarted.download = downloadResult.workersStarted;
-        diagnostics.httpProtocol.download = downloadResult.httpProtocol ?? null;
-        diagnostics.errors.push(...downloadResult.workerErrors);
+        recordPhase(diagnostics, "download", downloadResult);
         this.emitEvent({
           type: "phase-complete",
           phase: "download",
@@ -210,16 +202,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           request("upload"),
           diagnostics,
         );
-        diagnostics.stopReason.upload = uploadResult.stopReason ?? null;
-        diagnostics.uploadReceiptsStartMs = uploadResult.receiptsStartMs ?? null;
-        diagnostics.uploadCountingFallback = uploadResult.countingFallback ?? null;
-        if (uploadResult.counting === "server") {
-          diagnostics.uploadCounting = "server";
-          diagnostics.measurementBasis.upload = "server upload receipts";
-        }
-        diagnostics.workersStarted.upload = uploadResult.workersStarted;
-        diagnostics.httpProtocol.upload = uploadResult.httpProtocol ?? null;
-        diagnostics.errors.push(...uploadResult.workerErrors);
+        recordPhase(diagnostics, "upload", uploadResult);
         this.emitEvent({
           type: "phase-complete",
           phase: "upload",
