@@ -167,7 +167,9 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    end the upload while the measured bin rates vary by more than 5%.
    They check the first successful receipt time, the initial 1500 ms or
    three-RTT grace period, bin durations, byte totals, the
-   counting source and the reason for stopping. A 200 ms server clock step
+   counting source and the reason for stopping. When counting switches to the
+   browser, the traces check the reason, HTTP status and elapsed time against
+   the startup deadline or third consecutive 404. A 200 ms server clock step
    per 250 ms client poll exposes use of the wrong clock. The trace model
    uses flat, falling, rising and alternating rates. The Lean differential test
    checks the numeric decisions on a wider set of inputs.

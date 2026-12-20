@@ -102,9 +102,25 @@ export interface CapabilityReport {
 }
 
 export type StopReason = "stable" | "cap" | "trend" | "budget" | "dataLimit";
+export interface UploadCountingFallback {
+  reason:
+    | "http-429"
+    | "http-error"
+    | "network"
+    | "timeout"
+    | "invalid-receipt"
+    | "no-first-receipt"
+    | "insufficient-receipts";
+  status?: number;
+  /** Elapsed from upload phase start to the switch to browser counting. */
+  atMs: number;
+}
+
 export interface SpeedTestDiagnostics {
   stopReason: Record<ThroughputPhase, StopReason | null>;
   uploadCounting: "server" | "client";
+  /** Null unless a configured receipt endpoint gave way to browser counts. */
+  uploadCountingFallback?: UploadCountingFallback | null;
   /** Elapsed from upload phase start to the first successful receipt. */
   uploadReceiptsStartMs: number | null;
   userAgent: string;

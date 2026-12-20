@@ -203,6 +203,15 @@ class EngineRecorder implements DeterministicPhaseAdapter {
             a: Math.round(event.result.upload!.bitsPerSecond),
           });
         }
+        const fallback = event.result.diagnostics.uploadCountingFallback;
+        if (fallback) {
+          this.trace.push({
+            k: "receipt-fallback",
+            r: fallback.status ?? 0,
+            p: fallback.reason,
+            a: fallback.atMs,
+          });
+        }
         this.trace.push({
           k: "diagnostics",
           a: event.result.diagnostics.uploadReceiptsStartMs ?? 0,

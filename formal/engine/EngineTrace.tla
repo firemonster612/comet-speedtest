@@ -169,6 +169,15 @@ PhaseEnd(o) ==
                          \o Tail(o)
      ELSE <<Value(e.k, e.p, ResultBytes)>> \o Tail(o)
 
+\* The scripted endpoint only returns 404 errors. Check the first missed
+\* startup deadline or the third consecutive failure after a valid reading.
+ReceiptFallbackEvent ==
+  IF ReceiptShape = 0 \/ ~Client THEN <<>>
+  ELSE IF First = 0 THEN
+    <<[Obs("receipt-fallback", 0, "no-first-receipt") EXCEPT !.a = FirstByteMs + StartupMs]>>
+  ELSE LET i == CHOOSE j \in (First+3)..Through(EndTick) : ReceiptFailure(ReceiptErrors,j)
+       IN <<[Obs("receipt-fallback", 404, "http-error") EXCEPT !.a = FirstByteMs + 250*i]>>
+
 Flags ==
   {IF Client THEN "client" ELSE "server",
    IF ReceiptShape = 0 THEN StopReason(Limited,BudgetHit(Samples),TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
@@ -183,7 +192,7 @@ Observed(o) ==
               IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
          [] k = "phase-start" -> PhaseStart(o[1])
          [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit"} -> PhaseEnd(o)
-         [] k = "result" -> RateEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
+         [] k = "result" -> RateEvent \o ReceiptFallbackEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
          [] k \in EmitKinds -> Unexpected
          [] OTHER -> o
 

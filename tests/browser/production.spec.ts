@@ -181,6 +181,7 @@ test("production result submission posts once per completed run", async ({
     result: {
       diagnostics: {
         uploadCounting: "server",
+        uploadCountingFallback: null,
         uploadReceiptsStartMs: expect.any(Number),
         stopReason: { upload: "cap" },
         actualTransports: { upload: "xhr-chunked" },

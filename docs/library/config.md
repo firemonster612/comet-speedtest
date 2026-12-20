@@ -287,7 +287,8 @@ The rate uses differences in bytes and read timestamps. After that first
 success, three consecutive errors, including 404s, switch the whole estimate
 to the worker timeline.
 Comet also uses worker counts if the endpoint is absent or the phase ends
-before a usable pair arrives.
+before a usable pair arrives. When a configured endpoint falls back,
+`diagnostics.uploadCountingFallback` reports why and when it happened.
 
 ### Reachability and restricted results
 
