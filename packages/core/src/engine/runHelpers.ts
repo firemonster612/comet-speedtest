@@ -15,7 +15,6 @@ import type {
   SpeedTestPhase,
   SpeedTestResult,
   SpeedTestRunOptions,
-  SpeedTestState,
   ThroughputPhase,
 } from "../results/resultTypes";
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
@@ -301,51 +300,6 @@ export function linkRunAbortSignal(
   }
   signal.addEventListener("abort", abortFromCaller, { once: true });
   return () => signal.removeEventListener("abort", abortFromCaller);
-}
-
-export function cloneSpeedTestState(state: SpeedTestState): SpeedTestState {
-  if (state.result !== null || state.error !== null) {
-    return structuredCloneSafe(state);
-  }
-  return {
-    status: state.status,
-    phase: state.phase,
-    runId: state.runId,
-    startedAt: state.startedAt,
-    completedAt: state.completedAt,
-    latestSample: state.latestSample
-      ? {
-          ...state.latestSample,
-          workerBreakdown: state.latestSample.workerBreakdown.map((item) => ({
-            ...item,
-          })),
-        }
-      : null,
-    latestLatencySample: state.latestLatencySample
-      ? { ...state.latestLatencySample }
-      : null,
-    result: null,
-    error: null,
-  };
-}
-
-function structuredCloneSafe<T>(value: T): T {
-  if (typeof structuredClone === "function") {
-    try {
-      return structuredClone(value);
-    } catch {
-      // Fall through if an error cause carries a non-cloneable value (e.g. a function).
-    }
-  }
-  return JSON.parse(
-    JSON.stringify(value, (_key, item: unknown) =>
-      item instanceof Error
-        ? { name: item.name, message: item.message }
-        : typeof item === "function"
-          ? String(item)
-          : item,
-    ),
-  ) as T;
 }
 
 function readPartialPhaseResult(error: unknown): ThroughputPhaseResult | null {

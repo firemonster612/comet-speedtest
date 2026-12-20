@@ -27,6 +27,10 @@ trace validation of the real TypeScript. `pnpm formal` adds TLC at larger
 bounds with action coverage, the Apalache inductive checks, and the code patches
 (past bugs and kept mutations). Both print a summary table and exit non-zero on any unexpected result.
 
+Both commands check the quick and full model configs before running. Every
+invariant and property needs a spec mutant in `check.json`, except `TypeOK`,
+reachability witnesses named `W_*` and internal lemmas named `Lemma_*`.
+
 Tools are pinned: TLA-ts (`tla` 0.0.22) as a devDependency, TLC 1.7.4 and
 Apalache 0.63.0 in [`formal/tools.json`](../formal/tools.json) with SHA-256
 hashes. `scripts/formal-tools.mjs` downloads them to `~/.cache/comet-formal`

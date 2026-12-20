@@ -24,6 +24,7 @@ import { detectCapabilities } from "../transport/capabilities";
 import { resolveEngineConfig } from "./engineConfig";
 import { EngineEventBus } from "./eventBus";
 import {
+  cloneSpeedTestState,
   errorState,
   initialState,
   makeRunId,
@@ -31,6 +32,7 @@ import {
   runningState,
   settledState,
   toSpeedTestError,
+  updateProgress,
 } from "./lifecycle";
 import {
   type DeterministicPhaseAdapter,
@@ -41,7 +43,6 @@ import {
   assertTargetsReachable,
   buildFailureOutcome,
   buildSuccessResult,
-  cloneSpeedTestState,
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
@@ -60,7 +61,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
   private readonly events = new EngineEventBus();
   private readonly config: NormalizedSpeedTestConfig;
   private readonly adapter: DeterministicPhaseAdapter | undefined;
-  private state = initialState();
+  private state: SpeedTestState = initialState();
   private activeController: AbortController | null = null;
   private fetchUploadFailure: string | null = null;
 
@@ -348,7 +349,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.actualTransports.upload = "xhr-chunked";
       diagnostics.measurementBasis = measurementBasisFor(diagnostics.actualTransports);
       diagnostics.fallbackReasons.push(reason);
-      this.state = { ...this.state, latestSample, latestLatencySample };
+      this.state = updateProgress(this.state, { latestSample, latestLatencySample });
       this.emitEvent({ type: "phase-reset", phase: "upload", reason });
       const upload = await this.runThroughput(
         "upload",
@@ -370,20 +371,20 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
 
   private enterPhase(phase: SpeedTestPhase, signal: AbortSignal): void {
     signal.throwIfAborted();
-    this.state = { ...this.state, phase };
+    this.state = updateProgress(this.state, { phase });
     this.emitEvent({ type: "phase-start", phase });
   }
 
   private emitSample(
     sample: Extract<SpeedTestEvent, { type: "sample" }>["sample"],
   ): void {
-    this.state = { ...this.state, latestSample: sample };
+    this.state = updateProgress(this.state, { latestSample: sample });
     this.emitEvent({ type: "sample", sample });
   }
 
   private emitLatency(sample: LatencySample): void {
     if (sample.ok) {
-      this.state = { ...this.state, latestLatencySample: sample };
+      this.state = updateProgress(this.state, { latestLatencySample: sample });
     }
     this.emitEvent({ type: "latency-sample", sample });
   }

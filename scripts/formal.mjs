@@ -15,7 +15,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -23,6 +22,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { loadModel } from "./formal-model.mjs";
 import { formalChecks } from "./formal-sync-config.mjs";
 import { jvmTools, TLA_TS } from "./formal-tools.mjs";
 import {
@@ -35,6 +35,8 @@ import {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const quick = process.argv.includes("--quick");
+const checks = formalChecks(root);
+const models = checks.filter(({ config }) => config.spec).map(loadModel);
 const work = mkdtempSync(join(tmpdir(), "comet-formal-"));
 const results = [];
 
@@ -98,25 +100,6 @@ function tlaTs(dir, spec, cfg) {
   return exec(process.execPath, [TLA_TS, "-config", cfg, `${spec}.tla`], dir);
 }
 
-function loadChecks() {
-  return formalChecks(root)
-    .filter(({ config }) => config.spec)
-    .map(({ name, dir, config }) => {
-      const spec = readFileSync(join(dir, `${config.spec}.tla`), "utf8");
-      const cfg = readFileSync(join(dir, `${config.spec}.cfg`), "utf8");
-      return {
-        ...config,
-        name,
-        dir,
-        source: spec,
-        cfg,
-        // The model's CONSTANTS block, reused for mutant and witness configs.
-        constants: cfg.slice(0, cfg.indexOf("SPECIFICATION")),
-        witnesses: [...spec.matchAll(/^(W_\w+) ==/gm)].map((match) => match[1]),
-      };
-    });
-}
-
 /** Checks with their own runner (formal/lean): it proves, refutes its mutants, and exits 0. */
 async function runnerCheck({ name, dir, config }) {
   const { code, output } = await exec(process.execPath, [config.runner], dir);
@@ -149,9 +132,7 @@ async function mutant(check, { property, change, find, replace }) {
     return;
   }
   // Temporal and action properties are listed under PROPERTIES in the model.
-  const kind = new RegExp(`^PROPERTIES .*\\b${property}\\b`, "m").test(check.cfg)
-    ? "PROPERTY"
-    : "INVARIANT";
+  const kind = check.properties.has(property) ? "PROPERTY" : "INVARIANT";
   const dir = jobDir(check, {
     [`${check.spec}.tla`]: check.source.replace(find, replace),
     "Mutant.cfg": `${check.constants}SPECIFICATION Spec\n${kind} ${property}\nCHECK_DEADLOCK FALSE\n`,
@@ -198,10 +179,7 @@ async function traceValidation(check) {
 
 async function tlcFull(check, tlc) {
   const dir = jobDir(check, {
-    [`${check.spec}Full.cfg`]: readFileSync(
-      join(check.dir, `${check.spec}Full.cfg`),
-      "utf8",
-    ),
+    [`${check.spec}Full.cfg`]: check.fullCfg,
   });
   const { output } = await exec(
     "java",
@@ -322,13 +300,10 @@ async function codePatch(check, { kind, change, patch, scenario }, order) {
   );
 }
 
-const checks = loadChecks();
 const tools = quick ? null : await jvmTools();
 await Promise.all([
-  ...formalChecks(root)
-    .filter(({ config }) => config.runner)
-    .map((check) => runnerCheck(check)),
-  ...checks.flatMap((check) => [
+  ...checks.filter(({ config }) => config.runner).map((check) => runnerCheck(check)),
+  ...models.flatMap((check) => [
     modelCheck(check),
     traceValidation(check),
     ...check.mutants.map((item) => mutant(check, item)),

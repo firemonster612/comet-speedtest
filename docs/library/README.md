@@ -45,14 +45,15 @@ dev dependency: its Vite plugin serves loopback endpoints from the dev server
 The package READMEs ([`packages/core/README.md`](../../packages/core/README.md),
 [`packages/widget/README.md`](../../packages/widget/README.md),
 [`packages/mock/README.md`](../../packages/mock/README.md)) are short npm quick
-references; the widget's and the mock's are their full guides. The two files here
-are the full guides for core's engine and its runtime config:
+references. The widget and mock READMEs also cover their full APIs.
 
 - [`core.md`](./core.md) covers running a test, events, outcomes, result records,
   plan comparison, quality scoring, diagnostics, and testing.
 - [`config.md`](./config.md) covers the config shape, validation vs
   normalization, loading the config file, target profiles, phase selection, and
   result submission.
+- [`theme-tokens.md`](./theme-tokens.md) lists light and dark defaults, CSS
+  properties, Tailwind aliases and runtime color mixes.
 
 ## Reference integration
 

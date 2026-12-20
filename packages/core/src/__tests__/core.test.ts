@@ -454,6 +454,7 @@ describe("@comet-speedtest/core engine integration", () => {
     const seen: Array<{ type: string; status: string }> = [];
     const unsubscribe = engine.subscribe((state, event) => {
       seen.push({ type: event.type, status: state.status });
+      // @ts-expect-error A JS subscriber can still mutate its own readonly snapshot.
       state.status = "error";
     });
 
