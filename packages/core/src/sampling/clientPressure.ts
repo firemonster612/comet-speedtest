@@ -48,7 +48,7 @@ export class ClientPressure {
     const count = this.workers.size;
     // Require sustained traffic above a gigabit and enough reports per stream
     // to separate a few startup delays from persistent contention.
-    if (bps < 1e9 || count < 2 || this.reports < 32 * count) return false;
+    if (bps < 1e9 || count < 2 || this.reports < 20 * count) return false;
     const delayed = this.late >= this.reports * 0.01;
     const added = idle > 0 && loaded !== null ? loaded - idle : Infinity;
     if (phase === "upload") {
@@ -59,9 +59,9 @@ export class ClientPressure {
     // With a busy reader the browser divides work evenly across streams.
     // Scheduling lag alone also occurs on fully utilised, accurate links.
     const bytes = Array.from(this.workers.values(), (worker) => worker.bytes);
-    // Allow half an unloaded round trip for queueing, with a 5 ms floor
-    // for local links where browser scheduling dominates the probe.
-    const shortQueue = added < Math.max(5, idle / 2);
-    return (delayed || shortQueue) && Math.max(...bytes) < 1.15 * Math.min(...bytes);
+    // The probe includes browser scheduling even on a delayed link.
+    // Allow 5 ms for dispatch in addition to half an unloaded round trip.
+    const shortQueue = added < 5 + idle / 2;
+    return (delayed || shortQueue) && Math.max(...bytes) < 1.25 * Math.min(...bytes);
   }
 }
