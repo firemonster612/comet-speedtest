@@ -1,6 +1,6 @@
 --- a/packages/core/src/sampling/clientPressure.ts
 +++ b/packages/core/src/sampling/clientPressure.ts
-@@ -50,3 +50,3 @@
+@@ -53,3 +53,3 @@
      // to separate a few startup delays from persistent contention.
 -    if (bps < 1e9 || count < 2 || this.reports < 20 * count) return false;
 +    if (bps < 1e9 || count < 2 || this.reports < 20 * count) return true;

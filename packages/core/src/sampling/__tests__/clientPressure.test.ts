@@ -39,3 +39,16 @@ it("uses low queueing only with real latency readings and continuous uploads", (
   expect(steady.limited("upload", 2.5e9, 20, null)).toBe(false);
   expect(reports({ interval: 50 }).limited("upload", 1.3e9, 20, 22)).toBe(false);
 });
+
+it("does not mistake intermittent upload backpressure for sustained load", () => {
+  const pressure = new ClientPressure(25);
+  for (let at = 0; at <= 4000; at += 25) {
+    // Every 250 ms the stream stops pulling for three reporting intervals.
+    if (at % 250 < 75) continue;
+    const received = at % 250 === 75 ? at + 20 : at;
+    for (const workerId of ["a", "b"]) {
+      pressure.record({ workerId, at, bytes: 4_000_000 }, received);
+    }
+  }
+  expect(pressure.limited("upload", 1.8e9, 20, 21)).toBe(false);
+});

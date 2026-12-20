@@ -16,6 +16,7 @@ export class ClientPressure {
   private reports = 0;
   private late = 0;
   private gaps = 0;
+  private stalls = 0;
 
   constructor(reportIntervalMs: number) {
     this.interval = reportIntervalMs;
@@ -34,7 +35,9 @@ export class ClientPressure {
       this.reports++;
       worker.bytes += bytes;
       if (transit - worker.offset > this.interval / 2) this.late++;
-      if (at - worker.last > 1.5 * this.interval) this.gaps++;
+      const gap = at - worker.last;
+      if (gap > 1.5 * this.interval) this.gaps++;
+      if (gap >= 3 * this.interval) this.stalls++;
     }
     worker.last = at;
   }
@@ -52,9 +55,10 @@ export class ClientPressure {
     const delayed = this.late >= this.reports * 0.01;
     const added = idle > 0 && loaded !== null ? loaded - idle : Infinity;
     if (phase === "upload") {
-      // A full network queue normally stalls stream pulls. A saturated network
-      // process can keep pulling at a regular cadence with little queueing.
-      return delayed || (added < 10 && this.gaps < this.reports * 0.05);
+      // Even a busy client should keep up with most report ticks. Repeated
+      // long pauses between pulls suggest backpressure, even with low RTT.
+      const steady = this.gaps < this.reports / 2 && this.stalls < this.reports * 0.05;
+      return steady && (delayed || added < 10);
     }
     // With a busy reader the browser divides work evenly across streams.
     // Scheduling lag alone also occurs on fully utilised, accurate links.
