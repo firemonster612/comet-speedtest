@@ -8,16 +8,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function measure(rtt: number, downloadCap?: number, receipts = false) {
+async function runWithProbes(
+  probes: (number | null)[],
+  {
+    downloadCap,
+    receipts,
+    streamFailureMs,
+    dispatchMs = 0,
+    transferMs = 0,
+  }: {
+    downloadCap?: number | undefined;
+    receipts?: boolean;
+    streamFailureMs?: number;
+    dispatchMs?: number;
+    transferMs?: number;
+  },
+) {
   vi.useFakeTimers();
-  const probes = [rtt + 10, rtt, rtt - 10, rtt, rtt];
   let polls = 0;
-  vi.stubGlobal("fetch", async (url: string) => {
+  vi.stubGlobal("fetch", async (url: string, { signal }: RequestInit) => {
     if (new URL(url).pathname === "/receipts") {
       const serverMs = ++polls * 250;
       return Response.json({ bytes: polls ** 2 * 100, serverMs, nowMs: serverMs });
     }
-    await new Promise((resolve) => setTimeout(resolve, probes.shift()));
+    const delay = probes.shift();
+    if (delay === null) {
+      return new Promise((_, reject) => {
+        signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, delay));
     return new Response(null, { status: 204 });
   });
   vi.stubGlobal(
@@ -28,14 +48,27 @@ async function measure(rtt: number, downloadCap?: number, receipts = false) {
         if (command.type !== "start-download" && command.type !== "start-upload")
           return;
         const phase = command.type === "start-download" ? "download" : "upload";
-        const data: WorkerEvent = {
-          type: "bytes",
-          phase,
-          workerId: command.job.workerId,
-          bytes: 1000,
-          at: performance.now(),
-        };
-        this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
+        const { workerId } = command.job;
+        const emit = (data: WorkerEvent) =>
+          this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
+        const dispatch = () => emit({ type: "ready", workerId });
+        const transfer = () =>
+          emit({ type: "bytes", phase, workerId, bytes: 1000, at: performance.now() });
+        if (dispatchMs) setTimeout(dispatch, dispatchMs);
+        else dispatch();
+        if (transferMs) setTimeout(transfer, dispatchMs + transferMs);
+        else transfer();
+        if (phase === "upload" && streamFailureMs !== undefined) {
+          setTimeout(
+            () =>
+              emit({
+                type: "error",
+                workerId,
+                error: { message: "stream interrupted" },
+              }),
+            streamFailureMs,
+          );
+        }
       }
       terminate() {}
     },
@@ -51,16 +84,18 @@ async function measure(rtt: number, downloadCap?: number, receipts = false) {
       result: { includeRawSamples: true },
       test: {
         selection: { loadedLatency: false },
-        latency: { reachabilityCheck: false },
+        latency: { reachabilityCheck: false, timeoutMs: 7000 },
         download: { maxDurationMs: downloadCap ?? null },
-        upload: { transport: "xhr-chunked" },
+        upload: {
+          transport: streamFailureMs === undefined ? "xhr-chunked" : "fetch-stream",
+        },
       },
     },
     {
       capabilities: {
         xhrUpload: true,
         workers: true,
-        fetchRequestStreaming: false,
+        fetchRequestStreaming: true,
         fetchResponseStreaming: true,
         abortController: true,
       },
@@ -68,7 +103,14 @@ async function measure(rtt: number, downloadCap?: number, receipts = false) {
   );
   const run = engine.run();
   await vi.runAllTimersAsync();
-  const outcome = await run;
+  return run;
+}
+
+async function measure(rtt: number, downloadCap?: number, receipts = false) {
+  const outcome = await runWithProbes([rtt + 10, rtt, rtt - 10, rtt, rtt], {
+    downloadCap,
+    receipts,
+  });
   expect(outcome.ok).toBe(true);
   if (!outcome.ok) throw outcome.error;
   expect(outcome.result.latency.idle?.samples).toHaveLength(5);
@@ -115,4 +157,32 @@ it("uses the full server interval after two seconds only when the budget cuts up
   expect(ordinary.upload!.samples!.filter((bin) => !bin.warmup)[0]!.startedAtMs).toBe(
     8750 + 2750,
   );
+});
+
+it("allows each phase to receive data after two idle probes time out", async () => {
+  const outcome = await runWithProbes([null, null, 40, 40, 40], {
+    dispatchMs: 750,
+    transferMs: 2900,
+  });
+  expect(outcome).toMatchObject({
+    ok: true,
+    result: {
+      latency: { idle: { medianMs: 40 } },
+      diagnostics: { stopReason: { download: "budget", upload: "budget" } },
+      download: { bytesTransferred: 4000 },
+      upload: { bytesTransferred: 4000 },
+    },
+  });
+});
+
+it("preserves the stream failure when no time remains for an upload retry", async () => {
+  // 200 ms of probes and 6,425 ms of download leave 7,425 ms for upload.
+  const outcome = await runWithProbes([40, 40, 40, 40, 40], { streamFailureMs: 7400 });
+  expect(outcome).toMatchObject({
+    ok: false,
+    error: {
+      code: "upload-failed",
+      message: expect.stringContaining("stream interrupted"),
+    },
+  });
 });

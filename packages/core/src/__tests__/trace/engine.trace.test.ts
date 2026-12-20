@@ -113,7 +113,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         selection: { loadedLatency: false },
         download: phase,
         upload: phase,
-        latency: { idleRequests: 1 },
+        latency: { idleRequests: 1, timeoutMs: 15000 },
         sampling: network.receipts
           ? { warmupMs: 500, capMs: 3500, minMeasuredMs: network.minimum ?? 500 }
           : {
@@ -311,6 +311,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       MaxCalls: this.runCalls,
       Blocked: this.network?.blocked ?? [],
       Budget: this.network?.budget ?? 0,
+      RunBudgetMs: this.network?.runBudgetMs ?? 0,
       IdleRttMs: this.network?.idleRttMs ?? 0,
       FirstByteMs: this.network?.firstByteMs ?? 0,
       DispatchMs: this.network?.dispatchMs ?? 0,
@@ -669,6 +670,7 @@ describe("engine traces", () => {
 interface Network {
   phase: "download" | "upload";
   budget: number;
+  runBudgetMs?: number;
   blocked?: string[];
   idleRttMs?: number;
   firstByteMs?: number;
@@ -715,6 +717,11 @@ function stubNetwork(trace: TraceLine[], network: Network) {
     const idle = trace.some(({ k }) => k === "phase-start");
     trace.push({ k: idle ? "idle" : "probe", r: 1, p: id(url) });
     if (network.blocked?.includes(id(url))) throw new TypeError("blocked");
+    if (!idle && network.runBudgetMs) {
+      // Parallel probes consume part of the 14,050 ms available at zero RTT.
+      const probeMs = 14050 - network.runBudgetMs;
+      await new Promise((resolve) => setTimeout(resolve, probeMs));
+    }
     if (idle && network.idleRttMs) {
       await new Promise((resolve) => setTimeout(resolve, network.idleRttMs));
     }
@@ -825,6 +832,12 @@ const networks: Record<string, Network> = {
   },
   // The ramp delivers 6,900 bytes before the time cap.
   "rising receipts run to the cap": { phase: "upload", budget: 10000, receipts: 3 },
+  "the run budget clips rising receipts after four warmup bins": {
+    phase: "upload",
+    budget: 10000,
+    runBudgetMs: 3000,
+    receipts: 3,
+  },
   "three consecutive receipt errors select the worker timeline": {
     phase: "upload",
     budget: 5000,

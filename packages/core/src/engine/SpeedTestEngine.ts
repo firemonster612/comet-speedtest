@@ -351,6 +351,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       ) {
         throw error;
       }
+      const { progress, budgetDeadline = Infinity } = request;
+      if (progress.firstByteAt !== undefined && nowMs() >= budgetDeadline) throw error;
       const failure = error instanceof Error ? error.message : String(error);
       const reason = `fetch upload streaming failed at runtime (${failure}); fell back to xhr-chunked`;
       diagnostics.actualTransports.upload = "xhr-chunked";

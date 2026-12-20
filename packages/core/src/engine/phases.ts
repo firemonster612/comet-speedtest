@@ -93,8 +93,8 @@ export interface WorkerPhaseOptions extends PhaseOptions {
 export async function runWorkerPhase(
   options: WorkerPhaseOptions,
 ): Promise<ThroughputPhaseResult> {
-  const { workerTargets, progress, budgetDeadline = Infinity } = options;
-  if (nowMs() >= budgetDeadline) throw new Error("Test budget exhausted.");
+  const { workerTargets, progress } = options;
+  let budgetDeadline = Infinity;
   let budgetReached = false;
   const { dataLimit } = progress;
   const wait = composeAbortSignal({ signal: options.signal });
@@ -133,6 +133,11 @@ export async function runWorkerPhase(
       // Each worker has its own time origin. Timestamp arrivals on the main clock.
       const at = nowMs();
       if (firstByteAt === undefined && event.bytes > 0) {
+        // Earlier phases cannot consume this request's first-byte allowance.
+        budgetDeadline = Math.max(
+          options.budgetDeadline ?? Infinity,
+          (firstRequestAt ?? at) + firstByteTimeoutMs,
+        );
         firstByteAt = at;
         progress.firstByteAt ??= firstByteAt;
         run.resetClock(firstByteAt);
@@ -170,7 +175,6 @@ export async function runWorkerPhase(
   const reportIntervalMs = 25;
   let firstByteAt: number | undefined;
   let sampleCount = 0;
-  let workersStarted = 0;
   let readyThroughputWorkers = 0;
   // Workers signal readiness when dispatching their first request. The
   // hard deadline includes setup, but worker creation cannot trip the watchdog.
@@ -288,9 +292,7 @@ export async function runWorkerPhase(
             `No ${options.phase} data arrived within ${firstByteTimeoutMs} ms; the endpoint looks unreachable or isn't serving test data.`,
           );
         }
-        if (allWorkersFailed() || maxDurationReached) {
-          break;
-        }
+        if (allWorkersFailed() || maxDurationReached) break;
         continue;
       }
       // A byte arriving during the watchdog wait starts a fresh, full bin.
@@ -312,7 +314,6 @@ export async function runWorkerPhase(
   } finally {
     wait.abort();
     wait.dispose();
-    workersStarted = readyThroughputWorkers;
     progress.origins.used = Math.max(
       progress.origins.used,
       countOrigins(workerTargets.slice(0, workers.size())),
@@ -328,16 +329,14 @@ export async function runWorkerPhase(
         phase: options.phase,
         run,
         latency,
-        workersStarted,
+        workersStarted: readyThroughputWorkers,
         throughputErrors,
         loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
         httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
       }),
     );
   }
-  if (thrown) {
-    throw thrown;
-  }
+  if (thrown) throw thrown;
   if (allWorkersFailed()) {
     throw throughputErrors[0] ?? new Error(`${options.phase} workers failed`);
   }
@@ -353,7 +352,7 @@ export async function runWorkerPhase(
     phase: options.phase,
     run,
     latency,
-    workersStarted,
+    workersStarted: readyThroughputWorkers,
     throughputErrors,
     loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
     httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),

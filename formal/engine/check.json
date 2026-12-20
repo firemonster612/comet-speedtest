@@ -368,6 +368,18 @@
     },
     {
       "kind": "mutation",
+      "patch": "patches/no-budget.patch",
+      "scenario": "the run budget clips rising receipts after four warmup bins",
+      "change": "Ignore the run deadline and sample through the phase cap."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/clip-skip-zero.patch",
+      "scenario": "the run budget clips rising receipts after four warmup bins",
+      "change": "Include the first two seconds of receipt bins in a budget-limited upload."
+    },
+    {
+      "kind": "mutation",
       "patch": "patches/rate-from-grid.patch",
       "scenario": "rising receipts run to the cap",
       "change": "Use the bin boundaries for the reported receipt rate."

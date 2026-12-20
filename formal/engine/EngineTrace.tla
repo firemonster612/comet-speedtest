@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Each worker reports one byte. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
+CONSTANTS Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -103,7 +103,10 @@ Stable(t) ==
 
 \* Only shape 2 has a significant decline, in its first three bins.
 \* The worker timeline has no bytes after warmup and cannot be stable.
-Reason(t) == StopReason(Limited,FALSE, t*Width >= Cap, ReceiptShape = 2 /\ t >= 4, Stable(t))
+\* The environment fixes the time left after probes, independently of the
+\* reported stop reason. Zero means the run deadline cannot clip this phase.
+BudgetHit(t) == RunBudgetMs > 0 /\ RunBudgetMs < Cap /\ t*Width >= RunBudgetMs
+Reason(t) == StopReason(Limited, BudgetHit(t), t*Width >= Cap, ReceiptShape = 2 /\ t >= 4, Stable(t))
 EndTick == CHOOSE t \in 1..7 : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
 Client == ReceiptShape = 0 \/ Switched(Through(EndTick))
 ResultBytes == IF Client THEN Bytes ELSE Payload(EndTick)
@@ -114,7 +117,11 @@ RateEvent ==
   ELSE LET last == LastGood(Through(EndTick))
            eligible == {i \in First..last : i \notin ReceiptErrors /\
                         200*(i-First) + 250*First - 1 >= WarmMs}
-           first == CHOOSE i \in eligible : (1..(i-1)) \cap eligible = {}
+           \* The clipped trace has a baseline at tick 1 and no missed polls.
+           \* Skip two seconds of complete receipt bins before counting bytes.
+           first == IF BudgetHit(EndTick)
+                    THEN LastGood(Through(1 + ((2000+Width-1) \div Width)))
+                    ELSE CHOOSE i \in eligible : (1..(i-1)) \cap eligible = {}
            ms == (last-first)*200
            bits == (Received(last)-Received(first))*8000
        IN <<Value("rate","upload",(2*bits+ms) \div (2*ms))>>
@@ -163,7 +170,7 @@ PhaseEnd(o) ==
 
 Flags ==
   {IF Client THEN "client" ELSE "server",
-   IF ReceiptShape = 0 THEN StopReason(Limited,FALSE,TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
+   IF ReceiptShape = 0 THEN StopReason(Limited,BudgetHit(Samples),TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
   \cup (IF Blocked = {} THEN {} ELSE {"restricted"})
   \cup (IF Limited THEN {"limit"} ELSE {})
   \cup (IF ReceiptShape = 0 /\ Warmup >= Samples THEN {"warmup"} ELSE {})
