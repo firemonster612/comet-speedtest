@@ -101,7 +101,7 @@ async function upload({
   expect(peak).toBe(1);
   expect(ids.size).toBe(1);
   expect([...ids][0]).toMatch(/^[\w-]{21}[AQgw]$/);
-  expect(times).toEqual(times.toSorted((a, b) => a - b));
+  expect(times).toEqual([...times].sort((a, b) => a - b));
   return { polls, pollTimes, ...result };
 }
 
