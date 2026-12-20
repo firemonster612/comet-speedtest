@@ -8,9 +8,11 @@ With the server's default 8 bulk ports, uploads on lossy paths read about 55% lo
 
 ### Shorter speed tests
 
-- A typical run takes about 15 seconds. Comet sends five idle latency probes, then measures each direction between the first and last arrivals after a 3-second warmup. Stable speeds can finish a phase in 4.5 seconds. The usual limit is 8 seconds from the first payload byte, with extra time for long round trips and a 12-second ceiling including setup.
+- With up to 50 ms of idle latency, a test takes 15 seconds or less. Higher latency can stretch the test to about 30 seconds on satellite connections. Across the live runs, the median was [median] seconds, the 95th percentile was [p95] seconds and [share] took longer than 15 seconds.
+- Comet sends five idle latency probes, then measures each direction between the first and last arrivals after a 3-second warmup. Stable speeds can finish a phase in 4.5 seconds. The usual phase limit is 8 seconds from the first payload byte, with a 12-second ceiling including setup.
 - Set [`targets.uploadReceipts`](docs/library/config.md#upload-receipts) to measure bytes received by the server. After the first receipt, three consecutive errors switch counting back to the client. The local mock supports receipts.
-- Each completed direction reports why it stopped in `diagnostics.stopReason`. The values are `stable`, `cap` for the time limit, `trend` for a decline that kept the phase running until the time limit, and `dataLimit` for the byte cap. The widget flags drops over 10% on time-limited results.
+- `diagnostics.stopReason` distinguishes stable speeds (`stable`), the whole-test deadline (`budget`), the phase limit (`cap`), a decline that kept the phase running until its limit (`trend`) and the byte cap (`dataLimit`). The widget flags drops over 10% on time-limited results.
+- Above 50 ms median idle latency, Comet sets `diagnostics.longPath` and allows more time. The widget shows `content.longPathNote` only if such a run takes longer than 15 seconds.
 - If either speed exceeds 1.05 Gbit/s, the widget shows one note about browser limits. Customize `content.highSpeedNote` or set it to `""` to hide it. See [Known limits](docs/library/core.md#known-limits) for conditions that can skew a reading.
 
 ### Transport and data use
@@ -23,7 +25,7 @@ With the server's default 8 bulk ports, uploads on lossy paths read about 55% lo
 
 - Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).
 - Throughput results drop `method` and `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
-- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics need `origins`, `restricted`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
+- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics need `origins`, `restricted`, `longPath`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
 - `SpeedTestState` is a readonly union keyed by `status`. Complete snapshots require a result. Failed and aborted snapshots require an error. Copy snapshots before editing and use an intersection to extend the type.
 
 ### Fixed
