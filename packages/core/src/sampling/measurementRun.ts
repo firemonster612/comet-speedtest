@@ -1,6 +1,7 @@
 import type { NormalizedSamplingConfig } from "../config";
 import type {
   SpeedSample,
+  SpeedWindow,
   StopReason,
   ThroughputPhase,
   ThroughputResult,
@@ -113,7 +114,7 @@ export class MeasurementRun {
     const clipped =
       budget && this.server && this.receipts.some((sample) => !sample.warmup);
     const samples = this.samples();
-    const windows = buildWindows(this.phase, samples);
+    const windows: SpeedWindow[] = buildWindows(this.phase, samples);
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
