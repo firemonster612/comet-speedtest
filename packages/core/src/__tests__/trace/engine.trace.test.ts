@@ -207,7 +207,9 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         const { restricted, dataLimit, stopReason } = diagnostics;
         const { phase } = this.network;
         const download = phase === "download";
-        const counting = download ? diagnostics.downloadCounting : diagnostics.uploadCounting;
+        const counting = download
+          ? diagnostics.downloadCounting
+          : diagnostics.uploadCounting;
         if (this.network.mixed) {
           const { transport, connections, actualTransports } = event.result.diagnostics;
           this.trace.push({
