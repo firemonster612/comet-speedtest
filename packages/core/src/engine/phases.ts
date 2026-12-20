@@ -117,18 +117,14 @@ export async function runWorkerPhase(
     : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
-  const workers = new WorkerPool((event) => {
-    handleWorkerEvent(event, "throughput");
-  });
+  const workers = new WorkerPool((e) => handleWorkerEvent(e, "throughput"));
   const startup = new WorkerStartup(
     progress.workers,
     run,
     options.phase,
     options.idleRttMs,
   );
-  const loadedLatency = new WorkerPool((event) => {
-    handleWorkerEvent(event, "latency");
-  });
+  const loadedLatency = new WorkerPool((e) => handleWorkerEvent(e, "latency"));
 
   function handleWorkerEvent(
     event: WorkerEvent,
