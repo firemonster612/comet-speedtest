@@ -337,6 +337,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       Blocked: this.network?.blocked ?? [],
       Budget: this.network?.budget ?? 0,
       Burst: this.network?.burst ?? 0,
+      FirstBurst: this.network?.firstBurst ?? this.network?.burst ?? 0,
       Fixed: this.network?.fixed ? 1 : 0,
       Stall: this.network?.stall ? 1 : 0,
       StopAtProbe: this.network?.stopAtProbe ? 1 : 0,
@@ -701,6 +702,7 @@ interface Network {
   phase: "download" | "upload";
   budget: number;
   burst?: number;
+  firstBurst?: number;
   fixed?: boolean;
   stall?: boolean;
   stopAtProbe?: boolean;
@@ -720,6 +722,7 @@ interface Network {
 function stubNetwork(trace: TraceLine[], network: Network) {
   const id = (url: string) => new URL(url).hostname.split(".")[0]!;
   let bytes = 0;
+  let startedAt: number | undefined;
   let polls = 0;
   let received = 0;
   let testId: string | null = null;
@@ -777,10 +780,9 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         const ready = () => this.emit({ type: "ready", workerId });
         if (network.dispatchMs) setTimeout(ready, network.dispatchMs);
         else ready();
-        const send = () => {
+        const send = (size: number) => {
           if (!this.onmessage) return;
           const phase = network.phase;
-          const size = network.burst ?? 1;
           bytes += size;
           trace.push({ k: "bytes", r: 1, p: phase, a: bytes });
           this.emit({
@@ -794,8 +796,14 @@ function stubNetwork(trace: TraceLine[], network: Network) {
             this.emit({ type: "error", workerId, error: { message: "stream failed" } });
           }
         };
-        if (network.firstByteMs) setTimeout(send, network.firstByteMs);
-        else send();
+        const burst = network.burst ?? 1;
+        const first = network.firstBurst;
+        startedAt ??= performance.now();
+        if (network.firstByteMs) setTimeout(() => send(burst), network.firstByteMs);
+        else if (first && performance.now() === startedAt) {
+          send(first);
+          setTimeout(() => send(burst - first), 750);
+        } else send(burst);
       }
       private emit(data: WorkerEvent) {
         this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
@@ -805,7 +813,12 @@ function stubNetwork(trace: TraceLine[], network: Network) {
   );
 }
 
-const wide = { phase: "download", budget: 10_000_000, burst: 390_625 } as const;
+const wide = {
+  phase: "download",
+  budget: 20_000_000,
+  firstBurst: 125_000,
+  burst: 390_625,
+} as const;
 
 const networks: Record<string, Network> = {
   "the absolute ceiling reports a late upload from warmup": {
@@ -845,13 +858,20 @@ const networks: Record<string, Network> = {
   "keep eight workers below 25 Mbit per second": { ...wide, burst: 390_624 },
   "stop from the probe sample prevents expansion": { ...wide, stopAtProbe: true },
   "fixed workers start together": { ...wide, fixed: true },
-  "long paths start with every worker": { ...wide, idleRttMs: 50 },
+  "a long path requires more than the short path rate": { ...wide, idleRttMs: 150 },
+  "a fast long path can expand": { ...wide, idleRttMs: 200, burst: 1_171_875 },
+  "ten percent growth still holds at eight": {
+    ...wide,
+    firstBurst: 200_000,
+    burst: 420_000,
+  },
   "a short warmup starts with every worker": { ...wide, warmup: 2 },
   "a stalled sample listener consumes the remaining warmup": { ...wide, stall: true },
   "every initial worker fails before expansion": {
     ...wide,
     phase: "upload",
     burst: 1,
+    firstBurst: 0,
     budget: 8,
     workerFailures: true,
   },

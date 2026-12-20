@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -255,7 +255,7 @@
+@@ -273,7 +273,7 @@
            workerTargets.length,
-           Math.min(sampleAnchor + sampling.warmupMs, phaseStarted + capMs),
+           Math.min(firstByteAt + sampling.warmupMs, deadline()),
          );
 -        if (workers.size() > connections.final) {
 +        if (false) {

@@ -19,7 +19,11 @@
     "traceSpec": "EngineTrace",
     "dataModule": "EngineTraceData",
     "constants": {
-      "EmitChoices": ["emit-sample", "emit-window", "emit-latency"]
+      "EmitChoices": [
+        "emit-sample",
+        "emit-window",
+        "emit-latency"
+      ]
     },
     "defaults": {
       "r": 0,
@@ -381,9 +385,9 @@
     },
     {
       "kind": "mutation",
-      "change": "Long paths wait for a rate sample before starting every worker.",
+      "change": "Use the lower rate threshold at the long-path boundary.",
       "patch": "patches/ignore-long-path.patch",
-      "scenario": "long paths start with every worker"
+      "scenario": "a long path requires more than the short path rate"
     },
     {
       "kind": "mutation",
@@ -399,7 +403,7 @@
     },
     {
       "kind": "mutation",
-      "change": "The first tick adds workers before the one second probe.",
+      "change": "Check for growth before the second half of the probe.",
       "patch": "patches/ignore-probe-time.patch",
       "scenario": "add a ninth worker at 25 Mbit per second"
     },
@@ -438,6 +442,18 @@
       "change": "A stop from a sample listener still starts another worker.",
       "patch": "patches/add-after-stop.patch",
       "scenario": "stop from the probe sample prevents expansion"
+    },
+    {
+      "kind": "mutation",
+      "change": "Skip the baseline rate measurement.",
+      "patch": "patches/skip-probe-midpoint.patch",
+      "scenario": "add a ninth worker at 25 Mbit per second"
+    },
+    {
+      "kind": "mutation",
+      "change": "Add workers for only ten percent growth.",
+      "patch": "patches/ignore-probe-growth.patch",
+      "scenario": "ten percent growth still holds at eight"
     }
   ]
 }

@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -161,7 +161,7 @@
+@@ -182,7 +182,7 @@
            Math.ceil(20 * options.idleRttMs),
          );
    const allWorkersFailed = (): boolean =>
@@ -9,4 +9,4 @@ diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phase
 +    throughputErrors.length > 0 && throughputErrors.length >= workerTargets.length;
    let thrown: unknown = null;
    try {
-     const { start, probeSample } = connectionPlan(options);
+     const { start, expand } = connectionPlan(options);

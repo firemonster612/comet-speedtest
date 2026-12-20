@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -23,7 +23,7 @@
+   let midpoint = 0;
+   let firstBytes = 0;
+   function expand(sample: number, elapsed: number, bytes: number) {
+-    if (sample === half) {
++    if (sample === 0) {
+       midpoint = elapsed;
+       firstBytes = bytes;
+     }

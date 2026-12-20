@@ -308,12 +308,14 @@ through the reachable URLs in order. With two URLs and four workers, the
 assignments are A, B, A, B. The automatic worker limit is the number of
 reachable origins, with a minimum of four and a maximum of 32.
 
-Each direction starts with up to eight workers. At the first sample at or
-after one second of transfer, Comet adds the remaining workers if the browser
-has reported at least 25 Mbit/s on average. All workers share the same warmup
-and measurement interval. With a median idle RTT of at least 50 ms, or too
-little warmup left after the probe, Comet starts with the full pool because
-startup can hide the line rate. Set `test.download.workers` or
+With the default warmup, each direction starts with up to eight workers.
+Comet compares two consecutive intervals of at least 500 ms each, rounded up
+to whole samples. It adds the remaining workers if the second rate exceeds
+the first by more than 10% and the combined rate reaches 25 Mbit/s. At
+150 ms idle RTT or higher the threshold rises to 75 Mbit/s to avoid filling
+slow links with extra requests during startup. Every worker shares the same
+measurement interval. A shorter warmup that leaves no time after the probe
+starts with the full pool. Set `test.download.workers` or
 `test.upload.workers` to an integer from 1 to 32 to fix that direction's count.
 
 `result.diagnostics.origins.download` and `.upload` report the counts

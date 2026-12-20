@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -14,7 +14,7 @@
-   if (
-     limit <= 8 ||
-     test[options.phase].workers !== undefined ||
--    options.idleRttMs >= 50 ||
-+    options.idleRttMs > 50 ||
-     warmupMs <= probeSample * intervalMs
+@@ -19,7 +19,7 @@
    ) {
-     return { start: limit, probeSample: null };
+     return { start: limit };
+   }
+-  const minimumRate = options.idleRttMs >= 150 ? 75_000_000 : 25_000_000;
++  const minimumRate = options.idleRttMs > 150 ? 75_000_000 : 25_000_000;
+   let midpoint = 0;
+   let firstBytes = 0;
+   function expand(sample: number, elapsed: number, bytes: number) {

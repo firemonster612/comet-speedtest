@@ -1,12 +1,12 @@
-diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
---- a/packages/core/src/engine/phases.ts
-+++ b/packages/core/src/engine/phases.ts
-@@ -246,7 +246,7 @@
-       const elapsed = sampledAt - sampleAnchor;
-       if (
-         sampleCount === probeSample &&
--        bitsPerSecond(progress.bytesReported - startingBytes, elapsed) >= 25_000_000
-+        bitsPerSecond(progress.bytesReported - startingBytes, elapsed) > 25_000_000
-       ) {
-         // Keep the original sampler and its warmup boundary for the entire pool.
-         await startWorkers(
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -29,7 +29,7 @@
+     }
+     return (
+       sample === 2 * half &&
+-      bitsPerSecond(bytes, elapsed) >= minimumRate &&
++      bitsPerSecond(bytes, elapsed) > minimumRate &&
+       bitsPerSecond(bytes - firstBytes, elapsed - midpoint) >
+         1.1 * bitsPerSecond(firstBytes, midpoint)
+     );

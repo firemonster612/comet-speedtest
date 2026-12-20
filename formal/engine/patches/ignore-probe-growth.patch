@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -31,7 +31,7 @@
+       sample === 2 * half &&
+       bitsPerSecond(bytes, elapsed) >= minimumRate &&
+       bitsPerSecond(bytes - firstBytes, elapsed - midpoint) >
+-        1.1 * bitsPerSecond(firstBytes, midpoint)
++        1.09 * bitsPerSecond(firstBytes, midpoint)
+     );
+   }
+   return { start: 8, expand };

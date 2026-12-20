@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
 --- a/packages/core/src/engine/throughputWorkers.ts
 +++ b/packages/core/src/engine/throughputWorkers.ts
-@@ -12,7 +12,7 @@
+@@ -13,7 +13,7 @@
    const limit = options.workerTargets.length;
-   const probeSample = Math.ceil(1000 / intervalMs);
+   const half = Math.ceil(500 / intervalMs);
    if (
 -    limit <= 8 ||
 +    limit <= 9 ||
      test[options.phase].workers !== undefined ||
-     options.idleRttMs >= 50 ||
-     warmupMs <= probeSample * intervalMs
+     warmupMs <= 2 * half * intervalMs
+   ) {

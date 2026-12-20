@@ -25,7 +25,7 @@ TraceInit ==
 \* then a single throughput phase. Workers report one burst each. Reports
 \* either arrive during startup or together after FirstByteMs.
 CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
-CONSTANTS Burst, Fixed, Stall, StopAtProbe
+CONSTANTS Burst, FirstBurst, Fixed, Stall, StopAtProbe
 Wide == Burst > 0
 Origins == IF Wide THEN <<"a","b","c","d","e","f","g","h","i","l">>
            ELSE <<"a", "b", "c", "l">>
@@ -40,10 +40,13 @@ BaseWidth == IF ReceiptShape = 0 THEN 100 ELSE 500
 Width == IF 2*IdleRttMs > BaseWidth THEN 2*IdleRttMs ELSE BaseWidth
 Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
-\* Nine reachable origins. At 1 s the initial eight reports must total at
-\* least 3,125,000 bytes. A stalled listener takes the last 500 ms of warmup.
-Initial == IF Fixed = 1 \/ IdleRttMs >= 50 \/ Warmup <= 2 THEN 9 ELSE 8
-Grow == Initial = 8 /\ 8*Burst >= 3125000 /\ Stall = 0 /\ StopAtProbe = 0 /\ 8*Burst < Budget
+\* Eight workers report twice, 500 ms per bin. Require more than
+\* 10% growth and a one-second total of 25 or 75 megabits.
+Initial == IF Fixed = 1 \/ Warmup <= 2 THEN 9 ELSE 8
+MinimumBytes == IF IdleRttMs >= 150 THEN 9375000 ELSE 3125000
+Grow == /\ Initial = 8 /\ 8*Burst >= MinimumBytes
+        /\ 10*(Burst - FirstBurst) > 11*FirstBurst
+        /\ Stall = 0 /\ StopAtProbe = 0 /\ 8*Burst < Budget
 FinalCount == IF Grow THEN 9 ELSE Initial
 Started == IF Wide THEN Initial ELSE IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
 Bytes == IF Wide THEN FinalCount * Burst ELSE IF TimedOut THEN 0 ELSE Started
@@ -62,7 +65,7 @@ Worker(i) == Value("worker", Reachable[1 + ((i-1) % Len(Reachable))], i)
 Transfers(p) ==
   IF FirstByteMs = 0 THEN
     [j \in 1..(2 * Started) |->
-      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, (j \div 2) * (IF Wide THEN Burst ELSE 1))]
+      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, (j \div 2) * (IF Wide THEN FirstBurst ELSE 1))]
   ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..Bytes |-> Value("bytes", p, i)]
 
 \* Polls every 250 ms, independently of the 200 ms server clock step.
@@ -139,7 +142,9 @@ ReceiptEvents ==
   \o [i \in 1..(IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,"upload")]
 
 Expansion(p) ==
-  <<Value("sample",p,Initial*Burst), Value("sample",p,Initial*Burst)>>
+  <<Value("sample",p,Initial*FirstBurst)>>
+  \o [i \in 1..Initial |-> Value("bytes",p,Initial*FirstBurst + i*(Burst-FirstBurst))]
+  \o <<Value("sample",p,Initial*Burst)>>
   \o (IF StopAtProbe = 1 THEN <<>> ELSE
       (IF Grow THEN <<Worker(9), Value("bytes",p,Bytes)>> ELSE <<>>)
       \o <<Value("sample",p,Bytes), Value("sample",p,Bytes)>>
