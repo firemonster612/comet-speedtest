@@ -1,15 +1,17 @@
 {
   "coveredFiles": {
-    "packages/core/src/engine/SpeedTestEngine.ts": "3a5971fffde65492ea400238c68d87b8c00b466d3eeffb0829578348833b1c8f",
+    "packages/core/src/engine/SpeedTestEngine.ts": "ea76429348b002976d5186bf88a6737bd67e4c9921d068a8eb8057ddc4698ac3",
     "packages/core/src/engine/lifecycle.ts": "00890d43084f212f5543252e14213d28dd30e62c38b7f3fec79fff06a778b01e",
-    "packages/core/src/engine/runHelpers.ts": "1036aaffffee1cedbf5cd40eee7f587b06dddc6c2374e6be63ad084070d71b2d",
-    "packages/core/src/engine/phases.ts": "eb6949a3506c1a4d7d27244478c1cda73229b5fa6df6093c4114dfc948422c6a",
+    "packages/core/src/engine/runHelpers.ts": "41cd03cf5d27e1a69beef7bfd70b6535c51f3932f253c00d37889b7b8fd984d0",
+    "packages/core/src/engine/phases.ts": "9ee240e9486de405b13896c96d2d9418e2ecd12de97f7d815728a16f1d5cf351",
+    "packages/core/src/engine/throughputWorkers.ts": "53d2dcc6f2f148ae0bf761e6ce45a93866dd99e00f7228ebea13a745df022503",
     "packages/core/src/engine/phaseTargets.ts": "0bad6761d2b5b2c722d821e50c7d51f31e5db05d8b32f98df09cadbf96ec789a",
     "packages/core/src/engine/eventBus.ts": "9aebfc3d23a524b72afe6ae59a5f2b9d4a4956ea6ca2f9bf63e19a28e3270cd8",
     "packages/core/src/config/selection.ts": "565c24936d0ae5fcb8cf06181cf34d34ba194860f472c2bf3aa1a36832e48b64",
     "packages/core/src/transport/registry.ts": "0002276cd923474bbdadbf6425c5cda8b94f418d71f64d695b921e9b806a4860",
-    "packages/core/src/engine/uploadReceipts.ts": "3e8e707d9caef19ab49ce01b51381d8b432f2fc447cdea22f2c79581e57c2e3a",
-    "packages/core/src/sampling/measurementRun.ts": "c81fd9ef1ef304aeead8c053908955fed1d4b43f9e32b024736839a9756bf09e",
-    "packages/core/src/sampling/steadyState.ts": "a003fa7a459a8c39d80bd9da65c309629aaf00fddcf9689ad125a1a6d8bb642a"
+    "packages/core/src/engine/uploadReceipts.ts": "eb6fbe5d150f8a0a5332b4631e54910025d47d4163b9a0c8f48b25df6369b9ea",
+    "packages/core/src/sampling/measurementRun.ts": "b0e1212d05108ca59168dc8d2e2804a67d6c2d21b71bd0df00131326a6cd3217",
+    "packages/core/src/sampling/steadyState.ts": "a003fa7a459a8c39d80bd9da65c309629aaf00fddcf9689ad125a1a6d8bb642a",
+    "packages/core/src/engine/workerStartup.ts": "57704a55ded78997fd035962e5a54268dba28b552b335f3f09225edbdb7c79a9"
   }
 }

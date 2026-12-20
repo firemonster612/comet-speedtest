@@ -1,6 +1,6 @@
 {
   "coveredFiles": {
-    "packages/core/src/workers/workerPool.ts": "27a21ce75d646709f5d8255981571d760075438bf42f870ab8e2ac7ebeee40dc",
-    "packages/core/src/workers/createWorker.ts": "29dcc532d2ee99f900652e870b8c249e5a63c2783315cee58f91e6facc2400e1"
+    "packages/core/src/workers/workerPool.ts": "ca152a87eb8696422f5801d0b0e3921c762dbdcd5d5b83089bd2a87348be9cfa",
+    "packages/core/src/workers/createWorker.ts": "502c980546c45a9e0ffa5fe801c6e09ed24552683e39f12f0ae4298aa737ffda"
   }
 }
