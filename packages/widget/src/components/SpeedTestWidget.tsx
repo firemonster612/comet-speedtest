@@ -22,6 +22,7 @@ import { Signal } from "./Signal";
 import { type FinishedReadings, SpeedTape } from "./SpeedTape";
 import { Button } from "./ui/button";
 import { PortalContainer } from "./ui/tooltip";
+import { VariedNote } from "./VariedNote";
 import { WidgetResultsPanel } from "./WidgetResultsPanel";
 
 function speedDropped(result: SpeedTestResult): boolean {
@@ -281,6 +282,12 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           ) : null}
           {result?.diagnostics.lossLimited && content.lossLimitedNote ? (
             <p className="ls-subtitle">{content.lossLimitedNote}</p>
+          ) : null}
+          {status === "complete" && result ? (
+            <VariedNote
+              variability={result.diagnostics.variability}
+              text={content.variedNote}
+            />
           ) : null}
           {result?.diagnostics.restricted ? (
             <p className="ls-subtitle">{content.restrictedNotice}</p>

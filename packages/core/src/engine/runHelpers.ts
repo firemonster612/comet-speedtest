@@ -17,10 +17,10 @@ import type {
   SpeedTestRunOptions,
   ThroughputPhase,
 } from "../results/resultTypes";
-import { rateVariability } from "../sampling/steadyState";
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
 import { nowMs, toSpeedTestError } from "./lifecycle";
 import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phaseResult";
+import { variability } from "./variability";
 
 // Absolute deadlines include reachability, idle probes, worker startup and retries.
 export function budgetDeadlines(
@@ -132,14 +132,6 @@ export function createRunDiagnostics(input: {
   };
 }
 
-function variability(phase: ThroughputPhaseResult | null) {
-  if (!phase) return null;
-  const windows = phase.throughput.windows ?? [];
-  return rateVariability(
-    windows.filter((w) => !w.warmup).map((w) => w.averageBitsPerSecond),
-  );
-}
-
 export function buildSuccessResult(ctx: {
   runId: string;
   startedAt: string;
@@ -150,8 +142,8 @@ export function buildSuccessResult(ctx: {
   diagnostics: SpeedTestDiagnostics;
 }): SpeedTestResult {
   ctx.diagnostics.variability = {
-    download: variability(ctx.download),
-    upload: variability(ctx.upload),
+    download: variability(ctx.download, "download", ctx.idle),
+    upload: variability(ctx.upload, "upload", ctx.idle),
   };
   const latency = {
     idle: ctx.idle,
@@ -224,8 +216,8 @@ export function buildFailureOutcome(
     ...(speedError.phase ? { phase: speedError.phase } : {}),
   });
   diagnostics.variability = {
-    download: variability(download),
-    upload: variability(upload),
+    download: variability(download, "download", ctx.idle),
+    upload: variability(upload, "upload", ctx.idle),
   };
   const partial: PartialResult = {
     runId: ctx.runId,
