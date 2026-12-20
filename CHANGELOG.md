@@ -1,16 +1,28 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 - 2026-12-20
 
-- Fixed a 0.6.0 bug where some download workers started after measurement began. Comet bundles worker scripts with the app and shares a Blob URL per worker kind. Sites that block Blob workers can still use the emitted files.
-- Warmup waits for the first bytes from each worker within the phase budget. Slow workers keep running after the wait. Diagnostics report selected, measured and late worker counts for each direction.
-- `SpeedTestWidget` now accepts [`beforeStart`](docs/library/README.md#check-a-session-before-starting) to approve or decline each run. The check times out after 10 seconds by default. Set `beforeStartTimeoutMs` to change the limit.
+Comet 0.6.0 often started measuring download speed before all workers were running. This happened in 48 of 108 trials across 16 conditions and made loaded and long-latency lines read low.
+
+- Warmup now waits for each worker's first bytes, within a deadline. Slow workers keep running after the deadline. `diagnostics.workers` reports selected, measured and late workers in each direction.
+- Comet loads worker scripts with the app and shares one Blob URL per worker kind. The median gap between the last download window and the first upload progress fell from 1.16 s to 0.13 s.
+- Comet waits up to 3 seconds or eight idle round trips for the first upload receipt, whichever is longer. Each poll gets up to 2 seconds or six idle round trips, whichever is longer. The phase limits still apply. [`diagnostics.uploadCountingFallback`](docs/library/core.md) reports when and why Comet switched to browser counts.
+- `SpeedTestWidget` now calls [`beforeStart`](docs/library/README.md#check-a-session-before-starting) before every run, including retries. Return `false` to stay idle. The default timeout is 10 seconds. Set `beforeStartTimeoutMs` to change it.
+- The NetPulse server adds `tcp_notsent_lowat` to limit queued download data that can delay upload requests.
+
+### Accuracy
+
+<!-- Insert the accuracy table from the full test matrix. -->
+
+### Test duration
+
+<!-- Insert the timing table from the full test matrix. -->
 
 ## 0.6.0 - 2026-12-20
 
 ### Known shortfall in this release
 
-With the server's default 8 bulk ports, uploads on lossy paths can read low. The first run read about 55% low both at 50 Mbit/s with 80 ms RTT and 1% loss and at 300 Mbit/s with 200 ms RTT and 0.1% loss. Fixed in 0.6.1, which adds automatic connection scaling up to 32 bulk ports.
+With the server's default 8 bulk ports, uploads on lossy paths can read low. The first run read about 55% low both at 50 Mbit/s with 80 ms RTT and 1% loss and at 300 Mbit/s with 200 ms RTT and 0.1% loss.
 
 ### Shorter speed tests
 

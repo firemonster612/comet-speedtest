@@ -1,6 +1,6 @@
 {
   "name": "@comet-speedtest/mock",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Local loopback speed test endpoints for Comet: a Vite plugin and a Node request handler.",
   "keywords": [
     "mock",

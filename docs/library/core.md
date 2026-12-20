@@ -912,8 +912,7 @@ own measurement flow. Most apps never need them.
 - With the server's default 8 bulk ports, the first upload reading was about
   55% low on two lossy paths. Comet 0.6.0 reported 21.9 Mbit/s on a
   50 Mbit/s link with 80 ms RTT and 1% loss, and 122 Mbit/s on a
-  300 Mbit/s link with 200 ms RTT and 0.1% loss. Comet 0.6.1 adds automatic connection scaling
-  up to 32 bulk ports.
+  300 Mbit/s link with 200 ms RTT and 0.1% loss.
 - Lossy gigabit uploads can read low because the browser uses the operating
   system's loss-based congestion control. At 1 Gbit/s with 1% packet loss,
   upload measured 42% low even with 64 connections.
