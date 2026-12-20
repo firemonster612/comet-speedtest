@@ -50,9 +50,10 @@ ReceiptFailure(errors, i) ==
   i >= 3 /\ i \in errors /\ i-1 \in errors /\ i-2 \in errors
 
 \* Once falling, stability cannot finish the phase before the cap.
-\* @type: (Bool, Bool, Bool, Bool) => Str;
-StopReason(limited, capped, falling, stable) ==
+\* @type: (Bool, Bool, Bool, Bool, Bool) => Str;
+StopReason(limited, budget, capped, falling, stable) ==
   CASE limited -> "dataLimit"
+    [] budget -> "budget"
     [] capped -> IF falling THEN "trend" ELSE "cap"
     [] stable /\ ~falling -> "stable"
     [] OTHER -> ""
@@ -421,13 +422,14 @@ ReceiptFallback == calls = 0 =>
     ReceiptFailure(errors,4) <=> (2..4) \subseteq errors
 
 StopPriority == calls = 0 =>
-  \A limit, cap, trend, stable \in BOOLEAN :
-    LET reason == StopReason(limit,cap,trend,stable) IN
+  \A limit, budget, cap, trend, stable \in BOOLEAN :
+    LET reason == StopReason(limit,budget,cap,trend,stable) IN
       /\ (reason = "dataLimit") <=> limit
-      /\ (reason = "stable") <=> (~limit /\ ~cap /\ ~trend /\ stable)
-      /\ (reason = "trend") <=> (~limit /\ cap /\ trend)
-      /\ (reason = "cap") <=> (~limit /\ cap /\ ~trend)
-      /\ (reason = "") <=> (~limit /\ ~cap /\ (trend \/ ~stable))
+      /\ (reason = "budget") <=> (~limit /\ budget)
+      /\ (reason = "stable") <=> (~limit /\ ~budget /\ ~cap /\ ~trend /\ stable)
+      /\ (reason = "trend") <=> (~limit /\ ~budget /\ cap /\ trend)
+      /\ (reason = "cap") <=> (~limit /\ ~budget /\ cap /\ ~trend)
+      /\ (reason = "") <=> (~limit /\ ~budget /\ ~cap /\ (trend \/ ~stable))
 
 \* The engine never has two runs in flight; a second run() is rejected.
 SingleActiveRun ==

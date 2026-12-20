@@ -101,7 +101,7 @@ export interface CapabilityReport {
   abortController: boolean;
 }
 
-export type StopReason = "stable" | "cap" | "trend" | "dataLimit";
+export type StopReason = "stable" | "cap" | "trend" | "budget" | "dataLimit";
 export interface SpeedTestDiagnostics {
   stopReason: Record<ThroughputPhase, StopReason | null>;
   uploadCounting: "server" | "client";
@@ -123,6 +123,7 @@ export interface SpeedTestDiagnostics {
   httpProtocol: Record<ThroughputPhase, string | null>;
   fallbackReasons: string[];
   restricted: boolean;
+  longPath: boolean;
   origins: Record<
     ThroughputPhase,
     { advertised: number; reachable: number; used: number }
