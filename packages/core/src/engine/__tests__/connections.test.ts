@@ -47,7 +47,9 @@ async function measure(
         if (starts.length <= 8) setTimeout(() => send(secondBytes), 750);
         if (afterProbe && starts.length <= 16)
           setTimeout(() => send(afterProbe), firstStart + 1400 - performance.now());
-        setTimeout(() => send(1000), firstStart + 3100 - performance.now());
+        const arrival = firstStart + (idleRttMs === 600 ? 3700 : 3100);
+        setTimeout(() => send(1000), arrival - performance.now());
+        setTimeout(() => send(1000), arrival + 200 - performance.now());
       }
       terminate() {}
     },
@@ -58,7 +60,7 @@ async function measure(
       selection: { phases: ["idle-latency", "download"], loadedLatency: false },
       latency: { idleRequests: 1 },
       download: workers === undefined ? {} : { workers },
-      sampling: { intervalMs: 500, warmupMs: 3000, capMs: 3500 },
+      sampling: { intervalMs: 500, warmupMs: 3000, capMs: 8000 },
     },
   });
   const run = engine.run();
@@ -71,8 +73,8 @@ async function measure(
 }
 
 it.each([
-  [125_000, 374_999, 0, undefined, 8, 8],
-  [125_000, 375_000, 0, undefined, 8, 16],
+  [125_000, 124_999, 0, undefined, 8, 8],
+  [125_000, 125_000, 0, undefined, 8, 16],
   [2_000_000, 265_625, 200, undefined, 8, 8],
   [125_000, 265_625, 600, undefined, 8, 8],
   [250_000, 1_000_000, 200, undefined, 8, 16],
@@ -87,7 +89,7 @@ it.each([
       steps: start === final ? [] : [{ atMs: 1000, count: final }],
     });
     expect(result.diagnostics.origins.download.used).toBe(final);
-    expect(result.download?.bitsPerSecond).toBe(final * 1000 * 8 * 2);
+    expect(result.download?.bitsPerSecond).toBe(final * 1000 * 8 * 5);
   },
 );
 
@@ -100,6 +102,6 @@ it("uses the sustained gain after a doubling, excluding the new workers' first R
     const steps = [{ atMs: 1000, count: 16 }];
     if (final === 32) steps.push({ atMs: 2000, count: 32 });
     expect(result.diagnostics.connections.download).toEqual({ start: 8, final, steps });
-    expect(result.download?.bitsPerSecond).toBe(final * 1000 * 8 * 2);
+    expect(result.download?.bitsPerSecond).toBe(final * 1000 * 8 * 5);
   }
 });

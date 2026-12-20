@@ -271,7 +271,12 @@ export async function runWorkerPhase(
         break;
       }
       const elapsed = sampledAt - firstByteAt;
-      const count = plan.probe?.(elapsed, connections.final);
+      const count = plan.probe?.(
+        firstByteAt,
+        elapsed,
+        connections.final,
+        receipts && !receipts.failed ? sample : undefined,
+      );
       if (count !== undefined && count > connections.final) {
         // Keep the original sampler and its warmup boundary for the entire pool.
         await startWorkers(
