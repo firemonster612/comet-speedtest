@@ -380,6 +380,11 @@ class HookRecorder {
     await this.act(() => this.startWith(this.controller!.start));
   }
 
+  /** Calls a `start` the host kept from an earlier render. */
+  async startKept(start: UseSpeedTestResult["start"]): Promise<void> {
+    await this.act(() => this.startWith(start));
+  }
+
   async stop(): Promise<void> {
     await this.act(() => {
       this.log({ k: "stop-call" });
@@ -486,6 +491,17 @@ const scenarios: Record<string, [Options, Scenario]> = {
       await rec.start();
       await rec.sample(0);
       await rec.render("e1/-/f");
+      await rec.ok(0);
+      await rec.ok(1);
+    },
+  ],
+  "a start() kept from before a config change runs the new engine": [
+    {},
+    async (rec) => {
+      await rec.mount(A);
+      const kept = rec.controller!.start;
+      await rec.render(B);
+      await rec.startKept(kept);
       await rec.ok(0);
       await rec.ok(1);
     },

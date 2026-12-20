@@ -45,8 +45,10 @@ export interface UseSpeedTestResult {
   latencySamples: LatencySample[];
   config: NormalizedSpeedTestConfig;
   /**
-   * Starts a run. `onStart` is called with the engine's run id once the run has
-   * actually started (not when `start` returns null because one is in flight).
+   * Starts a run on the hook's current engine. `onStart` is called with the
+   * engine's run id once the run has actually started (not when `start` returns
+   * null because one is in flight). `start` and `stop` keep their identity
+   * across renders.
    */
   start: (
     options?: SpeedTestRunOptions,
@@ -143,6 +145,9 @@ export function useSpeedTest(
       if (activeRunRef.current) {
         return null;
       }
+      // Read the slot at call time, so a `start` kept from an earlier render
+      // still runs the engine this hook shows, not one it has replaced.
+      const { engine } = slotRef.current!;
       const activeRun: ActiveRun = { engine, stopRequested: false };
       activeRunRef.current = activeRun;
       setResult(null);
@@ -213,7 +218,7 @@ export function useSpeedTest(
         }
       }
     },
-    [engine],
+    [],
   );
 
   const stop = useCallback(() => {
