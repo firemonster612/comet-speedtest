@@ -22,7 +22,7 @@ TraceInit ==
   /\ l = 1
 
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
-\* then a single throughput phase. Workers report one burst each. Reports
+\* then a single throughput phase. Workers report one or two bursts. Reports
 \* either arrive during startup or together after FirstByteMs.
 CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
 CONSTANTS Burst, FirstBurst, Fixed, Stall, StopAtProbe

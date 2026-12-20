@@ -19,11 +19,7 @@
     "traceSpec": "EngineTrace",
     "dataModule": "EngineTraceData",
     "constants": {
-      "EmitChoices": [
-        "emit-sample",
-        "emit-window",
-        "emit-latency"
-      ]
+      "EmitChoices": ["emit-sample", "emit-window", "emit-latency"]
     },
     "defaults": {
       "r": 0,
