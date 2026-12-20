@@ -366,7 +366,7 @@
     {
       "kind": "mutation",
       "patch": "patches/rate-includes-early-receipts.patch",
-      "scenario": "rising receipts run to the cap",
+      "scenario": "variable receipts cannot stop on a flat average",
       "change": "Count arrivals before the warmup ends."
     },
     {
@@ -390,7 +390,7 @@
     {
       "kind": "mutation",
       "patch": "patches/rate-from-grid.patch",
-      "scenario": "rising receipts run to the cap",
+      "scenario": "variable receipts cannot stop on a flat average",
       "change": "Use the bin boundaries for the reported receipt rate."
     },
     {

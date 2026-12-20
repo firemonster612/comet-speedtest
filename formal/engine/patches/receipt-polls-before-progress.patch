@@ -5,7 +5,7 @@ diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phase
    ): void {
      if (event.type === "ready" && source === "throughput") {
        startup.dispatch(event.workerId, nowMs());
-+      if (firstRequestAt === undefined && endpoint && receipts) void receipts.poll(withTestId(endpoint, options.runId), wait.signal, options.idleRttMs);
++      if (firstRequestAt === undefined && receipts) void receipts.poll(wait.signal, options.idleRttMs);
        firstRequestAt ??= nowMs();
        readyThroughputWorkers += 1;
      }
