@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engine/workerStartup.ts
 --- a/packages/core/src/engine/workerStartup.ts
 +++ b/packages/core/src/engine/workerStartup.ts
-@@ -15,7 +15,7 @@
+@@ -15,6 +15,6 @@
      private readonly run: MeasurementRun,
      idleRttMs: number,
    ) {
@@ -9,4 +9,3 @@ diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engin
 +    this.timeout = Math.max(0, Math.ceil(4 * idleRttMs));
      counts.selected = counts.measured = 0;
    }
-
