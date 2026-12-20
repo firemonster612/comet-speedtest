@@ -292,6 +292,28 @@ Comet also uses worker counts if the endpoint is absent or the phase ends
 before a usable pair arrives. When a configured endpoint falls back,
 `diagnostics.uploadCountingFallback` reports why and when it happened.
 
+### Download receipts
+
+Set `targets.downloadReceipts` to a download counter on the latency origin,
+for example `https://probe.example.com/speedtest/download/receipts`. Comet
+adds `cometTest=<runId>` to every download request and polls the counter
+exactly as it polls [upload receipts](#upload-receipts), with the same
+response, startup grace, error and fallback rules.
+
+Count what reached the client's sockets on every download origin: bytes the
+client acknowledged in order plus data it acknowledged selectively (SACK).
+A browser reads only in-order data. After a loss, later data waits in the
+receiver's kernel until the resend fills the gap, so in-order counts lag the
+wire, then catch up in a burst. On long, lossy paths that burst can land
+inside the measured window. A server count that includes SACKed data does
+not wait for the gap, so Comet uses fixed window ends for it. Browser counts
+keep the window-edge shift that moves each end past held-back data.
+
+NetPulse reads these counters from the kernel's `tcp_info` for each
+registered connection. Without the endpoint, or when it falls back,
+`diagnostics.downloadCounting` is `client` and
+`diagnostics.downloadCountingFallback` reports why.
+
 ### Reachability and restricted results
 
 Before idle latency, Comet probes each distinct origin needed for the run

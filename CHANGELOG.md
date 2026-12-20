@@ -10,6 +10,7 @@
 - When the whole-test deadline cuts an upload short, receipt bins now start after the usual 3-second warmup instead of 2 seconds. A draining speed boost no longer enters the reading.
 - When upload latency stays within 3% of idle, packet loss set the upload speed. Comet sets `diagnostics.lossLimited` and the widget shows `content.lossLimitedNote`.
 - `SpeedTestWidget` now accepts [`beforeStart`](docs/library/README.md#check-a-session-before-starting) to approve or decline each run. The check times out after 10 seconds by default. Set `beforeStartTimeoutMs` to change the limit.
+- Set `targets.downloadReceipts` to count downloads at the server, SACKed data included, so data the receiver holds back after a loss no longer skews long, lossy paths. Diagnostics report `downloadCounting`, `downloadCountingFallback` and `downloadReceiptsStartMs`. Download requests carry `cometTest` in place of `cometRun`, and `UploadCountingFallback` is now `CountingFallback`.
 
 ## 0.6.0 - 2026-12-20
 
