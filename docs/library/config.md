@@ -337,6 +337,8 @@ missing or probes are disabled on HTTPS.
   origins can supply up to 24 connections with an explicit worker count.
 - Automatic downloads use one connection per 10 ms of idle RTT, and at least
   four or one per origin. Automatic uploads use up to 24 HTTP/1.1 connections.
+  After a download of 2 Gbit/s or more, they plan one connection per 2 MiB
+  of bandwidth-delay product at the download rate, with the same minimum.
 - HTTP/2 and HTTP/3 multiplex workers on one connection per origin. A single
   HTTP/2 origin still gets four workers by default.
 - On a mixed set, workers take turns across URLs, skipping origins at their
