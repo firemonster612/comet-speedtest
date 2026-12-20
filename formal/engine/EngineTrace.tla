@@ -213,7 +213,7 @@ PoolReport ==
 ClientEvents(p) ==
   IF Late = 1 THEN [i \in 1..27 |-> Value("sample",p,3)]
                    \o <<Value("bytes",p,4)>>
-                   \o [i \in 28..Samples |-> Value("sample",p,4)]
+                   \o [i \in 1..(Samples-27) |-> Value("sample",p,4)]
   ELSE [i \in 1..Samples |-> Value("sample",p,Bytes)]
 
 PhaseStart(e) ==
