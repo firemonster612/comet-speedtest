@@ -60,6 +60,8 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     completeStatus: "Test complete.",
     restrictedNotice:
       "Some test ports were blocked on this network, so this test used fewer connections. Your line may be faster than shown.",
+    longPathNote:
+      "Long-latency connection: this test took longer to measure accurately.",
     dataLimitNotice: "Stopped early to limit data use.",
     highSpeedNote: "Browser tests can underestimate speeds above 1 Gbit/s.",
   },

@@ -482,6 +482,20 @@ drop greater than 5% of the mean keeps the phase going to the cap.
 The absolute deadline is 12 seconds from phase start, including connection
 setup. A byte limit or an explicit `maxDurationMs` can end a phase sooner.
 
+The whole-test budget starts at Go and includes reachability and idle probes.
+It is 14.6 seconds up to 50 ms median idle RTT, then adds 150 ms per extra
+millisecond of RTT through 80 ms and 40 ms per millisecond thereafter.
+Comet reserves 550 ms for scheduling and displaying the result. Upload gets
+one extra second in the split and any unused download time. The budget can only shorten a phase. Without a
+successful idle probe, the original phase limits apply. Browser stalls can
+still delay the result.
+
+When the budget cuts a server-counted upload, the result uses the total
+bytes and duration after the first two seconds of receipt bins. Missed polls
+do not count as bins. Stability checks
+still use the configured warmup. This gives variable rates more time to
+average out without extending the test.
+
 ### Latency
 
 - `test.latency` - `idleRequests` (default 5), `loadedIntervalMs`, `timeoutMs`, `method`

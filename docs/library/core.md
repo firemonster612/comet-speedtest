@@ -543,10 +543,13 @@ fetch-stream again. When the retry fails too, the problem was not the transport
 fetch-stream again.
 
 - `stopReason.download` and `stopReason.upload` are `stable`, `cap`, `trend`,
-  `dataLimit` or `null` for a phase without a completed measurement. A
+  `budget`, `dataLimit` or `null` for a phase without a completed measurement. A
   `trend` stop reached the time cap after a significant decline. When a
-  `trend` or `cap` result drops more than 10% between the first and last
+  `budget`, `trend` or `cap` result drops more than 10% between the first and last
   thirds, the widget shows a single drop notice.
+- `budget` marks a phase shortened by the whole-test deadline. `longPath`
+  is true above 50 ms median idle latency. On these paths the widget shows
+  `content.longPathNote` only if the run exceeded 15 seconds.
 - `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
   and `client` otherwise.
 - `uploadReceiptsStartMs` measures time from upload phase start to the

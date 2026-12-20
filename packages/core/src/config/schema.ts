@@ -110,6 +110,12 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
   },
   {
     section: "content",
+    key: "longPathNote",
+    label: "Long latency note",
+    kind: "string",
+  },
+  {
+    section: "content",
     key: "dataLimitNotice",
     label: "Data limit notice",
     kind: "string",

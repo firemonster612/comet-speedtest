@@ -76,17 +76,24 @@ export class MeasurementRun {
     return this.server ? this.receipts : this.collector.getSamples();
   }
 
-  finish() {
-    const samples = this.samples();
+  finish(budgetReached = false) {
+    const budget = budgetReached && this.stopReason !== "dataLimit";
+    // A clipped upload can miss part of a rate cycle. Include every server
+    // bin after two seconds of receipt bins. Missed polls count as no bin.
+    const warmupBins = Math.ceil(2000 / this.sampling.intervalMs);
+    const useBins = budget && this.server && this.receipts.length > warmupBins;
+    const samples = useBins
+      ? this.receipts.map((s, i) => ({ ...s, warmup: i < warmupBins }))
+      : this.samples();
     const windows = buildWindows(this.phase, samples);
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
-    const rate = this.server ? this.serverRate : this.clientRate;
+    const rate = useBins ? null : this.server ? this.serverRate : this.clientRate;
     const throughput: ThroughputResult = {
       bitsPerSecond:
-        rate.bitsPerSecond ??
+        rate?.bitsPerSecond ??
         finalBitsPerSecond(
           measuredFromWarmup ? samples.map((s) => ({ ...s, warmup: false })) : samples,
         ),
@@ -103,7 +110,7 @@ export class MeasurementRun {
       throughput,
       windows,
       measuredFromWarmup,
-      stopReason: this.stopReason,
+      stopReason: budget ? ("budget" as const) : this.stopReason,
       uploadCounting: this.server ? ("server" as const) : ("client" as const),
     };
   }

@@ -99,7 +99,7 @@ Stable(t) ==
 
 \* Only shape 2 has a significant decline, in its first three bins.
 \* The worker timeline has no bytes after warmup and cannot be stable.
-Reason(t) == StopReason(Limited, t*Width >= Cap, ReceiptShape = 2 /\ t >= 4, Stable(t))
+Reason(t) == StopReason(Limited,FALSE, t*Width >= Cap, ReceiptShape = 2 /\ t >= 4, Stable(t))
 EndTick == CHOOSE t \in 1..7 : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
 Client == ReceiptShape = 0 \/ Switched(Through(EndTick))
 ResultBytes == IF Client THEN Bytes ELSE Payload(EndTick)
@@ -159,7 +159,7 @@ PhaseEnd(o) ==
 
 Flags ==
   {IF Client THEN "client" ELSE "server",
-   IF ReceiptShape = 0 THEN StopReason(Limited,TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
+   IF ReceiptShape = 0 THEN StopReason(Limited,FALSE,TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
   \cup (IF Blocked = {} THEN {} ELSE {"restricted"})
   \cup (IF Limited THEN {"limit"} ELSE {})
   \cup (IF ReceiptShape = 0 /\ Warmup >= Samples THEN {"warmup"} ELSE {})

@@ -38,6 +38,7 @@ function result(
       httpProtocol: { download: "h2", upload: "h2" },
       fallbackReasons: [],
       restricted: false,
+      longPath: false,
       origins: {
         download: { advertised: 1, reachable: 1, used: 1 },
         upload: { advertised: 1, reachable: 1, used: 1 },

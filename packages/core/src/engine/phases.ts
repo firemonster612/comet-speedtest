@@ -78,6 +78,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   runId: string;
   latencyTarget: string;
   idleRttMs: number;
+  budgetDeadline?: number;
   uploadTransport: "fetch-stream" | "xhr-chunked";
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
@@ -92,9 +93,10 @@ export interface WorkerPhaseOptions extends PhaseOptions {
 export async function runWorkerPhase(
   options: WorkerPhaseOptions,
 ): Promise<ThroughputPhaseResult> {
-  const { workerTargets, progress } = options;
+  const { workerTargets, progress, budgetDeadline = Infinity } = options;
+  if (nowMs() >= budgetDeadline) throw new Error("Test budget exhausted.");
+  let budgetReached = false;
   const { dataLimit } = progress;
-  // Wake the sampler on the first report over budget, without aborting the run.
   const wait = composeAbortSignal({ signal: options.signal });
   const endpoint = options.phase === "upload" && options.config.targets.uploadReceipts;
   const sampling = samplingForPath(options.config.test.sampling, options.idleRttMs);
@@ -255,8 +257,7 @@ export async function runWorkerPhase(
       );
     }
 
-    // A transport retry shares both deadlines. Only the absolute ceiling
-    // and an explicit maxDurationMs include connection setup.
+    // Retries share the phase deadlines and the whole-test budget.
     const ceiling =
       progress.startedAt +
       Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
@@ -267,7 +268,7 @@ export async function runWorkerPhase(
         ? nowMs() + Math.min(sampling.intervalMs, sampling.capMs)
         : firstByteAt + (sampleCount + 1) * sampling.intervalMs;
     while (!options.signal.aborted) {
-      const targetAt = Math.min(deadline(), nextBin());
+      const targetAt = Math.min(budgetDeadline, deadline(), nextBin());
       const waitMs = Math.max(0, Math.ceil(targetAt - nowMs()));
       try {
         await abortableDelay(waitMs, wait.signal);
@@ -275,7 +276,8 @@ export async function runWorkerPhase(
         if (!dataLimit.reached) throw error;
       }
       const sampledAt = nowMs();
-      const maxDurationReached = sampledAt >= deadline();
+      budgetReached = sampledAt >= budgetDeadline && budgetDeadline < deadline();
+      const maxDurationReached = budgetReached || sampledAt >= deadline();
       if (firstByteAt === undefined) {
         if (
           firstByteTimeoutMs > 0 &&
@@ -347,6 +349,7 @@ export async function runWorkerPhase(
 
   const result = buildThroughputPhaseResult({
     dataLimit,
+    budgetReached,
     phase: options.phase,
     run,
     latency,
@@ -368,6 +371,7 @@ export async function runWorkerPhase(
 function buildThroughputPhaseResult(input: {
   phase: ThroughputPhase;
   run: MeasurementRun;
+  budgetReached?: boolean;
   dataLimit?: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
   latency: LatencyCollector;
   workersStarted: number;
@@ -376,7 +380,7 @@ function buildThroughputPhaseResult(input: {
   httpProtocol: string | null;
 }): ThroughputPhaseResult {
   const { throughput, measuredFromWarmup, stopReason, uploadCounting } =
-    input.run.finish();
+    input.run.finish(input.budgetReached);
   if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
   return {
     stopReason,

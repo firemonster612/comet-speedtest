@@ -46,6 +46,7 @@ import { countOrigins, planPhases, probeOrigins } from "./phaseTargets";
 import {
   buildFailureOutcome,
   buildSuccessResult,
+  budgetDeadlines,
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
@@ -96,6 +97,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     const selectedThroughputPhases = selection.phases.filter(
       (phase): phase is ThroughputPhase => phase === "download" || phase === "upload",
     );
+    const startMs = nowMs();
     const runId = makeRunId();
     const startedAt = new Date().toISOString();
     const controller = new AbortController();
@@ -147,6 +149,14 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         });
       }
 
+      const idle = idleResult?.medianMs;
+      diagnostics.longPath = idle != null && idle > 50;
+      const deadlines = budgetDeadlines(
+        startMs,
+        nowMs(),
+        idle,
+        selectedThroughputPhases.length,
+      );
       const request = (phase: ThroughputPhase): PhaseRequest => {
         const transport = transports.actual[phase];
         if (!transport) throw transportMissingError(phase);
@@ -159,7 +169,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           loadedLatency: selection.loadedLatency[phase],
           workerTargets: targets[phase],
           latencyTarget: targets.latency,
-          idleRttMs: idleResult?.medianMs ?? 0,
+          idleRttMs: idle ?? 0,
+          budgetDeadline: deadlines[phase],
           progress: {
             startedAt: nowMs(),
             origins: diagnostics.origins[phase],

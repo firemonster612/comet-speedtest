@@ -26,7 +26,7 @@ import { WidgetResultsPanel } from "./WidgetResultsPanel";
 function speedDropped(result: SpeedTestResult): boolean {
   return (["download", "upload"] as const).some((phase) => {
     const reason = result.diagnostics.stopReason[phase];
-    if (reason !== "cap" && reason !== "trend") return false;
+    if (reason !== "cap" && reason !== "trend" && reason !== "budget") return false;
     const bins = result[phase]?.windows?.filter((w) => !w.warmup) ?? [];
     const third = Math.floor(bins.length / 3);
     const total = (start: number) =>
@@ -240,6 +240,13 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             <p className="ls-subtitle">
               Speed dropped during the test; showing the sustained rate.
             </p>
+          ) : null}
+          {controller.result?.diagnostics.longPath &&
+          Date.parse(controller.result.completedAt) -
+            Date.parse(controller.result.startedAt) >
+            15_000 &&
+          content.longPathNote ? (
+            <p className="ls-subtitle">{content.longPathNote}</p>
           ) : null}
           {controller.result?.diagnostics.restricted ? (
             <p className="ls-subtitle">{content.restrictedNotice}</p>
