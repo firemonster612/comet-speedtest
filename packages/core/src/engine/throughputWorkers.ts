@@ -5,36 +5,40 @@ import { nowMs } from "./lifecycle";
 import type { WorkerPhaseOptions } from "./phases";
 import { withTestId } from "./uploadReceipts";
 
-// Two equal windows let us distinguish rising throughput from a full link.
-// Long paths can still be in slow start at the first sample.
+// A probe doubles the active pool. Skip one RTT of queued bytes, then
+// compare all traffic since that step with the preceding pool's rate.
 export function connectionPlan(options: WorkerPhaseOptions) {
   const { test } = options.config;
   const { warmupMs, intervalMs } = test.sampling;
   const limit = options.workerTargets.length;
-  const half = Math.ceil(500 / intervalMs);
+  const rtt = options.idleRttMs;
+  const windowMs = Math.max(500, 2 * rtt);
   if (
     limit <= 8 ||
     test[options.phase].workers !== undefined ||
-    warmupMs <= 2 * half * intervalMs
+    warmupMs <= Math.ceil(1000 / intervalMs) * intervalMs
   ) {
     return { start: limit };
   }
-  const minimumRate = options.idleRttMs >= 150 ? 75_000_000 : 25_000_000;
-  let midpoint = 0;
-  let firstBytes = 0;
-  function expand(sample: number, elapsed: number, bytes: number) {
-    if (sample === half) {
-      midpoint = elapsed;
-      firstBytes = bytes;
-    }
-    return (
-      sample === 2 * half &&
-      bitsPerSecond(bytes, elapsed) >= minimumRate &&
-      bitsPerSecond(bytes - firstBytes, elapsed - midpoint) >
-        1.1 * bitsPerSecond(firstBytes, midpoint)
-    );
+  // High-latency, low-rate paths spend much of warmup opening requests.
+  const minimumRate = Math.max(32_000_000, rtt * 320_000);
+  let measureFrom = rtt;
+  let bytes = 0;
+  let previousRate = 0;
+  function record(elapsed: number, amount: number) {
+    if (elapsed >= measureFrom) bytes += amount;
   }
-  return { start: 8, expand };
+  function probe(elapsed: number, count: number) {
+    const duration = elapsed - measureFrom;
+    if (count >= limit || elapsed < 1000 || duration < windowMs) return count;
+    const rate = bitsPerSecond(bytes, duration);
+    if (rate < minimumRate || rate <= previousRate * 1.1) return count;
+    previousRate = rate;
+    measureFrom = elapsed + rtt;
+    bytes = 0;
+    return Math.min(limit, count * 2);
+  }
+  return { start: 8, record, probe };
 }
 
 export async function startWorkers(

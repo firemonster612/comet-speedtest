@@ -8,13 +8,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const targets = Array.from({ length: 10 }, (_, i) => `https://host${i}.test/data`);
+const targets = Array.from({ length: 32 }, (_, i) => `https://host${i}.test/data`);
 
 async function measure(
   firstBytes: number,
   secondBytes: number,
   idleRttMs: number,
   workers?: number,
+  afterProbe = 0,
 ) {
   vi.useFakeTimers();
   const starts: string[] = [];
@@ -44,7 +45,9 @@ async function measure(
         firstStart ??= performance.now();
         send(firstBytes);
         if (starts.length <= 8) setTimeout(() => send(secondBytes), 750);
-        setTimeout(() => send(1000), firstStart + 2100 - performance.now());
+        if (afterProbe && starts.length <= 16)
+          setTimeout(() => send(afterProbe), firstStart + 1400 - performance.now());
+        setTimeout(() => send(1000), firstStart + 3100 - performance.now());
       }
       terminate() {}
     },
@@ -55,7 +58,7 @@ async function measure(
       selection: { phases: ["idle-latency", "download"], loadedLatency: false },
       latency: { idleRequests: 1 },
       download: workers === undefined ? {} : { workers },
-      sampling: { intervalMs: 500, warmupMs: 2000, capMs: 2500 },
+      sampling: { intervalMs: 500, warmupMs: 3000, capMs: 3500 },
     },
   });
   const run = engine.run();
@@ -68,12 +71,11 @@ async function measure(
 }
 
 it.each([
-  [125_000, 265_624, 0, undefined, 8, 8],
-  [125_000, 265_625, 0, undefined, 8, 10],
-  [200_000, 210_000, 0, undefined, 8, 8],
-  [125_000, 265_625, 200, undefined, 8, 8],
+  [125_000, 374_999, 0, undefined, 8, 8],
+  [125_000, 375_000, 0, undefined, 8, 16],
+  [2_000_000, 265_625, 200, undefined, 8, 8],
   [125_000, 265_625, 600, undefined, 8, 8],
-  [250_000, 1_000_000, 200, undefined, 8, 10],
+  [250_000, 1_000_000, 200, undefined, 8, 16],
   [125_000, 265_625, 200, 9, 9, 9],
 ] as const)(
   "sizes the pool from %i then %i bytes at %i ms RTT with override %s",
@@ -88,3 +90,16 @@ it.each([
     expect(result.download?.bitsPerSecond).toBe(final * 1000 * 8 * 2);
   },
 );
+
+it("uses the sustained gain after a doubling, excluding the new workers' first RTT", async () => {
+  for (const [bytes, final] of [
+    [275_000, 16],
+    [275_001, 32],
+  ] as const) {
+    const result = await measure(2_000_000, 500_000, 20, undefined, bytes);
+    const steps = [{ atMs: 1000, count: 16 }];
+    if (final === 32) steps.push({ atMs: 2000, count: 32 });
+    expect(result.diagnostics.connections.download).toEqual({ start: 8, final, steps });
+    expect(result.download?.bitsPerSecond).toBe(final * 1000 * 8 * 2);
+  }
+});

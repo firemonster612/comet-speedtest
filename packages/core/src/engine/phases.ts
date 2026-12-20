@@ -100,6 +100,7 @@ export async function runWorkerPhase(
   const wait = composeAbortSignal({ signal: options.signal });
   const endpoint = options.phase === "upload" && options.config.targets.uploadReceipts;
   const sampling = samplingForPath(options.config.test.sampling, options.idleRttMs);
+  const plan = connectionPlan(options);
   const run = new MeasurementRun(
     options.phase,
     sampling,
@@ -145,6 +146,7 @@ export async function runWorkerPhase(
         }
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
+      if (firstByteAt !== undefined) plan.record?.(at - firstByteAt, event.bytes);
       progress.bytesReported += event.bytes;
       if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
         dataLimit.reached = true;
@@ -190,8 +192,7 @@ export async function runWorkerPhase(
     throughputErrors.length > 0 && throughputErrors.length >= connections.final;
   let thrown: unknown = null;
   try {
-    const { start, expand } = connectionPlan(options);
-    await startWorkers(options, workers, start);
+    await startWorkers(options, workers, plan.start);
     connections.start = connections.final = workers.size();
     connections.steps = [];
 
@@ -270,12 +271,13 @@ export async function runWorkerPhase(
         break;
       }
       const elapsed = sampledAt - firstByteAt;
-      if (expand?.(sampleCount, elapsed, progress.bytesReported - startingBytes)) {
+      const count = plan.probe?.(elapsed, connections.final);
+      if (count !== undefined && count > connections.final) {
         // Keep the original sampler and its warmup boundary for the entire pool.
         await startWorkers(
           options,
           workers,
-          workerTargets.length,
+          count,
           Math.min(firstByteAt + sampling.warmupMs, deadline()),
         );
         if (workers.size() > connections.final) {
