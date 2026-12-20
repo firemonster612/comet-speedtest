@@ -2,7 +2,7 @@
   "coveredFiles": {
     "packages/core/src/sampling/percentile.ts": "cfdc4b90293fe6f66e91ced1c2773ab68f69ac3f23397971875d59c99d10ba34",
     "packages/core/src/sampling/steadyState.ts": "a003fa7a459a8c39d80bd9da65c309629aaf00fddcf9689ad125a1a6d8bb642a",
-    "packages/core/src/sampling/windows.ts": "97a2c42aa23be3e113a977d8a3f815a5a181c5477f130a69e9eba10b32df3267",
+    "packages/core/src/sampling/windows.ts": "62bb06d37b05997236596bf38f93dd468abe664cafd7f1a936f1976ae800a860",
     "packages/core/src/sampling/sampleCollector.ts": "d7ce63304597546adae909107f3ce12f01703fadd7c4885b2af0fb351808d959",
     "packages/core/src/latency/latencyProbe.ts": "254308618991a7c19ae62cabe6c42450eefce7de6335d6de1c6b950eecd785de",
     "packages/core/src/results/bufferbloat.ts": "98516ff0bc3f97497878bb1310589e07d7aed7d25413705f46027961c12658df"
