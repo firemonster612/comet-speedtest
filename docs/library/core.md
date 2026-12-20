@@ -937,6 +937,10 @@ own measurement flow. Most apps never need them.
   this worse. Their own startup overshoot then lands inside the window, so
   held-back data grows during the measurement and the reading drops 4% to 34%
   below the line.
+  [Download receipts](config.md#download-receipts) avoid this: they count
+  SACKed data on the server. On those paths they read within about 1% of the
+  line in every repeat, where browser counts in the same runs read 40% low to
+  20% high.
 - Very high round-trip times, such as geostationary satellite links, can
   require more time than the phase cap allows and produce low readings.
 
