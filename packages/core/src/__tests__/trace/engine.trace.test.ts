@@ -754,7 +754,8 @@ interface Network {
   silent?: boolean;
   warmup?: number;
   workerFailures?: boolean;
-  receipts?: 1 | 2 | 3 | 4 | 5 | 7;
+  /** Receipt script; 8 is flat receipts whose server registered no download. */
+  receipts?: 1 | 2 | 3 | 4 | 5 | 7 | 8;
   errors?: number[];
   minimum?: number;
 }
@@ -808,7 +809,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
       }
       const serverMs = 200 * i;
       trace.push({ k: "receipt", r: serverMs, p, a: received });
-      // The scripted workers report no responses, so no registrations are owed.
+      // Only script 8's workers report responses, and its server registers none.
       return Response.json({
         bytes: received,
         serverMs,
@@ -852,6 +853,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         const send = () => {
           if (!this.onmessage) return;
           const phase = network.phase;
+          if (network.receipts === 8) this.emit({ type: "response", workerId });
           const size = network.burst ? 10_000_000 : 1;
           bytes += size;
           trace.push({ k: "bytes", r: 1, p: phase, a: bytes });
@@ -1011,6 +1013,11 @@ const networks: Record<string, Network> = {
     phase: "download",
     budget: 5000,
     receipts: 1,
+  },
+  "a download the server never registered selects the worker timeline": {
+    phase: "download",
+    budget: 5000,
+    receipts: 8,
   },
   "three consecutive download receipt errors select the worker timeline": {
     phase: "download",

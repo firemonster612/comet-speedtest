@@ -383,6 +383,12 @@
     },
     {
       "kind": "mutation",
+      "patch": "patches/ignore-registration-mismatch.patch",
+      "scenario": "a download the server never registered selects the worker timeline",
+      "change": "Keep server counting when the server registered fewer downloads than responded."
+    },
+    {
+      "kind": "mutation",
       "patch": "patches/rate-from-grid.patch",
       "scenario": "rising receipts run to the cap",
       "change": "Use the bin boundaries for the reported receipt rate."

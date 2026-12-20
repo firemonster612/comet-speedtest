@@ -73,10 +73,12 @@ Through(t) ==
 \* Only polls strictly before the startup deadline can establish the baseline.
 StartupMs == IF 8 * IdleRttMs > 3000 THEN 8 * IdleRttMs ELSE 3000
 Early == {i \in 1..13 : i*250 < StartupMs /\ i \notin ReceiptErrors}
-First == IF Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
+\* Shape 8's server registered no download, so its first receipt sets no baseline.
+First == IF ReceiptShape = 8 \/ Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
 StartMs == IF ReceiptShape = 0 \/ First = 0 THEN 0 ELSE FirstByteMs + 250*First
 Switched(i) ==
-  IF First = 0 THEN 250*(i+1) >= StartupMs
+  IF ReceiptShape = 8 THEN i >= 1
+  ELSE IF First = 0 THEN 250*(i+1) >= StartupMs
   ELSE \E j \in (First+3)..i : ReceiptFailure(ReceiptErrors,j)
 Received(i) ==
   CASE ReceiptShape = 2 -> IF i <= 7 THEN <<50,108,166,221,276,328,380>>[i]
@@ -155,7 +157,8 @@ Tick(t) ==
   ELSE Polls(t) \o
        (IF Switched(i) THEN
           LET failed == CHOOSE j \in (First+3)..i : ReceiptFailure(ReceiptErrors,j)
-              emitted == IF First = 0 THEN 0 ELSE Received(LastGood(failed))-Received(First)
+          \* A switch inside the first bin keeps that bin's worker bytes.
+          emitted == IF Switched(Through(1)) THEN Bytes ELSE IF First = 0 THEN 0 ELSE Received(LastGood(failed))-Received(First)
           IN <<Value("duration",ReceiptPhase,500), Value("sample",ReceiptPhase,emitted)>>
         ELSE IF Fresh(t) THEN
           <<Value("duration",ReceiptPhase,200*(LastGood(i)-LastGood(Through(t-1)))),
@@ -203,6 +206,8 @@ PhaseEnd(o) ==
 \* startup deadline or the third consecutive failure after a valid reading.
 ReceiptFallbackEvent ==
   IF ReceiptShape = 0 \/ ~Client THEN <<>>
+  ELSE IF ReceiptShape = 8 THEN
+    <<[Obs("receipt-fallback", 0, "registration-mismatch") EXCEPT !.a = FirstByteMs + 250]>>
   ELSE IF First = 0 THEN
     <<[Obs("receipt-fallback", 0, "no-first-receipt") EXCEPT !.a = FirstByteMs + StartupMs]>>
   ELSE LET i == CHOOSE j \in (First+3)..Through(EndTick) : ReceiptFailure(ReceiptErrors,j)
