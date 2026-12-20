@@ -883,6 +883,9 @@ own measurement flow. Most apps never need them.
   upload measured 42% low even with 64 connections.
 - Above about 3.7 Gbit/s down and 2.5 Gbit/s up per CPU core (measured on a 2.5 GHz Zen 5 core at 0 ms RTT), the browser's own network thread is the limit, not the line. Extra browser cores don't raise it. The limit depends on the browser: Firefox 142 measured 36% lower down and 10% lower up than Chromium at 5 Gbit/s.
 - An ISP speed boost that lasts longer than the test appears as the measured rate.
+- On a bursty connection, a short download can read high. Replaying 12 tests at
+  50 Mbit/s and 200 ms RTT gave estimates above expected payload throughput
+  by 3% to 13%.
 - Very high round-trip times, such as geostationary satellite links, can
   require more time than the phase cap allows and produce low readings.
 

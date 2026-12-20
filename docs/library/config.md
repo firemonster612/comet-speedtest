@@ -460,21 +460,22 @@ Both directions use `test.sampling`. The defaults are:
 | Field           | Default | Meaning                                                                    |
 | --------------- | ------- | -------------------------------------------------------------------------- |
 | `intervalMs`    | 500     | Bin duration                                                               |
-| `warmupMs`      | 3000    | Initial time excluded from the estimate, rounded up to whole bins          |
+| `warmupMs`      | 3000    | Time before the first arrival eligible for the reported rate               |
 | `minMeasuredMs` | 500     | Minimum elapsed measurement time before testing stability                  |
 | `stableBins`    | 3       | Number of recent cumulative estimates to compare                           |
 | `tolerance`     | 0.007   | Maximum difference from the latest estimate as a fraction of that estimate |
 | `capMs`         | 8000    | Time from the first payload byte, shared across transport retries          |
 
-Comet widens bins to at least twice the idle RTT and waits at least ten
-idle RTTs before it can stop on stability. It extends the sampling cap if
-needed to fit those ten round trips after the warmup bins. An explicit
-`maxDurationMs` can still end a phase sooner.
-The phase always ends within 12 seconds of phase start, including connection
-setup. The earliest stable stop at the defaults is 4.5 seconds after the
-first payload byte. A downward slope
-more than 1.96 standard errors below zero with a fitted drop greater than 5%
-of the mean keeps the phase going to the cap. A byte limit can end it sooner.
+Comet widens bins to at least twice the idle RTT. For the stability check
+it rounds warmup up to whole bins, then requires at least ten idle RTTs
+of measurement. The sampling cap extends to fit those ten round trips
+when the configured cap leaves room after warmup. The earliest stable
+stop at the defaults is 4.5 seconds after the first payload byte.
+
+A downward slope more than 1.96 standard errors below zero with a fitted
+drop greater than 5% of the mean keeps the phase going to the cap.
+The absolute deadline is 12 seconds from phase start, including connection
+setup. A byte limit or an explicit `maxDurationMs` can end a phase sooner.
 
 ### Latency
 
