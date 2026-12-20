@@ -5,8 +5,14 @@ import { defineConfig } from "vite";
 
 import { workspaceSourceAliases } from "../../workspace-vite-aliases";
 
+const mock = cometMockEndpoints();
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), cometMockEndpoints()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    { ...mock, configurePreviewServer: mock.configureServer },
+  ],
   resolve: {
     alias: workspaceSourceAliases,
   },

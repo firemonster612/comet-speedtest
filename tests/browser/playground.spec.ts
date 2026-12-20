@@ -1,9 +1,25 @@
-import { expect, test, type Page } from "@playwright/test";
-
-import { uploadFixtureOrigin } from "./uploadFixture";
+import { expect, test } from "@playwright/test";
 
 test("playground loads a profile, edits config, and runs a test", async ({ page }) => {
-  await routeFixtureSpeedTest(page);
+  await page.route("http://127.0.0.1:4174/comet.config.json", async (route) => {
+    const response = await route.fetch();
+    const profile = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...profile,
+        test: {
+          download: { workers: 1 },
+          upload: {
+            workers: 1,
+            transport: "xhr-chunked",
+            fallbackChunkSizeBytes: 65536,
+          },
+          sampling: { warmupMs: 0, capMs: 1500 },
+        },
+      },
+    });
+  });
   await page.goto("http://127.0.0.1:4174/?config=/comet.config.json");
 
   await expect(
@@ -13,7 +29,9 @@ test("playground loads a profile, edits config, and runs a test", async ({ page 
     "aria-selected",
     "true",
   );
-  await expect(page.getByLabel("Download URL")).toHaveValue("/fixture/download.bin");
+  await expect(page.getByLabel("Download URL")).toHaveValue(
+    "/speedtest/download/large.bin",
+  );
 
   await page.getByRole("tab", { name: "Throughput" }).click();
   await page.getByLabel("Upload workers").fill("6");
@@ -26,14 +44,20 @@ test("playground loads a profile, edits config, and runs a test", async ({ page 
     .getByRole("textbox", { name: "Import or export JSON" })
     .inputValue();
   const exported = JSON.parse(exportedText) as {
-    targets: { download: string; upload: string };
+    targets: { download: string; uploadReceipts: string };
     test?: { upload?: { workers?: number } };
   };
-  expect(exported.targets.download).toBe("/fixture/download.bin");
+  expect(exported.targets.download).toBe("/speedtest/download/large.bin");
+  expect(exported.targets.uploadReceipts).toBe("/speedtest/upload/receipts");
   expect(exported.test?.upload?.workers).toBe(6);
 
   await page.getByRole("tab", { name: "Endpoints" }).click();
+  const receipt = page.waitForResponse(
+    (response) =>
+      response.url().includes("/speedtest/upload/receipts?cometTest=") && response.ok(),
+  );
   await page.getByRole("button", { name: /go/i }).click();
+  expect((await (await receipt).json()).bytes).toBeGreaterThan(0);
   await expect(page.getByText("Test complete.")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('[data-comet="widget"]')).toHaveAttribute(
     "data-status",
@@ -87,64 +111,6 @@ test("playground recovers fetched configs after transient 503 failures", async (
   await page.goto("http://127.0.0.1:4174/");
   await expect(page.getByLabel("Download URL")).toHaveValue("/other/download.bin");
 });
-
-async function routeFixtureSpeedTest(page: Page): Promise<void> {
-  await page.route("http://127.0.0.1:4174/comet.config.json", async (route) => {
-    await route.fulfill({
-      contentType: "application/json",
-      json: {
-        brand: {
-          name: "Comet Lab",
-          serverLabel: "Local lab profile",
-        },
-        targets: {
-          download: "/fixture/download.bin",
-          upload: `${uploadFixtureOrigin}/fixture/upload`,
-          latency: "/fixture/latency",
-        },
-        result: {
-          submitUrl: null,
-          includeRawSamples: true,
-        },
-        test: {
-          download: { workers: 1, maxDurationMs: 1000 },
-          upload: {
-            workers: 1,
-            transport: "xhr-chunked",
-            allowFallback: false,
-            fallbackChunkSizeBytes: 1024,
-            maxDurationMs: 1000,
-          },
-          sampling: { intervalMs: 150, warmupMs: 0, capMs: 900 },
-          latency: {
-            enabled: true,
-            idleRequests: 1,
-            loadedIntervalMs: 100,
-            timeoutMs: 1000,
-            method: "HEAD",
-          },
-        },
-      },
-    });
-  });
-  await page.route("**/fixture/download.bin?**", async (route) => {
-    await route.fulfill({
-      body: Buffer.alloc(512 * 1024, 1),
-      contentType: "application/octet-stream",
-      status: 200,
-    });
-  });
-  await page.route("**/fixture/download.bin", async (route) => {
-    await route.fulfill({
-      body: Buffer.alloc(512 * 1024, 1),
-      contentType: "application/octet-stream",
-      status: 200,
-    });
-  });
-  await page.route("**/fixture/latency", async (route) => {
-    await route.fulfill({ status: 204 });
-  });
-}
 
 test("editing one advertised URL preserves its neighbours", async ({ page }) => {
   await page.route("http://127.0.0.1:4174/multi.json", (route) =>

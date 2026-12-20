@@ -43,6 +43,9 @@ export function EndpointPanel({
         download: withOrigin(origin, draft.targets.download),
         upload: withOrigin(origin, draft.targets.upload),
         latency: withOrigin(origin, latencyTarget(draft.targets)),
+        ...(draft.targets.uploadReceipts && {
+          uploadReceipts: withOrigin(origin, draft.targets.uploadReceipts),
+        }),
       },
     }));
   }
@@ -133,7 +136,12 @@ export function EndpointPanel({
 
 function inferServerOrigin(targets: RuntimeConfig["targets"]): string {
   const baseUrl = getCurrentHref();
-  const origins = [targets.download, targets.upload, targets.latency]
+  const origins = [
+    targets.download,
+    targets.upload,
+    targets.latency,
+    targets.uploadReceipts,
+  ]
     .flat()
     .filter((value): value is string => Boolean(value))
     .map((value) => {
