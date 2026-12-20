@@ -102,6 +102,8 @@ export interface RuntimeDownloadThroughputConfig {
   maxDurationMs?: number | null;
   /** Stop after this many reported bytes. null disables the data limit. */
   maxBytes?: number | null;
+  /** Ceiling on the automatic data limit, ignored when maxBytes is set. */
+  autoMaxBytes?: number;
   /** Minimum first-byte deadline in ms. Extended to 20 idle RTTs. Zero disables it. */
   firstByteTimeoutMs?: number;
 }
@@ -116,6 +118,8 @@ export interface RuntimeUploadThroughputConfig {
   maxDurationMs?: number | null;
   /** Stop after this many reported bytes. null disables the data limit. */
   maxBytes?: number | null;
+  /** Ceiling on the automatic data limit, ignored when maxBytes is set. */
+  autoMaxBytes?: number;
   /** Minimum first-byte deadline in ms. Extended to 20 idle RTTs. Zero disables it. */
   firstByteTimeoutMs?: number;
 }
@@ -191,6 +195,7 @@ export interface NormalizedDownloadThroughputConfig {
   maxDurationMs: number | null;
   /** Omitted until the run checks for cellular or Save-Data. */
   maxBytes?: number | null;
+  autoMaxBytes: number;
   firstByteTimeoutMs: number;
 }
 
@@ -205,6 +210,7 @@ export interface NormalizedUploadThroughputConfig {
   maxDurationMs: number | null;
   /** Omitted until the run checks for cellular or Save-Data. */
   maxBytes?: number | null;
+  autoMaxBytes: number;
   firstByteTimeoutMs: number;
 }
 

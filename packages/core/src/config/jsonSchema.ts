@@ -74,7 +74,7 @@ function testFieldNode(field: TestFieldSpec): JsonSchemaNode {
       "Defaults to one worker per reachable origin, with at least 4 and at most 32.";
   } else if (field.key === "maxBytes") {
     node.description =
-      "Defaults to 1 GB per phase, or 250 MB on cellular or Save-Data. Set null for no limit.";
+      "Defaults to six seconds at the warmup rate, at least 1 GB and at most autoMaxBytes. Cellular and Save-Data use up to 250 MB. Set null for no limit.";
   } else {
     node.default = testFieldDefault(field);
   }

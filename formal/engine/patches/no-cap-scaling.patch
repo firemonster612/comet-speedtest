@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -197,7 +197,7 @@
+       // Count all client bytes, including any previous attempt, against one cap.
+       const elapsed = at - progress.firstByteAt;
+       const sixSeconds = Math.ceil(
+-        (progress.bytesReported * 6000) / Math.max(1, elapsed),
++        (progress.bytesReported * 1000) / Math.max(1, elapsed),
+       );
+       dataLimit.maxBytes = Math.min(
+         throughputConfig.autoMaxBytes,

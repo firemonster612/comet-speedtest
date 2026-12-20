@@ -262,3 +262,64 @@ it("uses the first reachable download for idle latency when only the latency por
   });
   expect(starts).toEqual([a, b, a, b]);
 });
+
+it.each([
+  { bytes: 200_000_000, expected: 2_400_000_000 },
+  { bytes: 1_200_000_000, expected: 10_000_000_000 },
+  { bytes: 1_200_000_000, ceiling: 3_000_000_000, expected: 3_000_000_000 },
+  { bytes: 200_000_000, maxBytes: 1_000_000_000, expected: 1_000_000_000 },
+  { bytes: 200_000_000, maxBytes: null, expected: null },
+  { bytes: 200_000_000, connection: { saveData: true }, expected: 250_000_000 },
+  { bytes: 200_000_000, connection: { type: "cellular" }, expected: 250_000_000 },
+])(
+  "scales only the automatic cap at $bytes bytes per bin",
+  async ({ bytes, expected, ceiling, maxBytes, connection }) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { connection });
+    vi.stubGlobal(
+      "Worker",
+      class {
+        onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
+        postMessage(command: WorkerCommand) {
+          if (command.type !== "start-download") return;
+          const { workerId } = command.job;
+          for (const at of [0, 500]) {
+            setTimeout(
+              () =>
+                this.onmessage?.({
+                  data: { type: "bytes", workerId, phase: "download", at, bytes },
+                } as MessageEvent<WorkerEvent>),
+              at,
+            );
+          }
+        }
+        terminate() {}
+      },
+    );
+    const engine = createTestSpeedTest({
+      targets: { download: a, upload: "/unused" },
+      test: {
+        selection: { phases: ["download"], loadedLatency: false },
+        latency: { reachabilityCheck: false },
+        download: {
+          workers: 1,
+          ...(maxBytes === undefined ? {} : { maxBytes }),
+          ...(ceiling === undefined ? {} : { autoMaxBytes: ceiling }),
+        },
+        sampling: { intervalMs: 500, warmupMs: 1000, capMs: 1500 },
+      },
+    });
+    const run = engine.run();
+    await vi.runAllTimersAsync();
+    expect(await run).toMatchObject({
+      ok: true,
+      result: {
+        diagnostics: {
+          dataLimit: {
+            download: { maxBytes: expected, reached: expected === 250_000_000 },
+          },
+        },
+      },
+    });
+  },
+);

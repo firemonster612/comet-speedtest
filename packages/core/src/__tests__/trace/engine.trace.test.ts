@@ -105,8 +105,12 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       },
     };
     if (network) {
-      const urls = ["a", "b", "c"].map((id) => `https://${id}.test/data`);
-      const phase = { maxBytes: network.budget, firstByteTimeoutMs: 100 };
+      const urls = ["a", "b", "c"].map((id) =>
+        network.mixed && id === "b" ? "http://b.test/data" : `https://${id}.test/data`,
+      );
+      const phase = network.burst
+        ? { autoMaxBytes: network.burst * 1_000_000, firstByteTimeoutMs: 100 }
+        : { maxBytes: network.budget, firstByteTimeoutMs: 100 };
       config.targets = { download: urls, upload: urls, latency: "https://l.test/ping" };
       if (network.receipts) config.targets.uploadReceipts = "https://l.test/receipts";
       config.test = {
@@ -200,6 +204,28 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       if (event.type === "result") {
         const { restricted, dataLimit, stopReason, uploadCounting } =
           event.result.diagnostics;
+        if (this.network.mixed) {
+          const { transport, connections, actualTransports } = event.result.diagnostics;
+          this.trace.push({
+            k: "plan",
+            r: 1,
+            p: transport ?? "",
+            ps: [actualTransports.upload ?? ""],
+          });
+          for (const { origin, protocol, connections: count } of connections.upload)
+            this.trace.push({
+              k: protocol,
+              r: 1,
+              p: new URL(origin).hostname[0]!,
+              a: count,
+            });
+        }
+        if (this.network.burst)
+          this.trace.push({
+            k: "cap-mb",
+            r: 1,
+            a: (dataLimit.download.maxBytes ?? 0) / 1_000_000,
+          });
         if (this.network.silent) {
           const { selected, measured, late } =
             event.result.diagnostics.workers[this.network.phase];
@@ -342,6 +368,8 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       MaxCalls: this.runCalls,
       Blocked: this.network?.blocked ?? [],
       Budget: this.network?.budget ?? 0,
+      Mixed: this.network?.mixed ? 1 : 0,
+      CeilingMB: this.network?.burst ?? 0,
       RunBudgetMs: this.network?.runBudgetMs ?? 0,
       IdleRttMs: this.network?.idleRttMs ?? 0,
       FirstByteMs: this.network?.firstByteMs ?? 0,
@@ -703,6 +731,9 @@ describe("engine traces", () => {
 interface Network {
   phase: "download" | "upload";
   budget: number;
+  mixed?: boolean;
+  /** Automatic ceiling in MB with 10 MB per worker at startup. */
+  burst?: number;
   runBudgetMs?: number;
   blocked?: string[];
   idleRttMs?: number;
@@ -716,7 +747,7 @@ interface Network {
   minimum?: number;
 }
 
-// One byte per worker. Record browser inputs independently of the engine's
+// Record browser inputs independently of the engine's
 // samples and final byte total so the trace can check all three agree.
 function stubNetwork(trace: TraceLine[], network: Network) {
   const id = (url: string) => new URL(url).hostname.split(".")[0]!;
@@ -801,12 +832,14 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         const send = () => {
           if (!this.onmessage) return;
           const phase = network.phase;
-          trace.push({ k: "bytes", r: 1, p: phase, a: ++bytes });
+          const size = network.burst ? 10_000_000 : 1;
+          bytes += size;
+          trace.push({ k: "bytes", r: 1, p: phase, a: bytes });
           this.emit({
             type: "bytes",
             phase,
             workerId,
-            bytes: 1,
+            bytes: size,
             at: performance.now(),
           });
           if (network.workerFailures) {
@@ -832,6 +865,24 @@ function stubNetwork(trace: TraceLine[], network: Network) {
 }
 
 const networks: Record<string, Network> = {
+  "an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts": {
+    phase: "upload",
+    budget: 5000,
+    mixed: true,
+    receipts: 1,
+  },
+  "a fast download scales its automatic cap from warmup": {
+    phase: "download",
+    budget: 1_000_000_000,
+    warmup: 1,
+    burst: 10_000,
+  },
+  "the operator ceiling bounds the warmup allowance": {
+    phase: "download",
+    budget: 1_000_000_000,
+    warmup: 1,
+    burst: 2000,
+  },
   "a late upload still contributes after the wait": {
     phase: "upload",
     budget: 5,

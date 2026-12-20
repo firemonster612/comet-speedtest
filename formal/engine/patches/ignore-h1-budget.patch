@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
+--- a/packages/core/src/engine/phaseTargets.ts
++++ b/packages/core/src/engine/phaseTargets.ts
+@@ -75,7 +75,7 @@
+     const before = workerTargets.length;
+     for (const url of urls) {
+       const plan = plans.get(origin(url))!;
+-      const capacity = plan.protocol === "http/1.1" ? 6 : 1;
++      const capacity = 1;
+       if (plan.connections < capacity) plan.connections++;
+       else if (fillConnections) continue;
+       workerTargets.push(url);

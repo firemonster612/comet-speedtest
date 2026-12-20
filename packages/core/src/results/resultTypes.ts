@@ -137,6 +137,13 @@ export interface SpeedTestDiagnostics {
    * cross-origin endpoint without `Timing-Allow-Origin`.
    */
   httpProtocol: Record<ThroughputPhase, string | null>;
+  /** Planned transport across active throughput origins. HTTP/3 multiplexes like HTTP/2. */
+  transport: "h1" | "h2" | "mixed" | null;
+  /** Planned parallel connections. Unknown HTTPS protocols default to HTTP/2. */
+  connections: Record<
+    ThroughputPhase,
+    { origin: string; protocol: "http/1.1" | "h2" | "h3"; connections: number }[]
+  >;
   fallbackReasons: string[];
   restricted: boolean;
   longPath: boolean;

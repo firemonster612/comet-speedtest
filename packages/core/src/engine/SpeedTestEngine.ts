@@ -44,6 +44,7 @@ import {
 } from "./phases";
 import { countOrigins, planPhases, probeOrigins } from "./phaseTargets";
 import {
+  applyUploadProtocol,
   buildFailureOutcome,
   buildSuccessResult,
   budgetDeadlines,
@@ -134,11 +135,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.fallbackReasons = transports.fallbackReasons;
 
       const { signal } = controller;
-      const blocked =
+      const probes =
         this.config.test.latency.reachabilityCheck && !this.adapter
           ? await probeOrigins(this.config, selection, signal)
-          : new Map<string, string>();
-      const targets = planPhases(this.config, diagnostics, blocked);
+          : undefined;
+      const targets = planPhases(this.config, diagnostics, probes);
+      if (!this.adapter) applyUploadProtocol(this.config, diagnostics);
 
       if (selection.phases.includes("idle-latency")) {
         this.enterPhase("idle-latency", signal);
@@ -159,7 +161,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         selectedThroughputPhases.length,
       );
       const request = (phase: ThroughputPhase): PhaseRequest => {
-        const transport = transports.actual[phase];
+        const transport = diagnostics.actualTransports[phase];
         if (!transport) throw transportMissingError(phase);
         return {
           phase,

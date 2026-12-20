@@ -22,9 +22,9 @@ TraceInit ==
   /\ l = 1
 
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
-\* then a single throughput phase. Each worker reports one byte. Reports
+\* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
+CONSTANTS Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -39,7 +39,8 @@ Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
 Late == IF SilentUpload = 1 /\ IdleRttMs = 0 THEN 1 ELSE 0
 Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
-Bytes == IF TimedOut THEN 0 ELSE Started-Silent+Late
+ReportSize == IF CeilingMB > 0 THEN 10000000 ELSE 1
+Bytes == IF TimedOut THEN 0 ELSE (Started-Silent+Late)*ReportSize
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
 \* A time cap can cut the last bin short.
@@ -51,12 +52,14 @@ Cap == IF WarmEnd < BaseCap /\ WarmEnd + 10*IdleRttMs > BaseCap
 TotalMs == IF FirstByteMs+Cap > 12000 THEN 12000-FirstByteMs ELSE Cap
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE (TotalMs+Width-1) \div Width
 
-Worker(i) == Value("worker", Reachable[1 + ((i-1) % Len(Reachable))], i)
+\* Only origin b offers an extra connection in the mixed script.
+Worker(i) == Value("worker", IF Mixed = 1 /\ i = 4 THEN "b"
+                             ELSE Reachable[1 + ((i-1) % Len(Reachable))], i)
 Transfers(p) ==
   IF FirstByteMs = 0 THEN
     [j \in 1..(2 * Started-Silent) |->
-      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, j \div 2)]
-  ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..Bytes |-> Value("bytes", p, i)]
+      IF j % 2 = 1 THEN Worker((j+1) \div 2) ELSE Value("bytes", p, (j \div 2) * ReportSize)]
+  ELSE [i \in 1..Started |-> Worker(i)] \o [i \in 1..(Bytes \div ReportSize) |-> Value("bytes", p, i*ReportSize)]
 
 \* Polls every 250 ms, independently of the 200 ms server clock step.
 \* Shape 7 stalls the fifth request. The next poll starts immediately
@@ -212,6 +215,17 @@ WorkerReport ==
                           [Obs("workers",4,"") EXCEPT !.a = 3],
                           Value("warm","",(wait+Width-1) \div Width)>> ELSE <<>>
 
+\* Four 10 MB bursts in a 100 ms warmup give 400 MB/s. Work in MB
+\* to keep the six-second allowance in the model checker's integer range.
+PlanReport ==
+  IF Mixed = 1 THEN
+    <<[Obs("plan",1,"mixed") EXCEPT !.ps = {"xhr-chunked"}],
+      Value("h2","a",1), Value("http/1.1","b",2), Value("h2","c",1)>>
+  ELSE IF CeilingMB > 0 THEN
+    LET allowance == 6 * 400
+    IN <<Value("cap-mb","",IF allowance < CeilingMB THEN allowance ELSE CeilingMB)>>
+  ELSE <<>>
+
 Observed(o) ==
   LET k == o[1].k IN
   IF Budget = 0 THEN o
@@ -219,7 +233,7 @@ Observed(o) ==
               IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
          [] k = "phase-start" -> PhaseStart(o[1])
          [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit"} -> PhaseEnd(o)
-         [] k = "result" -> WorkerReport \o RateEvent \o ReceiptFallbackEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
+         [] k = "result" -> PlanReport \o WorkerReport \o RateEvent \o ReceiptFallbackEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
          [] k \in EmitKinds -> Unexpected
          [] OTHER -> o
 

@@ -1,5 +1,5 @@
 import type { NormalizedSpeedTestConfig } from "../config";
-import { absolutePhaseLimitMs } from "../config/defaults";
+import { absolutePhaseLimitMs, automaticByteFloor } from "../config/defaults";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
   LatencyResult,
@@ -163,9 +163,9 @@ export async function runWorkerPhase(
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
       progress.bytesReported += event.bytes;
+      // Fast links can reach the initial limit before the first sampler tick.
       if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
-        dataLimit.reached = true;
-        wait.abort();
+        checkLimit(at);
       }
     }
     if (event.type === "latency" && event.phase === options.phase) {
@@ -186,6 +186,31 @@ export async function runWorkerPhase(
   }
 
   const throughputConfig = options.config.test[options.phase];
+  let scaling =
+    throughputConfig.maxBytes === undefined &&
+    (dataLimit.maxBytes ?? 0) >= automaticByteFloor &&
+    sampling.warmupMs > 0 &&
+    (progress.firstByteAt === undefined ||
+      nowMs() - progress.firstByteAt < sampling.warmupMs);
+  function checkLimit(at: number) {
+    if (scaling && progress.firstByteAt !== undefined) {
+      // Count all client bytes, including any previous attempt, against one cap.
+      const elapsed = at - progress.firstByteAt;
+      const sixSeconds = Math.ceil(
+        (progress.bytesReported * 6000) / Math.max(1, elapsed),
+      );
+      dataLimit.maxBytes = Math.min(
+        throughputConfig.autoMaxBytes,
+        Math.max(automaticByteFloor, sixSeconds),
+      );
+      scaling = elapsed < sampling.warmupMs;
+    }
+    if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
+      dataLimit.reached = true;
+      wait.abort();
+    }
+  }
+
   let firstByteAt: number | undefined;
   let sampleCount = 0;
   let readyThroughputWorkers = 0;
@@ -271,6 +296,7 @@ export async function runWorkerPhase(
       }
       // A byte arriving during the watchdog wait starts a fresh, full bin.
       if (!dataLimit.reached && !maxDurationReached && sampledAt < nextBin()) continue;
+      if (scaling && !dataLimit.reached) checkLimit(sampledAt);
       const sample = run.sample(
         sampledAt,
         receipts && !receipts.failed ? (warmup) => receipts.sample(warmup) : undefined,

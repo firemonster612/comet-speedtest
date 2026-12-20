@@ -56,7 +56,10 @@ export function phaseProgress(
   };
 }
 
-function dataLimit(maxBytes: number | null = defaultMaxBytes()) {
+function dataLimit({
+  autoMaxBytes,
+  maxBytes = Math.min(defaultMaxBytes(), autoMaxBytes),
+}: NormalizedSpeedTestConfig["test"]["download" | "upload"]) {
   return { maxBytes, reached: false };
 }
 
@@ -103,13 +106,15 @@ export function createRunDiagnostics(input: {
       upload: { advertised: 0, reachable: 0, used: 0 },
     },
     dataLimit: {
-      download: dataLimit(config.test.download.maxBytes),
-      upload: dataLimit(config.test.upload.maxBytes),
+      download: dataLimit(config.test.download),
+      upload: dataLimit(config.test.upload),
     },
     workers: {
       download: { selected: 0, measured: 0, late: 0 },
       upload: { selected: 0, measured: 0, late: 0 },
     },
+    transport: null,
+    connections: { download: [], upload: [] },
     workersRequested: { download: 0, upload: 0 },
     workersStarted: {
       download: 0,
@@ -254,6 +259,26 @@ export function resolveRunTransports(
       `fetch upload streaming failed at runtime on an earlier run (${fetchUploadFailure}); using xhr-chunked`,
     ],
   };
+}
+
+export function applyUploadProtocol(
+  config: NormalizedSpeedTestConfig,
+  diagnostics: SpeedTestDiagnostics,
+): void {
+  if (
+    diagnostics.actualTransports.upload !== "fetch-stream" ||
+    !diagnostics.capabilityReport.xhrUpload ||
+    !diagnostics.connections.upload.some(({ protocol }) => protocol === "http/1.1")
+  )
+    return;
+  if (config.test.upload.transport === "fetch-stream") {
+    if (!config.test.upload.allowFallback) return;
+    diagnostics.fallbackReasons.push(
+      "HTTP/1.1 cannot stream fetch uploads; using xhr-chunked",
+    );
+  }
+  diagnostics.actualTransports.upload = "xhr-chunked";
+  diagnostics.measurementBasis = measurementBasisFor(diagnostics.actualTransports);
 }
 
 export function measurementBasisFor(actualTransports: {

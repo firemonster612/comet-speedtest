@@ -595,7 +595,7 @@ describe("SpeedTestEngine worker phases", () => {
           sampling: { intervalMs: 100, warmupMs: 0, capMs: 100 },
         },
       },
-      { capabilities },
+      { capabilities, baseUrl: "https://stream.test/" },
     );
     const latencies: (number | "reset")[] = [];
     engine.on("latency-sample", (event) => latencies.push(event.sample.latencyMs));

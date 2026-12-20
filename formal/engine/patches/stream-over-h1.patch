@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/runHelpers.ts b/packages/core/src/engine/runHelpers.ts
+--- a/packages/core/src/engine/runHelpers.ts
++++ b/packages/core/src/engine/runHelpers.ts
+@@ -268,7 +268,7 @@
+   if (
+     diagnostics.actualTransports.upload !== "fetch-stream" ||
+     !diagnostics.capabilityReport.xhrUpload ||
+-    !diagnostics.connections.upload.some(({ protocol }) => protocol === "http/1.1")
++    true || !diagnostics.connections.upload.some(({ protocol }) => protocol === "http/1.1")
+   )
+     return;
+   if (config.test.upload.transport === "fetch-stream") {

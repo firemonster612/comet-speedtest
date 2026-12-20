@@ -4,6 +4,9 @@ export const minimumDefaultWorkers = 4;
 export const maxWorkers = 32;
 export const absolutePhaseLimitMs = 12_000;
 
+export const automaticByteFloor = 1_000_000_000;
+const automaticByteCeiling = 10_000_000_000;
+
 export function defaultMaxBytes(): number {
   type NetworkNavigator = Navigator & {
     connection?: { saveData?: boolean; type?: string };
@@ -11,7 +14,7 @@ export function defaultMaxBytes(): number {
   const connection = (globalThis.navigator as NetworkNavigator | undefined)?.connection;
   return connection?.saveData === true || connection?.type === "cellular"
     ? 250_000_000
-    : 1_000_000_000;
+    : automaticByteFloor;
 }
 
 export const defaultRuntimeConfig: RuntimeConfig = {
@@ -78,6 +81,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
       transport: "auto",
       maxDurationMs: null,
       firstByteTimeoutMs: 3000,
+      autoMaxBytes: automaticByteCeiling,
     },
     upload: {
       transport: "auto",
@@ -87,6 +91,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
       streamChunkSizeBytes: 256 * 1024,
       maxDurationMs: null,
       firstByteTimeoutMs: 3000,
+      autoMaxBytes: automaticByteCeiling,
     },
     sampling: {
       intervalMs: 500,

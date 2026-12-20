@@ -53,6 +53,8 @@ function result(overrides: Partial<SpeedTestResult> = {}): SpeedTestResult {
         download: { selected: 1, measured: 1, late: 0 },
         upload: { selected: 1, measured: 1, late: 0 },
       },
+      transport: null,
+      connections: { download: [], upload: [] },
       workersRequested: { download: 1, upload: 1 },
       workersStarted: { download: 1, upload: 1 },
       capabilityReport: {

@@ -154,6 +154,16 @@ export const themePaletteKeys = [
 export const themeStyleKeys = ["fontFamily", "radius"] as const;
 
 export const testFieldSchema: readonly TestFieldSpec[] = [
+  ...(["download", "upload"] as const).map(
+    (section): TestFieldSpec => ({
+      section,
+      key: "autoMaxBytes",
+      label: `Automatic ${section} limit (bytes)`,
+      kind: "integer",
+      min: 1,
+      max: Number.MAX_SAFE_INTEGER,
+    }),
+  ),
   // Download throughput
   {
     section: "download",

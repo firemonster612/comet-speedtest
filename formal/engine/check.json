@@ -457,6 +457,30 @@
       "patch": "patches/receipt-timeout-rtt.patch",
       "scenario": "a stalled poll gets six idle round trips",
       "change": "Ignore the loaded path allowance for receipt polls."
+    },
+    {
+      "kind": "mutation",
+      "change": "Every origin gets one connection even on HTTP/1.1.",
+      "patch": "patches/ignore-h1-budget.patch",
+      "scenario": "an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts"
+    },
+    {
+      "kind": "mutation",
+      "change": "The engine starts streaming fetch on a known HTTP/1.1 upload.",
+      "patch": "patches/stream-over-h1.patch",
+      "scenario": "an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts"
+    },
+    {
+      "kind": "mutation",
+      "change": "The automatic allowance buys one second at the warmup rate.",
+      "patch": "patches/no-cap-scaling.patch",
+      "scenario": "a fast download scales its automatic cap from warmup"
+    },
+    {
+      "kind": "mutation",
+      "change": "The automatic allowance exceeds the configured ceiling.",
+      "patch": "patches/ignore-operator-ceiling.patch",
+      "scenario": "the operator ceiling bounds the warmup allowance"
     }
   ]
 }
