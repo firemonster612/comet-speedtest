@@ -46,6 +46,7 @@ function result(
         download: { maxBytes: null, reached: false },
         upload: { maxBytes: null, reached: false },
       },
+      clientLimited: { download: false, upload: false },
       workersRequested: { download: 1, upload: 1 },
       workersStarted: { download: 1, upload: 1 },
       capabilityReport: {

@@ -160,7 +160,10 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    counting source and the reason for stopping. A 200 ms server clock step
    per 250 ms client poll exposes use of the wrong clock. The trace model
    uses known flat, falling and rising profiles. The Lean differential test
-   checks the numeric decisions on a wider set of inputs.
+   checks the numeric decisions on a wider set of inputs. Scripted workers
+   report only one byte each. The trace rejects a device-limit warning in
+   either direction on these transfers. Device detection at high rates is
+   tested separately against browser recordings and live TCP references.
 2. `scripts/formal-traces.mjs` saves each trace as NDJSON and turns it into a
    TLA+ module.
 3. [`EngineTrace.tla`](../formal/engine/EngineTrace.tla) accepts a trace when

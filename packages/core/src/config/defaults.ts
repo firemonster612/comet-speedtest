@@ -61,6 +61,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     restrictedNotice:
       "Some test ports were blocked on this network, so this test used fewer connections. Your line may be faster than shown.",
     dataLimitNotice: "Stopped early to limit data use.",
+    clientLimitedNotice: "This device limited the test. Your line may be faster.",
   },
   targets: {
     download: "/speedtest/download/large.bin",
