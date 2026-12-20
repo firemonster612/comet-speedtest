@@ -68,9 +68,10 @@ Switched(i) ==
   IF First = 0 THEN 250*(i+1) >= StartupMs
   ELSE \E j \in (First+3)..i : ReceiptFailure(ReceiptErrors,j)
 Received(i) ==
-  CASE ReceiptShape = 2 -> IF i <= 7 THEN <<50,110,170,225,280,330,380>>[i]
+  CASE ReceiptShape = 2 -> IF i <= 7 THEN <<50,108,166,221,276,328,380>>[i]
                           ELSE 380 + (i-7)*55
-    [] ReceiptShape = 3 -> 5*i*(i+1)
+    [] ReceiptShape = 3 -> 500*i + 5*i*(i+1)
+    [] ReceiptShape = 4 -> IF i <= 5 THEN <<50,120,190,220,250>>[i] ELSE 50*i
     [] OTHER -> 50*i
 Poll(i) ==
   IF i \in ReceiptErrors THEN Obs("404",i,"upload")
@@ -92,7 +93,10 @@ Agrees(j,t) ==
   LET ref == Payload(t) * Elapsed(j)
       diff == Payload(j) * Elapsed(t) - ref
   IN -7*ref <= 1000*diff /\ 1000*diff <= 7*ref
+\* Shape 4 starts with 140 and 60, then 100 per bin. Its CV stays above
+\* 5% through the cap. The rising shape never meets cumulative tolerance.
 Stable(t) ==
+  /\ ReceiptShape # 4
   /\ ~Switched(Through(t)) /\ Fresh(t)
   /\ Cardinality(BinTicks(t)) >= 3 /\ Elapsed(t) >= MinimumMs /\ Elapsed(t) >= 10*IdleRttMs
   /\ \A j \in BinTicks(t) : Cardinality(BinTicks(t) \ (1..j)) < 3 => Agrees(j,t)

@@ -42,6 +42,15 @@ function falling(samples: readonly SpeedSample[]): boolean {
   return slope < -1.96 * se && slope * (n - 1) < -0.05 * mean;
 }
 
+// Population coefficient of variation across the measured bin rates.
+export function rateVariability(rates: readonly number[]) {
+  const mean = rates.reduce((sum, rate) => sum + rate, 0) / rates.length;
+  if (!(mean > 0)) return { cv: null, variable: false };
+  const squares = rates.reduce((sum, rate) => sum + (rate - mean) ** 2, 0);
+  const cv = Math.sqrt(squares / rates.length) / mean;
+  return { cv, variable: cv > 0.05 };
+}
+
 export function assessRates(
   samples: readonly SpeedSample[],
   config: NormalizedSamplingConfig,
@@ -57,5 +66,8 @@ export function assessRates(
     const earlier = finalBitsPerSecond(measured.slice(0, -i));
     if (Math.abs(earlier - latest) > config.tolerance * latest) return null;
   }
-  return "stable";
+  // Cumulative estimates can converge while individual bins still swing.
+  return rateVariability(measured.map((sample) => sample.bitsPerSecond)).variable
+    ? null
+    : "stable";
 }

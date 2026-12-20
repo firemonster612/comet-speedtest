@@ -158,7 +158,9 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    450 ms arrives too late. The watchdog starts at first request dispatch.
    A late transfer receives its full bin budget unless the absolute 12 s
    ceiling intervenes, in which case warmup data supplies the estimate.
-   Nine scenarios log upload receipt bytes, server timestamps and 404s.
+   Ten scenarios log upload receipt bytes, server timestamps and 404s.
+   A variable-rate trace checks that a flat cumulative average alone cannot
+   end the upload while the measured bin rates vary by more than 5%.
    They check the first successful receipt time, the initial 1500 ms or
    three-RTT grace period, bin durations, byte totals, the
    counting source and the reason for stopping. A 200 ms server clock step

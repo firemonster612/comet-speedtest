@@ -40,6 +40,7 @@ function result(overrides: Partial<SpeedTestResult> = {}): SpeedTestResult {
       fallbackReasons: [],
       restricted: false,
       longPath: false,
+      variability: { download: null, upload: null },
       origins: {
         download: { advertised: 1, reachable: 1, used: 1 },
         upload: { advertised: 1, reachable: 1, used: 1 },

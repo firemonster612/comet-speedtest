@@ -550,6 +550,10 @@ fetch-stream again.
 - `budget` marks a phase shortened by the whole-test deadline. `longPath`
   is true above 50 ms median idle latency. On these paths the widget shows
   `content.longPathNote` only if the run exceeded 15 seconds.
+- `variability.download` and `variability.upload` report the population
+  coefficient of variation `cv` of the final measured bin rates. A value
+  above 0.05 sets `variable`. An unmeasured direction is `null`. With no
+  positive mean, `cv` is `null` and `variable` is false.
 - `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
   and `client` otherwise.
 - `uploadReceiptsStartMs` measures time from upload phase start to the

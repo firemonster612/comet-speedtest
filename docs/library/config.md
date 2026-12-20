@@ -476,6 +476,8 @@ it rounds warmup up to whole bins, then requires at least ten idle RTTs
 of measurement. The sampling cap extends to fit those ten round trips
 when the configured cap leaves room after warmup. The earliest stable
 stop at the defaults is 4.5 seconds after the first payload byte.
+A stable stop also requires the population standard deviation of the
+measured bin rates to be at most 5% of their mean.
 
 A downward slope more than 1.96 standard errors below zero with a fitted
 drop greater than 5% of the mean keeps the phase going to the cap.

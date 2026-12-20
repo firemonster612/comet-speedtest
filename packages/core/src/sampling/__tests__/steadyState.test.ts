@@ -50,3 +50,17 @@ it("caps unstable rates without a significant decline", () => {
     bitsPerSecond: 880,
   });
 });
+
+it("keeps measuring when cumulative estimates hide swinging bins", () => {
+  expect(measure([304, 221, 253, 265, 300, 225, 300, 225, 300, 225])).toMatchObject({
+    reason: "cap",
+    durationMs: 8000,
+  });
+});
+
+it("still accepts small variation around a steady rate", () => {
+  expect(measure([104, 96, 100, 100])).toMatchObject({
+    reason: "stable",
+    durationMs: 5000,
+  });
+});

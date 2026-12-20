@@ -112,6 +112,7 @@ it("uses the server clock across ports and resets the error streak on success", 
       upload: { bitsPerSecond: 10000 },
       diagnostics: {
         stopReason: { download: null, upload: "stable" },
+        variability: { download: null, upload: { cv: 0, variable: false } },
         uploadCounting: "server",
       },
     },
