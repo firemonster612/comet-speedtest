@@ -15,8 +15,7 @@ export class ClientPressure {
   private readonly interval: number;
   private reports = 0;
   private late = 0;
-  private gaps = 0;
-  private stalls = 0;
+  private stalledMs = 0;
 
   constructor(reportIntervalMs: number) {
     this.interval = reportIntervalMs;
@@ -36,8 +35,7 @@ export class ClientPressure {
       worker.bytes += bytes;
       if (transit - worker.offset > this.interval / 2) this.late++;
       const gap = at - worker.last;
-      if (gap > 1.5 * this.interval) this.gaps++;
-      if (gap >= 3 * this.interval) this.stalls++;
+      this.stalledMs += Math.max(0, gap - 1.5 * this.interval);
     }
     worker.last = at;
   }
@@ -55,9 +53,9 @@ export class ClientPressure {
     const delayed = this.late >= this.reports * 0.01;
     const added = idle > 0 && loaded !== null ? loaded - idle : Infinity;
     if (phase === "upload") {
-      // Even a busy client should keep up with most report ticks. Repeated
-      // long pauses between pulls suggest backpressure, even with low RTT.
-      const steady = this.gaps < this.reports / 2 && this.stalls < this.reports * 0.05;
+      // Allow half an interval of jitter per report. If stalls cost more
+      // than one tick per five reports, backpressure can explain a low rate.
+      const steady = this.stalledMs < (this.reports * this.interval) / 5;
       return steady && (delayed || added < 10);
     }
     // With a busy reader the browser divides work evenly across streams.

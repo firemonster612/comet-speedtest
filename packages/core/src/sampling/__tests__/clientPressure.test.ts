@@ -43,9 +43,9 @@ it("uses low queueing only with real latency readings and continuous uploads", (
 it("does not mistake intermittent upload backpressure for sustained load", () => {
   const pressure = new ClientPressure(25);
   for (let at = 0; at <= 4000; at += 25) {
-    // Every 250 ms the stream stops pulling for three reporting intervals.
-    if (at % 250 < 75) continue;
-    const received = at % 250 === 75 ? at + 20 : at;
+    // A quarter-second pause each second affects few reports but much of the run.
+    if (at % 1000 < 250) continue;
+    const received = at % 1000 === 250 ? at + 20 : at;
     for (const workerId of ["a", "b"]) {
       pressure.record({ workerId, at, bytes: 4_000_000 }, received);
     }
