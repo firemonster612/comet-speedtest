@@ -10,10 +10,19 @@ afterEach(() => {
 
 const targets = Array.from({ length: 10 }, (_, i) => `https://host${i}.test/data`);
 
-async function measure(firstBytes: number, workers?: number) {
+async function measure(
+  firstBytes: number,
+  secondBytes: number,
+  idleRttMs: number,
+  workers?: number,
+) {
   vi.useFakeTimers();
   const starts: string[] = [];
-  vi.stubGlobal("fetch", async () => new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", async () => {
+    await new Promise((resolve) => setTimeout(resolve, idleRttMs));
+    return new Response(null, { status: 204 });
+  });
+  let firstStart: number | undefined;
   vi.stubGlobal(
     "Worker",
     class {
@@ -32,8 +41,10 @@ async function measure(firstBytes: number, workers?: number) {
               bytes,
             },
           } as MessageEvent<WorkerEvent>);
+        firstStart ??= performance.now();
         send(firstBytes);
-        setTimeout(() => send(1000), 2100 - performance.now());
+        if (starts.length <= 8) setTimeout(() => send(secondBytes), 750);
+        setTimeout(() => send(1000), firstStart + 2100 - performance.now());
       }
       terminate() {}
     },
@@ -41,7 +52,8 @@ async function measure(firstBytes: number, workers?: number) {
   const engine = createTestSpeedTest({
     targets: { download: targets, upload: "/unused" },
     test: {
-      selection: { phases: ["download"], loadedLatency: false },
+      selection: { phases: ["idle-latency", "download"], loadedLatency: false },
+      latency: { idleRequests: 1 },
       download: workers === undefined ? {} : { workers },
       sampling: { intervalMs: 500, warmupMs: 2000, capMs: 2500 },
     },
@@ -56,13 +68,17 @@ async function measure(firstBytes: number, workers?: number) {
 }
 
 it.each([
-  [390_624, undefined, 8, 8],
-  [390_625, undefined, 8, 10],
-  [390_625, 9, 9, 9],
+  [125_000, 265_624, 0, undefined, 8, 8],
+  [125_000, 265_625, 0, undefined, 8, 10],
+  [200_000, 210_000, 0, undefined, 8, 8],
+  [125_000, 265_625, 200, undefined, 8, 8],
+  [125_000, 265_625, 600, undefined, 8, 8],
+  [250_000, 1_000_000, 200, undefined, 8, 10],
+  [125_000, 265_625, 200, 9, 9, 9],
 ] as const)(
-  "uses the first second of traffic to size the pool, %i bytes per worker, override %s",
-  async (bytes, workers, start, final) => {
-    const result = await measure(bytes, workers);
+  "sizes the pool from %i then %i bytes at %i ms RTT with override %s",
+  async (first, second, rtt, workers, start, final) => {
+    const result = await measure(first, second, rtt, workers);
     expect(result.diagnostics.connections.download).toEqual({
       start,
       final,

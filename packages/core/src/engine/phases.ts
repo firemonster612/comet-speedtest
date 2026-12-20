@@ -14,7 +14,6 @@ import type {
 } from "../results/resultTypes";
 import { MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
-import { bitsPerSecond } from "../sampling/sampleCollector";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
@@ -191,7 +190,7 @@ export async function runWorkerPhase(
     throughputErrors.length > 0 && throughputErrors.length >= connections.final;
   let thrown: unknown = null;
   try {
-    const { start, probeSample } = connectionPlan(options);
+    const { start, expand } = connectionPlan(options);
     await startWorkers(options, workers, start);
     connections.start = connections.final = workers.size();
     connections.steps = [];
@@ -271,10 +270,7 @@ export async function runWorkerPhase(
         break;
       }
       const elapsed = sampledAt - firstByteAt;
-      if (
-        sampleCount === probeSample &&
-        bitsPerSecond(progress.bytesReported - startingBytes, elapsed) >= 25_000_000
-      ) {
+      if (expand?.(sampleCount, elapsed, progress.bytesReported - startingBytes)) {
         // Keep the original sampler and its warmup boundary for the entire pool.
         await startWorkers(
           options,

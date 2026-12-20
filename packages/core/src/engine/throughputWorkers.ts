@@ -1,25 +1,40 @@
+import { bitsPerSecond } from "../sampling/sampleCollector";
 import { createWorker } from "../workers/createWorker";
 import type { WorkerPool } from "../workers/workerPool";
 import { nowMs } from "./lifecycle";
 import type { WorkerPhaseOptions } from "./phases";
 import { withTestId } from "./uploadReceipts";
 
-// On long paths the first second mostly measures startup. Give every
-// reachable origin the full warmup there and on short custom tests.
+// Two equal windows let us distinguish rising throughput from a full link.
+// Long paths can still be in slow start at the first sample.
 export function connectionPlan(options: WorkerPhaseOptions) {
   const { test } = options.config;
   const { warmupMs, intervalMs } = test.sampling;
   const limit = options.workerTargets.length;
-  const probeSample = Math.ceil(1000 / intervalMs);
+  const half = Math.ceil(500 / intervalMs);
   if (
     limit <= 8 ||
     test[options.phase].workers !== undefined ||
-    options.idleRttMs >= 50 ||
-    warmupMs <= probeSample * intervalMs
+    warmupMs <= 2 * half * intervalMs
   ) {
-    return { start: limit, probeSample: null };
+    return { start: limit };
   }
-  return { start: 8, probeSample };
+  const minimumRate = options.idleRttMs >= 150 ? 75_000_000 : 25_000_000;
+  let midpoint = 0;
+  let firstBytes = 0;
+  function expand(sample: number, elapsed: number, bytes: number) {
+    if (sample === half) {
+      midpoint = elapsed;
+      firstBytes = bytes;
+    }
+    return (
+      sample === 2 * half &&
+      bitsPerSecond(bytes, elapsed) >= minimumRate &&
+      bitsPerSecond(bytes - firstBytes, elapsed - midpoint) >
+        1.1 * bitsPerSecond(firstBytes, midpoint)
+    );
+  }
+  return { start: 8, expand };
 }
 
 export async function startWorkers(
