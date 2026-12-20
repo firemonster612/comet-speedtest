@@ -152,11 +152,11 @@ export function planPhases(
 }
 
 /**
- * Assigns a phase's workers to its reachable URLs. One TCP flow's throughput
- * falls as the RTT grows (send window, loss recovery and slow start all take
- * round trips), so a long path gets one socket per 10 ms of idle RTT, within
- * the origins' socket budget. An XHR upload worker overlaps two requests, so it
- * holds two sockets.
+ * Assigns a phase's workers to its reachable URLs. The browser's TCP send
+ * buffer caps each upload socket's rate at long RTTs, so an upload gets one
+ * socket per 10 ms of idle RTT within the origins' socket budget. Downloads
+ * keep one worker per origin: the server's congestion control fills a long
+ * path per flow, and more flows only add loss.
  */
 export function planWorkers(
   config: NormalizedSpeedTestConfig,
@@ -167,8 +167,7 @@ export function planWorkers(
 ): string[] {
   const plans = diagnostics.connections[phase];
   const budget = plans.reduce((sum, plan) => sum + sockets(plan.protocol), 0);
-  const perWorker = diagnostics.actualTransports[phase] === "xhr-chunked" ? 2 : 1;
-  const forPath = Math.floor(Math.min(budget, Math.ceil(idleRttMs / 10)) / perWorker);
+  const forPath = phase === "upload" ? Math.min(budget, Math.ceil(idleRttMs / 10)) : 0;
   const count =
     plans.length === 0
       ? 0
