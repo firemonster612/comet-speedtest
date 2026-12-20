@@ -262,6 +262,11 @@ class EngineRecorder implements DeterministicPhaseAdapter {
           p: event.sample.phase,
           a: this.sampledBytes,
         });
+        if (
+          this.network?.stopAtProbe &&
+          event.sample.endedAtMs - this.phaseStarted === 1000
+        )
+          this.stop();
         return;
       case "window":
         this.trace.push({ k: "window", r: this.currentRun(), p: event.window.phase });
@@ -334,6 +339,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       Burst: this.network?.burst ?? 0,
       Fixed: this.network?.fixed ? 1 : 0,
       Stall: this.network?.stall ? 1 : 0,
+      StopAtProbe: this.network?.stopAtProbe ? 1 : 0,
       IdleRttMs: this.network?.idleRttMs ?? 0,
       FirstByteMs: this.network?.firstByteMs ?? 0,
       DispatchMs: this.network?.dispatchMs ?? 0,
@@ -697,6 +703,7 @@ interface Network {
   burst?: number;
   fixed?: boolean;
   stall?: boolean;
+  stopAtProbe?: boolean;
   blocked?: string[];
   idleRttMs?: number;
   firstByteMs?: number;
@@ -836,6 +843,7 @@ const networks: Record<string, Network> = {
   },
   "add a ninth worker at 25 Mbit per second": wide,
   "keep eight workers below 25 Mbit per second": { ...wide, burst: 390_624 },
+  "stop from the probe sample prevents expansion": { ...wide, stopAtProbe: true },
   "fixed workers start together": { ...wide, fixed: true },
   "long paths start with every worker": { ...wide, idleRttMs: 50 },
   "a short warmup starts with every worker": { ...wide, warmup: 2 },

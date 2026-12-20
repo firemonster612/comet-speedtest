@@ -426,6 +426,18 @@
       "change": "The final diagnostics omit the warmup step.",
       "patch": "patches/omit-connection-step.patch",
       "scenario": "add a ninth worker at 25 Mbit per second"
+    },
+    {
+      "kind": "mutation",
+      "change": "Nine available workers bypass the probe.",
+      "patch": "patches/skip-ninth-worker.patch",
+      "scenario": "add a ninth worker at 25 Mbit per second"
+    },
+    {
+      "kind": "mutation",
+      "change": "A stop from a sample listener still starts another worker.",
+      "patch": "patches/add-after-stop.patch",
+      "scenario": "stop from the probe sample prevents expansion"
     }
   ]
 }

@@ -25,7 +25,7 @@ TraceInit ==
 \* then a single throughput phase. Workers report one burst each. Reports
 \* either arrive during startup or together after FirstByteMs.
 CONSTANTS Blocked, Budget, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors
-CONSTANTS Burst, Fixed, Stall
+CONSTANTS Burst, Fixed, Stall, StopAtProbe
 Wide == Burst > 0
 Origins == IF Wide THEN <<"a","b","c","d","e","f","g","h","i","l">>
            ELSE <<"a", "b", "c", "l">>
@@ -43,7 +43,7 @@ TimedOut == FirstByteMs > Deadline
 \* Nine reachable origins. At 1 s the initial eight reports must total at
 \* least 3,125,000 bytes. A stalled listener takes the last 500 ms of warmup.
 Initial == IF Fixed = 1 \/ IdleRttMs >= 50 \/ Warmup <= 2 THEN 9 ELSE 8
-Grow == Initial = 8 /\ 8*Burst >= 3125000 /\ Stall = 0 /\ 8*Burst < Budget
+Grow == Initial = 8 /\ 8*Burst >= 3125000 /\ Stall = 0 /\ StopAtProbe = 0 /\ 8*Burst < Budget
 FinalCount == IF Grow THEN 9 ELSE Initial
 Started == IF Wide THEN Initial ELSE IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
 Bytes == IF Wide THEN FinalCount * Burst ELSE IF TimedOut THEN 0 ELSE Started
@@ -140,9 +140,10 @@ ReceiptEvents ==
 
 Expansion(p) ==
   <<Value("sample",p,Initial*Burst), Value("sample",p,Initial*Burst)>>
-  \o (IF Grow THEN <<Worker(9), Value("bytes",p,Bytes)>> ELSE <<>>)
-  \o <<Value("sample",p,Bytes), Value("sample",p,Bytes)>>
-  \o [i \in 1..4 |-> Obs("window",1,p)]
+  \o (IF StopAtProbe = 1 THEN <<>> ELSE
+      (IF Grow THEN <<Worker(9), Value("bytes",p,Bytes)>> ELSE <<>>)
+      \o <<Value("sample",p,Bytes), Value("sample",p,Bytes)>>
+      \o [i \in 1..4 |-> Obs("window",1,p)])
 PoolReport ==
   IF ~Wide THEN <<>>
   ELSE <<[Obs("pool",Initial,"") EXCEPT !.a = FinalCount]>>
@@ -165,12 +166,14 @@ PhaseStart(e) ==
 PhaseEnd(o) ==
   LET e == o[1]
       expected == CASE e.p = "idle-latency" -> "ok"
+                    [] StopAtProbe = 1 -> "fail-partial"
                     [] TimedOut -> "fail"
                     [] WorkerFailures = 1 -> "fail-at-limit"
                     [] Limited -> "limit"
                     [] OTHER -> "ok"
   IN IF e.k # expected THEN Unexpected
      ELSE IF e.p = "idle-latency" THEN <<Value("ok", e.p, 0)>> \o Tail(o)
+     ELSE IF StopAtProbe = 1 THEN <<Value("fail", e.p, Bytes), Value("elapsed",e.p,1000)>> \o Tail(o)
      ELSE IF Failed THEN <<Value("fail", e.p, Bytes),
                            Value("elapsed", e.p, IF TimedOut THEN Deadline ELSE FirstByteMs)>>
                          \o Tail(o)
