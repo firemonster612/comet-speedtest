@@ -41,7 +41,6 @@ function sendChunk(
 }
 
 runMeasurementWorker("start-upload", async (job, runtime) => {
-  runtime.post({ type: "ready", workerId: job.workerId });
   const maxChunkBytes = job.chunkSizeBytes;
   const minChunkBytes = Math.min(maxChunkBytes, MIN_XHR_CHUNK_BYTES);
   const buffer = makeUploadBuffer(maxChunkBytes);
@@ -67,6 +66,7 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
           currentChunkBytes === maxChunkBytes
             ? buffer
             : buffer.subarray(0, currentChunkBytes);
+        if (!cachedBlob) runtime.post({ type: "ready", workerId: job.workerId });
         cachedBlob = new Blob([slice], { type: "application/octet-stream" });
       }
       const startedAt = performance.now();

@@ -57,11 +57,7 @@ export class SyntheticMeasurementAdapter implements DeterministicPhaseAdapter {
     const bytesPerWorker = options.phase === "download" ? 1_250_000 : 625_000;
     const workerCount = options.workerTargets.length;
 
-    for (
-      let index = 0;
-      index < run.totalSamples && !options.signal.aborted;
-      index += 1
-    ) {
+    for (let index = 0; !run.stopReason && !options.signal.aborted; index += 1) {
       await yieldToEventLoop();
       now += sampling.intervalMs;
       for (let worker = 0; worker < workerCount; worker += 1) {
@@ -71,7 +67,7 @@ export class SyntheticMeasurementAdapter implements DeterministicPhaseAdapter {
           at: now,
         });
       }
-      const sample = run.sample(now);
+      const sample = run.sample(now)!;
       options.emit.sample(sample);
       if (options.loadedLatency && options.config.test.latency.enabled) {
         latency.record({
@@ -90,6 +86,7 @@ export class SyntheticMeasurementAdapter implements DeterministicPhaseAdapter {
     }
 
     return {
+      stopReason: run.stopReason,
       workersStarted: workerCount,
       loadedLatency:
         options.loadedLatency && options.config.test.latency.enabled

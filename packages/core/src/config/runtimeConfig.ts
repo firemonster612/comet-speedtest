@@ -2,7 +2,6 @@ export type TransportPreference = "auto" | "fetch-stream" | "xhr-chunked";
 export type DownloadTransportPreference = "auto" | "fetch-stream";
 export type UploadTransportPreference = TransportPreference;
 export type LatencyMethod = "HEAD" | "GET";
-export type SamplingMethod = "steady-state" | "percentile";
 export type ColorScheme = "light" | "dark" | "system";
 export type SpeedTestRunPhase = "idle-latency" | "download" | "upload";
 export type ThroughputRunPhase = "download" | "upload";
@@ -62,10 +61,14 @@ export interface RuntimeContent {
   runningStatus?: string;
   completeStatus?: string;
   restrictedNotice?: string;
+  speedDropNotice?: string;
   dataLimitNotice?: string;
+  highSpeedNote?: string;
+  longPathNote?: string;
 }
 
 export interface RuntimeTargets {
+  uploadReceipts?: string;
   /** Workers cycle through an ordered, nonempty list of URLs. */
   download: string | string[];
   upload: string | string[];
@@ -73,6 +76,7 @@ export interface RuntimeTargets {
 }
 
 export interface NormalizedTargets {
+  uploadReceipts?: string;
   download: string[];
   upload: string[];
   latency: string;
@@ -117,13 +121,12 @@ export interface RuntimeUploadThroughputConfig {
 }
 
 export interface RuntimeSamplingConfig {
-  method?: SamplingMethod;
   intervalMs?: number;
-  samplesPerWindow?: number;
-  measuredWindowCount?: number;
-  warmupWindowCount?: number;
-  percentile?: number;
-  includePartialWindowAtLeastRatio?: number;
+  warmupMs?: number;
+  minMeasuredMs?: number;
+  stableBins?: number;
+  tolerance?: number;
+  capMs?: number;
 }
 
 export interface RuntimeLatencyConfig {
@@ -206,13 +209,12 @@ export interface NormalizedUploadThroughputConfig {
 }
 
 export interface NormalizedSamplingConfig {
-  method: SamplingMethod;
   intervalMs: number;
-  samplesPerWindow: number;
-  measuredWindowCount: number;
-  warmupWindowCount: number;
-  percentile: number;
-  includePartialWindowAtLeastRatio: number;
+  warmupMs: number;
+  minMeasuredMs: number;
+  stableBins: number;
+  tolerance: number;
+  capMs: number;
 }
 
 export interface NormalizedLatencyConfig {

@@ -48,20 +48,22 @@ events the engine dispatches, and `run()` settling. Trace validation matches rec
 
 ### Properties
 
-| Property                     | Rule                                                                                                            | Tools                 | Spec mutant the checkers catch                            | Witnesses                                          | Regressions caught            |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------- | -------------------------------------------------- | ----------------------------- |
-| `SingleActiveRun`            | The engine never has two runs in flight; a concurrent `run()` is rejected                                       | TLA-ts, TLC, Apalache | `run()` skips the `RunActiveError` guard                  | `W_RejectedWhileRunning`                           |                               |
-| `OneTerminalPerRun`          | Each run settles once; every event comes from a live run, none after it settled or from a rejected call         | TLA-ts, TLC, Apalache | a late adapter result after settling is still handled     | `W_InvalidSelection`                               |                               |
-| `ReleasedBeforeTerminal`     | A run releases the engine before publishing `result`/`error`, so a listener can start the next run              | TLA-ts, TLC, Apalache | `settleRun` publishes before recording the terminal state | `W_RunFromTerminalListener`                        | #4 settle before publishing   |
-| `StoppedRunNeverSucceeds`    | A stopped run never succeeds; it settles as `aborted`                                                           | TLA-ts, TLC, Apalache | no `throwIfAborted` before success                        | `W_StopBeforeFirstPhase`                           | #4 abort check before success |
-| `PhaseOrder`                 | Only selected phases start; each starts after every earlier selected phase completed; success needs all of them | TLA-ts, TLC, Apalache | upload runs before download                               |                                                    |                               |
-| `FallbackSound`              | The runtime upload fallback happens once, only from fetch-stream, never after a stop                            | TLA-ts, TLC, Apalache | the fallback ignores the abort signal                     | `W_StopDuringFetchUpload`, `W_FallbackThenSuccess` |                               |
-| `StickyFallback`             | After an xhr retry worked, later runs start on xhr                                                              | TLA-ts, TLC, Apalache | later runs retry fetch-stream                             | `W_StickyRun`                                      |                               |
-| `StickyOnlyAfterRetryWorked` | Only a successful xhr retry makes later runs skip fetch-stream (action property)                                | TLA-ts, TLC           | any successful upload marks fetch as failed               |                                                    |                               |
-| `EmitOnlyWhileOpen`          | Every adapter callback (sample, window, latency) is forwarded only while its own adapter call is in flight      | TLA-ts, TLC, Apalache | callbacks of the failed upload attempt stay open          | `W_LateEmitDropped`                                |                               |
-| `PartialSound`               | A failed run's partial result keeps every completed phase and names no phase that did not start                 | TLA-ts, TLC, Apalache | a failure drops completed phases                          | `W_PartialAfterStop`                               |                               |
-| `EveryRunSettles`            | Every started run settles and its `run()` promise resolves; every rejection arrives (liveness)                  | TLA-ts, TLC           | `run()`'s promise may never resolve                       |                                                    |                               |
-| `StopEndsRun`                | `stop()` during a run ends it as `aborted` (liveness)                                                           | TLA-ts, TLC           | an adapter ignores the abort forever                      |                                                    |                               |
+| Property                     | Rule                                                                                                                                         | Tools                 | Spec mutant the checkers catch                            | Witnesses                                          | Regressions caught            |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------- | -------------------------------------------------- | ----------------------------- |
+| `SingleActiveRun`            | The engine never has two runs in flight; a concurrent `run()` is rejected                                                                    | TLA-ts, TLC, Apalache | `run()` skips the `RunActiveError` guard                  | `W_RejectedWhileRunning`                           |                               |
+| `OneTerminalPerRun`          | Each run settles once; every event comes from a live run, none after it settled or from a rejected call                                      | TLA-ts, TLC, Apalache | a late adapter result after settling is still handled     | `W_InvalidSelection`                               |                               |
+| `ReleasedBeforeTerminal`     | A run releases the engine before publishing `result`/`error`, so a listener can start the next run                                           | TLA-ts, TLC, Apalache | `settleRun` publishes before recording the terminal state | `W_RunFromTerminalListener`                        | #4 settle before publishing   |
+| `StoppedRunNeverSucceeds`    | A stopped run never succeeds; it settles as `aborted`                                                                                        | TLA-ts, TLC, Apalache | no `throwIfAborted` before success                        | `W_StopBeforeFirstPhase`                           | #4 abort check before success |
+| `PhaseOrder`                 | Only selected phases start; each starts after every earlier selected phase completed; success needs all of them                              | TLA-ts, TLC, Apalache | upload runs before download                               |                                                    |                               |
+| `FallbackSound`              | The runtime upload fallback happens once, only from fetch-stream, never after a stop                                                         | TLA-ts, TLC, Apalache | the fallback ignores the abort signal                     | `W_StopDuringFetchUpload`, `W_FallbackThenSuccess` |                               |
+| `StickyFallback`             | After an xhr retry worked, later runs start on xhr                                                                                           | TLA-ts, TLC, Apalache | later runs retry fetch-stream                             | `W_StickyRun`                                      |                               |
+| `StickyOnlyAfterRetryWorked` | Only a successful xhr retry makes later runs skip fetch-stream (action property)                                                             | TLA-ts, TLC           | any successful upload marks fetch as failed               |                                                    |                               |
+| `EmitOnlyWhileOpen`          | Every adapter callback (sample, window, latency) is forwarded only while its own adapter call is in flight                                   | TLA-ts, TLC, Apalache | callbacks of the failed upload attempt stay open          | `W_LateEmitDropped`                                |                               |
+| `PartialSound`               | A failed run's partial result keeps every completed phase and names no phase that did not start                                              | TLA-ts, TLC, Apalache | a failure drops completed phases                          | `W_PartialAfterStop`                               |                               |
+| `EveryRunSettles`            | Every started run settles and its `run()` promise resolves; every rejection arrives (liveness)                                               | TLA-ts, TLC           | `run()`'s promise may never resolve                       |                                                    |                               |
+| `StopEndsRun`                | `stop()` during a run ends it as `aborted` (liveness)                                                                                        | TLA-ts, TLC           | an adapter ignores the abort forever                      |                                                    |                               |
+| `ReceiptFallback`            | After startup, polling stops on the third consecutive error. The initial state checks every four-poll error pattern.                         | TLA-ts, TLC           | Two failures disable polling                              |                                                    |                               |
+| `StopPriority`               | Byte limit precedes the run budget, then the phase cap. A decline blocks stability and changes the phase cap reason. All combinations count. | TLA-ts, TLC           | Stability overrides the trend                             |                                                    |                               |
 
 Some of these properties restate a guard in the spec itself (`EmitOnlyWhileOpen`
 restates `Open`, `StickyFallback` restates `UploadTransport`,
@@ -145,7 +147,7 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    `DeterministicPhaseAdapter` methods), the events the engine dispatches
    (including `window` and `latency-sample`), and how `run()` settles. It adds
    no instrumentation to product code.
-   Seven more scenarios exercise the production measurement path with
+   Twenty more scenarios exercise the production measurement path with
    scripted browser APIs. The spec checks probes before idle latency, the
    fallback latency URL, round-robin assignments and the response to losing
    every data origin. It derives the phase outcome from the scripted worker
@@ -153,7 +155,22 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    at the worker, sample and phase boundaries, checks the warmup and restricted
    flags, and checks when the watchdog fires. A 20 ms idle RTT extends the
    configured 100 ms deadline to 400 ms. Data at 350 ms succeeds and data at
-   450 ms arrives too late.
+   450 ms arrives too late. The watchdog starts at first request dispatch.
+   A late transfer receives its full bin budget unless the absolute 12 s
+   ceiling intervenes, in which case warmup data supplies the estimate.
+   Eleven scenarios log upload receipt bytes, server timestamps and 404s.
+   One records 3 seconds left after probes. The budget and stability rules
+   both trigger at that point. The spec checks that the budget wins and
+   the reported rate excludes four receipt bins. One extra byte in the last
+   bin makes the clipped rate 2,020 bit/s instead of 2,004 bit/s.
+   A variable-rate trace checks that a flat cumulative average alone cannot
+   end the upload while the measured bin rates vary by more than 5%.
+   They check the first successful receipt time, the initial 1500 ms or
+   three-RTT grace period, bin durations, byte totals, the
+   counting source and the reason for stopping. A 200 ms server clock step
+   per 250 ms client poll exposes use of the wrong clock. The trace model
+   uses flat, falling, rising and alternating rates. The Lean differential test
+   checks the numeric decisions on a wider set of inputs.
 2. `scripts/formal-traces.mjs` saves each trace as NDJSON and turns it into a
    TLA+ module.
 3. [`EngineTrace.tla`](../formal/engine/EngineTrace.tla) accepts a trace when
@@ -176,38 +193,66 @@ Each patch in `formal/engine/patches/` puts a bug into a copy of
 engine (`kind: "mutation"`). Both kinds are listed in `check.json`'s
 `codePatches`. `pnpm formal` records every scenario from the patched copy and
 requires the spec to reject the named scenario's trace. It prints how many of
-the 27 traces each patch makes the spec reject. Deleting or weakening a
+the 40 traces each patch makes the spec reject. Deleting or weakening a
 scenario a patch relies on fails the run.
 
-| Patch                                      | Kind       | Bug                                                                                                                                | Rejected traces | Named scenario                                                 |
-| ------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------- |
-| `first-origin-only.patch`                  | mutation   | Every worker uses the first reachable origin                                                                                       | 6/27            | workers skip the blocked origin after idle latency             |
-| `settle-after-publish.patch`               | regression | #4 (88bdf95): `settleRun` emitted `result` before releasing the engine, so a `result` listener's next `run()` got `RunActiveError` | 19/27           | next run started from the result listener                      |
-| `no-abort-check-before-success.patch`      | regression | #4 (88bdf95): no abort check before success, so a `stop()` during finalize still reported a complete result                        | 1/27            | stop from the finalize listener                                |
-| `idle-failure-counts-as-success.patch`     | mutation   | A failed idle-latency call counts as success                                                                                       | 1/27            | invalid selection, then a valid run                            |
-| `partial-download-dropped.patch`           | mutation   | A failed download's partial data is dropped                                                                                        | 1/27            | download fails with partial data                               |
-| `latency-callback-ungated.patch`           | mutation   | The `latency` callback is forwarded after its call closed                                                                          | 2/27            | late emits from finished phases are dropped                    |
-| `window-callback-ungated.patch`            | mutation   | The `window` callback is forwarded after its call closed                                                                           | 2/27            | late emits from finished phases are dropped                    |
-| `fallback-ignores-xhr-support.patch`       | mutation   | The fallback ignores missing xhr upload support                                                                                    | 1/27            | no xhr upload means no fallback                                |
-| `upload-adapter-before-enter-phase.patch`  | mutation   | The upload adapter is called before `enterPhase` checks the signal and emits `phase-start`                                         | 10/27           | stopped adapter that still succeeds                            |
-| `abort-check-before-upload-complete.patch` | mutation   | A `stop()` during upload fails the run before `phase-complete`, though the adapter succeeded                                       | 1/27            | stopped upload adapter that still succeeds                     |
-| `controller-released-after-publish.patch`  | mutation   | `settleRun` releases the controller after publishing, so `stop()` misses a run started from the `result` listener                  | 1/27            | stop the run started from the result listener                  |
-| `stopped-run-reported-as-failure.patch`    | mutation   | A stopped run's outcome is reported as a failure, not `aborted`                                                                    | 7/27            | stop from the finalize listener                                |
-| `latency-gate-ignores-multiple.patch`      | mutation   | A blocked latency origin fails the run even with reachable downloads.                                                              | 1/27            | blocked latency falls back to the first reachable download     |
-| `limit-allows-upload-fallback.patch`       | mutation   | A failed stream retries after exhausting the upload budget.                                                                        | 1/27            | failed streams cannot retry after exhausting the upload budget |
-| `limit-does-not-end-loop.patch`            | mutation   | The sampler continues after reaching the byte limit.                                                                               | 3/27            | upload reaches its cap during warmup                           |
-| `limit-wake-throws.patch`                  | mutation   | Waking the sampler at the byte limit throws.                                                                                       | 4/27            | upload reaches its cap during warmup                           |
-| `workers-start-after-limit.patch`          | mutation   | Workers start after the phase reaches its byte limit.                                                                              | 1/27            | upload reaches its cap during warmup                           |
+| Patch                                      | Kind       | Bug                                                                                                                                                              | Rejected traces | Named scenario                                                 |
+| ------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------- |
+| `first-origin-only.patch`                  | mutation   | Every worker uses the first reachable origin.                                                                                                                    | 19/40           | workers skip the blocked origin after idle latency             |
+| `settle-after-publish.patch`               | regression | #4 (88bdf95): settle before publishing. A result listener that started the next run got RunActiveError, because settleRun emitted before it released the engine. | 19/40           | next run started from the result listener                      |
+| `no-abort-check-before-success.patch`      | regression | #4 (88bdf95): abort checked before success is published. A stop() during finalize still reported a complete result.                                              | 1/40            | stop from the finalize listener                                |
+| `idle-failure-counts-as-success.patch`     | mutation   | A failed idle-latency adapter call counts as success.                                                                                                            | 1/40            | invalid selection, then a valid run                            |
+| `partial-download-dropped.patch`           | mutation   | A failed download's partial data is dropped from the partial result.                                                                                             | 1/40            | download fails with partial data                               |
+| `latency-callback-ungated.patch`           | mutation   | The latency callback is forwarded after its adapter call closed.                                                                                                 | 2/40            | late emits from finished phases are dropped                    |
+| `window-callback-ungated.patch`            | mutation   | The window callback is forwarded after its adapter call closed.                                                                                                  | 2/40            | late emits from finished phases are dropped                    |
+| `fallback-ignores-xhr-support.patch`       | mutation   | The runtime upload fallback ignores missing xhr upload support.                                                                                                  | 1/40            | no xhr upload means no fallback                                |
+| `upload-adapter-before-enter-phase.patch`  | mutation   | The upload adapter is called before enterPhase checks the signal and emits phase-start.                                                                          | 10/40           | stopped adapter that still succeeds                            |
+| `abort-check-before-upload-complete.patch` | mutation   | A stop() during upload fails the run before phase-complete, even when the adapter succeeded.                                                                     | 1/40            | stopped upload adapter that still succeeds                     |
+| `controller-released-after-publish.patch`  | mutation   | settleRun releases the engine's controller after publishing, so stop() misses a run started from the result listener.                                            | 1/40            | stop the run started from the result listener                  |
+| `stopped-run-reported-as-failure.patch`    | mutation   | A stopped run's outcome is reported as a failure, not aborted.                                                                                                   | 7/40            | stop from the finalize listener                                |
+| `latency-gate-ignores-multiple.patch`      | mutation   | A blocked latency origin fails the run even with reachable downloads.                                                                                            | 1/40            | blocked latency falls back to the first reachable download     |
+| `limit-allows-upload-fallback.patch`       | mutation   | A failed stream retries after exhausting the upload budget.                                                                                                      | 1/40            | failed streams cannot retry after exhausting the upload budget |
+| `limit-does-not-end-loop.patch`            | mutation   | The sampler takes another sample after the byte limit.                                                                                                           | 3/40            | upload reaches its cap during warmup                           |
+| `limit-wake-throws.patch`                  | mutation   | Waking the sampler at the byte limit throws.                                                                                                                     | 4/40            | upload reaches its cap during warmup                           |
+| `workers-start-after-limit.patch`          | mutation   | Workers start after the phase reaches its byte limit.                                                                                                            | 1/40            | upload reaches its cap during warmup                           |
+| `early-receipt-fallback.patch`             | mutation   | Two errors disable server counting.                                                                                                                              | 2/40            | successful receipts reset the error streak                     |
+| `late-receipt-fallback.patch`              | mutation   | Polling continues past the third consecutive error.                                                                                                              | 1/40            | three consecutive receipt errors select the worker timeline    |
+| `receipt-success-keeps-errors.patch`       | mutation   | Successful receipts leave previous errors in the streak.                                                                                                         | 2/40            | successful receipts reset the error streak                     |
+| `receipt-uses-local-clock.patch`           | mutation   | Receipt bins use the client sampling interval.                                                                                                                   | 10/40           | flat receipts stop after three measured bins                   |
+| `receipt-ignores-id.patch`                 | mutation   | Each upload port uses a different id.                                                                                                                            | 11/40           | flat receipts stop after three measured bins                   |
+| `receipt-splice.patch`                     | mutation   | Fallback keeps the server timeline.                                                                                                                              | 1/40            | three consecutive receipt errors select the worker timeline    |
+| `trend-not-latched.patch`                  | mutation   | Stability overrides an earlier downward trend.                                                                                                                   | 1/40            | falling receipts stay latched through a flat tail              |
+| `cap-ignores-trend.patch`                  | mutation   | A latched decline is reported as an ordinary cap.                                                                                                                | 1/40            | falling receipts stay latched through a flat tail              |
+| `ignore-stability.patch`                   | mutation   | Stability fails to end the phase.                                                                                                                                | 4/40            | flat receipts stop after three measured bins                   |
+| `wrong-limit-reason.patch`                 | mutation   | Byte limit is reported as a time cap.                                                                                                                            | 3/40            | upload reaches its cap during warmup                           |
+| `ignore-minimum.patch`                     | mutation   | The stability test ignores minimum duration.                                                                                                                     | 3/40            | minimum measured time delays a flat upload                     |
+| `ignore-tolerance.patch`                   | mutation   | A rising cumulative estimate passes the stability tolerance.                                                                                                     | 1/40            | rising receipts run to the cap                                 |
+| `ignore-trend.patch`                       | mutation   | Regression never blocks a stability stop.                                                                                                                        | 1/40            | falling receipts stay latched through a flat tail              |
+| `watchdog-includes-worker-creation.patch`  | mutation   | Worker startup consumes the first-byte deadline.                                                                                                                 | 1/40            | worker startup leaves the first request its full deadline      |
+| `receipt-polls-before-progress.patch`      | mutation   | Start an extra receipt poller before workers transfer data.                                                                                                      | 11/40           | three initial 404s precede a valid receipt                     |
+| `receipt-counts-startup-errors.patch`      | mutation   | Three initial 404s disable receipts.                                                                                                                             | 3/40            | three initial 404s precede a valid receipt                     |
+| `receipt-ignores-startup-rtt.patch`        | mutation   | Long paths lose the three-RTT startup allowance.                                                                                                                 | 1/40            | three idle RTTs allow a late first receipt                     |
+| `receipt-extends-startup.patch`            | mutation   | Polling continues past the 1500 ms startup deadline.                                                                                                             | 1/40            | missing first receipt switches at the startup deadline         |
+| `cap-starts-at-phase.patch`                | mutation   | The phase cap consumes worker setup time.                                                                                                                        | 3/40            | worker startup leaves the first request its full deadline      |
+| `no-absolute-ceiling.patch`                | mutation   | A late first byte extends the upload past 12 seconds.                                                                                                            | 15/40           | the absolute ceiling reports a late upload from warmup         |
+| `omit-time-capped-warmup.patch`            | mutation   | Only a byte limit can use warmup samples.                                                                                                                        | 1/40            | the absolute ceiling reports a late upload from warmup         |
+| `short-rtt-bins.patch`                     | mutation   | Ignore the two-RTT minimum bin width.                                                                                                                            | 2/40            | three idle RTTs allow a late first receipt                     |
+| `short-rtt-cap.patch`                      | mutation   | End the phase before ten round trips of measurement.                                                                                                             | 1/40            | three idle RTTs allow a late first receipt                     |
+| `early-rtt-stability.patch`                | mutation   | Accept stability before ten round trips of measurement.                                                                                                          | 1/40            | three idle RTTs allow a late first receipt                     |
+| `rate-includes-early-receipts.patch`       | mutation   | Count arrivals before the warmup ends.                                                                                                                           | 3/40            | rising receipts run to the cap                                 |
+| `no-budget.patch`                          | mutation   | Ignore the run deadline when the rate also meets the stability rule.                                                                                             | 1/40            | the run budget precedes stability and skips four receipt bins  |
+| `clip-skip-zero.patch`                     | mutation   | Include the first two seconds of receipt bins in a budget-limited upload.                                                                                        | 1/40            | the run budget precedes stability and skips four receipt bins  |
+| `rate-from-grid.patch`                     | mutation   | Use the bin boundaries for the reported receipt rate.                                                                                                            | 3/40            | rising receipts run to the cap                                 |
 
 ### What isn't proved
 
 - That the TypeScript refines the spec in general. Trace validation checks the
-  27 recorded scenarios.
+  40 recorded scenarios.
 - The caller's `options.signal` (`run({ signal })`, linked to the run's
   controller in `SpeedTestEngine.run`). The spec models only `stop()`; aborting
   through the caller's signal is assumed to act the same and is unit-tested
   only.
-- Network behaviour beyond the seven recorded scripts. The lifecycle model
+- Network behaviour beyond the twenty recorded scripts. The lifecycle model
   abstracts byte accounting as phase settlements. The worker pool has a
   separate protocol check below.
 - Liveness beyond the bounds (Apalache's checks are safety only), and liveness
@@ -518,27 +563,17 @@ fails when a covered file changes. Review the spec against the change, run
 ## Lean 4 (sampling math)
 
 [`formal/lean/`](../formal/lean/) proves, in Lean 4 (pinned in
-`formal/lean/lean-toolchain`, no Mathlib), 15 guarantees about the pure math in
-`sampling/percentile.ts`, `sampling/steadyState.ts`, `sampling/windows.ts`,
-`sampling/sampleCollector.ts`, `latency/latencyProbe.ts` and
-`results/bufferbloat.ts`: for example, a percentile stays within the data's
-range and is monotone in `p`; the final speed uses exactly the first measured
-(non-warmup) windows; min ≤ median ≤ p95 ≤ max; jitter and added latency are
-never negative; more added latency never earns a better grade. The full
-theorem table is in [`formal/lean/README.md`](../formal/lean/README.md).
+`formal/lean/lean-toolchain`, no Mathlib), 14 guarantees. The [theorem table](../formal/lean/README.md)
+lists each statement and the mutant it refutes. For two distinct arrival times,
+the reported rate times elapsed seconds equals the increase in the bit
+counter. The bin rate conserves measured bits and excludes warmup.
 
-- **What is proved:** each TS function is transcribed once in Lean and proved
-  over exact rationals (`Rat`), for every input; no bounds. Every guarantee
-  has a broken copy of its function (off-by-one, missing filter, flipped
-  comparison) with a kernel-checked counterexample, and an audit fails unless
-  all proofs use only Lean's standard axioms (no `sorry`).
-- **The link to the TypeScript is a test, not a proof:** the same transcription
-  runs over IEEE doubles (with V8's `Math.log`/`exp`) and is compared bit for
-  bit with the real TS on seeded inputs covering empty arrays, NaN, ±Infinity,
-  -0, subnormals and partial windows.
-- **Not proved:** the TypeScript itself; floating-point rounding, NaN and
-  Infinity behaviour (the proofs are over rationals); that `buildWindows`
-  partitions the samples; the quality of the steady-state estimate.
+The proofs use exact rational numbers. The audit checks the axioms and a
+kernel-checked counterexample for each mutant. A seeded differential test
+compares the executable double-precision model with the TypeScript, including
+regression, cumulative stability and the 5% variability threshold. It tests floating-point
+behavior on sampled inputs. The checks do not establish link accuracy.
+
 - **Correction found while proving:** "adding a sample above the result can't
   lower a percentile" is false for interpolated percentiles
   (`percentile([0, 10], 25) = 2.5`, adding `3` gives `1.5`); the kept theorem is

@@ -2,7 +2,6 @@ import type {
   NormalizedSpeedTestConfig,
   RuntimeConfig,
   RuntimeTestSelectionConfig,
-  SamplingMethod,
   SpeedTestRunPhase,
 } from "../config";
 
@@ -86,8 +85,6 @@ export interface ThroughputResult {
   bitsPerSecond: number;
   bytesTransferred: number;
   durationMs: number;
-  method?: SamplingMethod;
-  percentile: number;
   sampleIntervalMs: number;
   samplesPerWindow: number;
   measuredWindowCount: number;
@@ -104,7 +101,12 @@ export interface CapabilityReport {
   abortController: boolean;
 }
 
+export type StopReason = "stable" | "cap" | "trend" | "budget" | "dataLimit";
 export interface SpeedTestDiagnostics {
+  stopReason: Record<ThroughputPhase, StopReason | null>;
+  uploadCounting: "server" | "client";
+  /** Elapsed from upload phase start to the first successful receipt. */
+  uploadReceiptsStartMs: number | null;
   userAgent: string;
   testSelection: {
     phases: SpeedTestRunPhase[];
@@ -121,6 +123,8 @@ export interface SpeedTestDiagnostics {
   httpProtocol: Record<ThroughputPhase, string | null>;
   fallbackReasons: string[];
   restricted: boolean;
+  longPath: boolean;
+  variability: Record<ThroughputPhase, { cv: number | null; variable: boolean } | null>;
   origins: Record<
     ThroughputPhase,
     { advertised: number; reachable: number; used: number }

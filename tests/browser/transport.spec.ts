@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { uploadFixtureOrigin } from "./uploadFixture";
 
@@ -17,12 +17,7 @@ test("a blocked port leaves a completed, data-limited result with both notices",
           selection: { phases: ["idle-latency", "download"], loadedLatency: false },
           latency: { idleRequests: 1 },
           download: { workers: 1, maxBytes: 65536 },
-          sampling: {
-            intervalMs: 100,
-            samplesPerWindow: 4,
-            warmupWindowCount: 2,
-            measuredWindowCount: 10,
-          },
+          sampling: { intervalMs: 100, warmupMs: 200, capMs: 1200 },
         },
       },
     }),
@@ -38,3 +33,74 @@ test("a blocked port leaves a completed, data-limited result with both notices",
   ).toBeVisible();
   await expect(page.getByText("Stopped early to limit data use.")).toBeVisible();
 });
+
+async function runUpload(
+  page: Page,
+  receiptBytes: (serverMs: number) => number,
+  content: Record<string, string | undefined>,
+) {
+  await page.route("**/comet.config.json", (route) =>
+    route.fulfill({
+      json: {
+        content,
+        targets: {
+          download: "/unused",
+          upload: uploadFixtureOrigin + "/speedtest/upload",
+          uploadReceipts: "/receipts",
+        },
+        test: {
+          selection: { phases: ["upload"], loadedLatency: false },
+          upload: {
+            workers: 1,
+            transport: "xhr-chunked",
+            maxBytes: null,
+            fallbackChunkSizeBytes: 65536,
+          },
+          sampling: { warmupMs: 500, capMs: 3000 },
+        },
+      },
+    }),
+  );
+  let bytes = 0;
+  let serverMs = 0;
+  await page.route("**/receipts?*", (route) => {
+    serverMs += 250;
+    bytes += receiptBytes(serverMs);
+    return route.fulfill({ json: { bytes, serverMs, nowMs: serverMs } });
+  });
+  await page.goto("http://127.0.0.1:4173/");
+  await page.locator('[data-comet="action"]').click();
+  await expect(page.getByText("Test complete.")).toBeVisible();
+}
+
+const defaultDrop = "Speed dropped during the test; showing the sustained rate.";
+for (const [label, text] of [
+  ["default", undefined],
+  ["custom", "Upload speed fell."],
+  ["blank", ""],
+] as const) {
+  test(`the widget handles a ${label} speed drop notice`, async ({ page }) => {
+    await runUpload(page, (serverMs) => Math.max(1, 16 - serverMs / 250) * 10000, {
+      speedDropNotice: text,
+    });
+    await expect(page.getByText(defaultDrop)).toHaveCount(text === undefined ? 1 : 0);
+    if (text) await expect(page.getByText(text)).toBeVisible();
+  });
+}
+
+const defaultNote = "Browser tests can underestimate speeds above 1 Gbit/s.";
+for (const [label, text] of [
+  ["default", undefined],
+  ["custom", "For higher speeds, try our desktop test."],
+  ["blank", ""],
+] as const) {
+  test(`the widget handles a ${label} high-speed note`, async ({ page }) => {
+    await runUpload(page, () => 50_000_000, { highSpeedNote: text });
+    await expect(page.locator('[data-comet-metric="upload"]')).toHaveAttribute(
+      "data-comet-value",
+      "1600000000",
+    );
+    await expect(page.getByText(defaultNote)).toHaveCount(text === undefined ? 1 : 0);
+    if (text) await expect(page.getByText(text)).toBeVisible();
+  });
+}

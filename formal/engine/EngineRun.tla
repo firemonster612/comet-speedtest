@@ -27,7 +27,8 @@
 (* in success or failure at any time, aborted or not; idle latency has no  *)
 (* fallback. Failed probes settle before the first selected phase.        *)
 (* EngineTrace expands successful probes into worker assignments. Byte   *)
-(* limits are an early phase settlement. Transports are "auto".           *)
+(* EngineTrace also refines worker settlements with receipt inputs,       *)
+(* the counting source and the throughput stopping rule.                    *)
 (***************************************************************************)
 EXTENDS Integers, Sequences, FiniteSets
 
@@ -42,6 +43,20 @@ CONSTANTS
   FallbackChoices, \* config.test.upload.allowFallback values to explore
   \* @type: Set(Str);
   EmitChoices      \* adapter callbacks to explore (EmitKinds)
+
+\* A third consecutive failure ends polling for this phase.
+\* @type: (Set(Int), Int) => Bool;
+ReceiptFailure(errors, i) ==
+  i >= 3 /\ i \in errors /\ i-1 \in errors /\ i-2 \in errors
+
+\* Once falling, stability cannot finish the phase before the cap.
+\* @type: (Bool, Bool, Bool, Bool, Bool) => Str;
+StopReason(limited, budget, capped, falling, stable) ==
+  CASE limited -> "dataLimit"
+    [] budget -> "budget"
+    [] capped -> IF falling THEN "trend" ELSE "cap"
+    [] stable /\ ~falling -> "stable"
+    [] OTHER -> ""
 
 Runs == 1..MaxCalls
 Throughput == {"download", "upload"}
@@ -400,6 +415,21 @@ TypeOK ==
   /\ terms \in [Runs -> 0..1]
   /\ outc \in [Runs -> {"", "complete", "error", "aborted"}]
   /\ partial \in [Runs -> SUBSET RunPhases]
+
+\* Exhaust the finite inputs to both guards used by EngineTrace.
+ReceiptFallback == calls = 0 =>
+  \A errors \in SUBSET (1..4) :
+    ReceiptFailure(errors,4) <=> (2..4) \subseteq errors
+
+StopPriority == calls = 0 =>
+  \A limit, budget, cap, trend, stable \in BOOLEAN :
+    LET reason == StopReason(limit,budget,cap,trend,stable) IN
+      /\ (reason = "dataLimit") <=> limit
+      /\ (reason = "budget") <=> (~limit /\ budget)
+      /\ (reason = "stable") <=> (~limit /\ ~budget /\ ~cap /\ ~trend /\ stable)
+      /\ (reason = "trend") <=> (~limit /\ ~budget /\ cap /\ trend)
+      /\ (reason = "cap") <=> (~limit /\ ~budget /\ cap /\ ~trend)
+      /\ (reason = "") <=> (~limit /\ ~budget /\ ~cap /\ (trend \/ ~stable))
 
 \* The engine never has two runs in flight; a second run() is rejected.
 SingleActiveRun ==

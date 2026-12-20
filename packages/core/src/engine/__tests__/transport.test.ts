@@ -41,8 +41,7 @@ function stubDownloadWorkers() {
 function download(
   target: string | string[],
   options: RuntimeDownloadThroughputConfig = {},
-  warmupWindowCount = 0,
-  samplesPerWindow = 1,
+  warmupMs = 0,
 ) {
   const starts = stubDownloadWorkers();
   vi.stubGlobal("fetch", async (url: string) => {
@@ -56,9 +55,8 @@ function download(
       download: options,
       sampling: {
         intervalMs: 100,
-        samplesPerWindow,
-        warmupWindowCount,
-        measuredWindowCount: 2,
+        warmupMs,
+        capMs: 200,
       },
     },
   });
@@ -150,7 +148,7 @@ it("respects an explicit opt-out on cellular connections", async () => {
 });
 
 it("uses the partial warmup window if the cap ends the phase immediately", async () => {
-  const { engine, starts } = download([a, b], { maxBytes: 1000 }, 2, 4);
+  const { engine, starts } = download([a, b], { maxBytes: 1000 }, 800);
   const outcome = await engine.run();
   expect(outcome).toMatchObject({
     ok: true,
@@ -249,7 +247,7 @@ it("uses the first reachable download for idle latency when only the latency por
       selection: { phases: ["idle-latency", "download"] },
       latency: { idleRequests: 1 },
       download: { maxBytes: 4000 },
-      sampling: { samplesPerWindow: 1, warmupWindowCount: 0, measuredWindowCount: 1 },
+      sampling: { intervalMs: 500, warmupMs: 0, capMs: 500 },
     },
   });
   expect(await engine.run()).toMatchObject({

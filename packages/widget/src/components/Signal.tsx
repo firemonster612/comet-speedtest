@@ -20,6 +20,16 @@ const strands = Array.from({ length: 29 }, (_, index) => {
 
 // Only a few strands carry a brighter travelling stroke.
 const pulses = strands.filter((_, index) => index % 6 === 2);
+
+// Animate the five pulses on their own layer so changing the dash offset
+// doesn't repaint all 29 strands on every frame during measurement.
+const ribbonProps = {
+  fill: "none",
+  preserveAspectRatio: "none",
+  stroke: "currentColor",
+  viewBox: "0 0 600 320",
+};
+
 type Direction = "download" | "upload";
 
 function Ribbon({
@@ -36,15 +46,8 @@ function Ribbon({
       className={`ls-ribbon ls-${direction}`}
       data-active={phase === "idle" ? undefined : active}
     >
-      <svg
-        fill="none"
-        preserveAspectRatio="none"
-        stroke="currentColor"
-        viewBox="0 0 600 320"
-      >
-        {strands}
-        {active ? <g className="ls-flow">{pulses}</g> : null}
-      </svg>
+      <svg {...ribbonProps}>{strands}</svg>
+      <svg {...ribbonProps}>{active ? <g className="ls-flow">{pulses}</g> : null}</svg>
     </div>
   );
 }

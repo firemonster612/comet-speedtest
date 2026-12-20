@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
+--- a/packages/core/src/engine/uploadReceipts.ts
++++ b/packages/core/src/engine/uploadReceipts.ts
+@@ -78,3 +78,3 @@
+         }
+-        this.errors = 0;
++
+         if (!this.baseline) {

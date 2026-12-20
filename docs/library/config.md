@@ -266,6 +266,29 @@ each cross-origin endpoint.
   connections. In round 1, median absolute error against simultaneous ping
   fell from about 150 ms to 2 ms.
 
+### Upload receipts
+
+Set `targets.uploadReceipts` to the receipt URL on the latency origin, for
+example `https://probe.example.com/speedtest/upload/receipts`. All upload
+ports must share a counter. Comet adds `cometTest=<runId>` to every upload
+and receipt URL. The ID encodes 16 random bytes as 22 unpadded base64url characters.
+
+Once an upload worker reports bytes, the client polls every 250 ms with
+at most one request in flight. Return a non-cacheable JSON object such as
+`{"bytes":420000,"serverMs":1340,"nowMs":1343}`. Count payload bytes as
+they arrive. Both timestamps use the server's monotonic clock in milliseconds.
+`serverMs` marks the last read. Return 400 for malformed IDs and an empty
+404 for unknown or expired IDs. Allow the same browser origins as the probes.
+
+A 404 before the first receipt means the sink may still be waiting for
+bytes. Starting at the first worker progress report, Comet allows 1500 ms
+or three idle RTTs, whichever is longer, for the first successful receipt.
+The rate uses differences in bytes and read timestamps. After that first
+success, three consecutive errors, including 404s, switch the whole estimate
+to the worker timeline.
+Comet also uses worker counts if the endpoint is absent or the phase ends
+before a usable pair arrives.
+
 ### Reachability and restricted results
 
 Before idle latency, Comet probes each distinct origin needed for the run
@@ -409,10 +432,10 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
 - `firstByteTimeoutMs` sets the minimum deadline for the first data. Comet
   waits for the greater of this value (default 3000 ms) and 20 times the
   median idle RTT. Without an idle reading it uses the configured value.
-  Zero disables the watchdog.
-- `maxDurationMs` defaults to `null`. Allow at least
-  `(warmupWindowCount + 1) * samplesPerWindow * intervalMs` for one measured
-  window. The default sampling schedule takes 18 seconds per phase.
+  The clock starts when the first worker signals it is sending a request.
+  Bytes from any worker satisfy the watchdog. Zero disables it.
+- `maxDurationMs` defaults to `null`. Set it to impose an earlier deadline
+  from phase start, including connection setup.
 - `maxBytes` defaults to 1,000,000,000 bytes per phase. If
   `navigator.connection.saveData` is true or `navigator.connection.type` is
   `"cellular"`, the default drops to 250,000,000 bytes. An explicit number
@@ -421,23 +444,72 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
   retry. Workers report in batches, so bytes already in flight can put actual
   data use above the limit.
 
-The estimator uses the measured windows available. If a byte cap leaves
+The estimator uses the measured windows available. If a byte or time cap leaves
 none, Comet estimates throughput from the available windows, including
 warmup and a short final window. The phase's `diagnostics.dataLimit` entry
-sets `measuredFromWarmup: true` in that case. A duration limit alone still
-requires a measured window.
+sets `measuredFromWarmup: true` in that case.
 
 `diagnostics.dataLimit.download` and `.upload` report the effective
-`maxBytes` and whether the cap ended the phase (`reached`). The widget shows
+`maxBytes` and whether the byte cap ended the phase (`reached`). The widget shows
 `content.dataLimitNotice` once if either cap ended a phase.
 
-Other settings include the sampling schedule and latency probes.
+When either final speed exceeds 1.05 Gbit/s, the widget shows
+`content.highSpeedNote` once below the results. It defaults to "Browser tests
+can underestimate speeds above 1 Gbit/s." Set it to `""` to hide the note.
+It has no effect on the measured speeds.
 
-- `test.sampling` - `method` (`"steady-state"` by default, or `"percentile"`),
-  `intervalMs` (500 ms), `samplesPerWindow` (2), `measuredWindowCount` (16),
-  `warmupWindowCount` (2), `percentile` (75, used with `"percentile"`),
-  `includePartialWindowAtLeastRatio`.
-- `test.latency` - `idleRequests`, `loadedIntervalMs`, `timeoutMs`, `method`
+When median idle RTT exceeds 50 ms and the run takes longer than 15 seconds,
+the widget shows `content.longPathNote`. It defaults to "Long-latency connection: this test took longer to measure accurately."
+
+If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
+more than 10% from the first to the last third of its measured bins, the widget
+shows `content.speedDropNotice` once. It defaults to "Speed dropped during the test; showing the sustained rate."
+Set either message to `""` to hide it.
+
+### Sampling
+
+Both directions use `test.sampling`. The defaults are:
+
+| Field           | Default | Meaning                                                                    |
+| --------------- | ------- | -------------------------------------------------------------------------- |
+| `intervalMs`    | 500     | Bin duration                                                               |
+| `warmupMs`      | 3000    | Time before the first arrival eligible for the reported rate               |
+| `minMeasuredMs` | 500     | Minimum elapsed measurement time before testing stability                  |
+| `stableBins`    | 3       | Number of recent cumulative estimates to compare                           |
+| `tolerance`     | 0.007   | Maximum difference from the latest estimate as a fraction of that estimate |
+| `capMs`         | 8000    | Time from the first payload byte, shared across transport retries          |
+
+Comet widens bins to at least twice the idle RTT. For the stability check
+it rounds warmup up to whole bins, then requires at least ten idle RTTs
+of measurement. The sampling cap extends to fit those ten round trips
+when the configured cap leaves room after warmup. The earliest stable
+stop at the defaults is 4.5 seconds after the first payload byte.
+A stable stop also requires the population standard deviation of the
+measured bin rates to be at most 5% of their mean.
+
+A downward slope more than 1.96 standard errors below zero with a fitted
+drop greater than 5% of the mean keeps the phase going to the cap.
+The absolute deadline is 12 seconds from phase start, including connection
+setup. A byte limit or an explicit `maxDurationMs` can end a phase sooner.
+
+The whole-test budget starts at Go and includes reachability and idle probes.
+It is 14.6 seconds up to 50 ms median idle RTT, then adds 150 ms per extra
+millisecond of RTT through 80 ms and 40 ms per millisecond thereafter.
+Comet reserves 550 ms for scheduling and displaying the result. Upload gets
+one extra second in the split and any unused download time. Even if probes
+time out, each phase keeps its first-byte allowance from request dispatch.
+The phase limits always apply. Comet skips the whole-test budget if every
+idle probe fails. Browser stalls can still delay the result.
+
+When the budget cuts a server-counted upload, the result uses the total
+bytes and duration after the first two seconds of receipt bins. Missed polls
+do not count as bins. Stability checks
+still use the configured warmup. This gives variable rates more time to
+average out without extending the test.
+
+### Latency
+
+- `test.latency` - `idleRequests` (default 5), `loadedIntervalMs`, `timeoutMs`, `method`
   (`"HEAD"` or `"GET"`; with `"GET"` each probe's response body is cancelled once
   its headers arrive, so probes don't compete with the throughput phases),
   `enabled` (latency phase on by default), and

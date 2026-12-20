@@ -450,12 +450,7 @@ function makeConfig(
     targets: { download: `/download/${id}`, upload: `/upload/${id}` },
     test: {
       latency: { enabled: false, idleRequests: 0 },
-      sampling: {
-        intervalMs: 500,
-        samplesPerWindow: 1,
-        measuredWindowCount: 1,
-        warmupWindowCount: 0,
-      },
+      sampling: { intervalMs: 500, warmupMs: 0, capMs: 500 },
       selection: { phases, loadedLatency: false },
     },
   });

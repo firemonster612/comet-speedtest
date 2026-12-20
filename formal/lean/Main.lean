@@ -1,4 +1,4 @@
-import Comet.Model.Windows
+import Comet.Model.SteadyState
 import Comet.Model.Latency
 import Comet.Model.Bufferbloat
 
@@ -10,14 +10,12 @@ with the real TypeScript. Numbers travel as 16-digit hex IEEE-754 bit
 patterns, so both sides see bit-identical doubles; `-` is `null`.
 
 Requests (`x` = number, `n` = count, `b` = 0/1):
-* `M x`                    → `Math.log(x) Math.exp(x)`
 * `P n x… p`               → `percentile`
 * `F n x… p`               → `percentileFromSorted`
 * `L n (b x)…`             → `aggregateLatency`: mean median iqm min max p95 jitter
 * `B idle down up`         → `gradeBufferbloat`
-* `S n (start end bps)…`   → `estimateSteadyState`
-* `W spw ratio warmup measured method p n (start end dur bytes)…`
-                           → `buildWindows` then `finalBitsPerSecond`
+* `A bytes₁ bytes₂ time₁ time₂` → arrival rate
+* `S min tolerance recent n (bytes ms warmup)…` → measured rate, decision
 -/
 
 open Comet
@@ -66,9 +64,6 @@ def showDirection : Option (BufferbloatDirection Float) → List String
 
 def respond : Reader String := do
   match ← token with
-  | "M" =>
-    let x ← num
-    pure s!"{showFloat (floatMath.log x)} {showFloat (floatMath.exp x)}"
   | "P" =>
     let xs ← times (← nat) num
     pure (showFloat (percentile xs (← num)))
@@ -85,24 +80,15 @@ def respond : Reader String := do
     let r := gradeBufferbloat (← optNum) (← optNum) (← optNum)
     pure (" ".intercalate ([showOpt r.idleLatencyMs, showOpt r.loadedLatencyMs, showOpt r.addedLatencyMs,
       (r.grade.map gradeName).getD "-"] ++ showDirection r.download ++ showDirection r.upload))
+  | "A" =>
+    pure (showOpt (arrivalRate (← num) (← num) (← num) (← num)))
   | "S" =>
-    let windows ← times (← nat) do
-      pure ({ index := 0, sampleCount := 0, sampleIndexes := [], warmup := false,
-              startedAtMs := ← num, endedAtMs := ← num, averageBitsPerSecond := ← num } : SpeedWindow Float)
-    pure (showFloat (estimateSteadyState floatMath windows))
-  | "W" =>
-    let cfg : SamplingConfig Float := {
-      samplesPerWindow := ← nat, includePartialWindowAtLeastRatio := ← num,
-      warmupWindowCount := ← nat, measuredWindowCount := ← nat,
-      method := if (← token) == "percentile" then .percentile else .steadyState,
-      percentile := ← num }
+    let minimum ← num
+    let tolerance ← num
+    let recent ← nat
     let samples ← times (← nat) do
-      pure ({ startedAtMs := ← num, endedAtMs := ← num, durationMs := ← num, bytes := ← num } : SpeedSample Float)
-    let windows := buildWindows samples cfg
-    let shown := windows.map fun w =>
-      s!"{w.index}:{w.sampleCount}:{showFloat w.startedAtMs}:{showFloat w.endedAtMs}:" ++
-      s!"{showFloat w.averageBitsPerSecond}:{",".intercalate (w.sampleIndexes.map toString)}:{w.warmup}"
-    pure (" ".intercalate (shown ++ [showFloat (finalBitsPerSecond floatMath windows cfg)]))
+      pure ({ bytes := ← num, durationMs := ← num, warmup := (← nat) == 1 } : SpeedSample Float)
+    pure s!"{showFloat (finalBitsPerSecond samples)} {assessRates samples minimum tolerance recent}"
   | _ => failure
 
 partial def loop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit := do

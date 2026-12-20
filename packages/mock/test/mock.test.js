@@ -46,6 +46,7 @@ describe("mock endpoints", () => {
     assert.deepEqual(mock.paths, {
       download: "/speedtest/download/large.bin",
       upload: "/custom/ul",
+      uploadReceipts: "/speedtest/upload/receipts",
       latency: "/custom/ping",
     });
 
@@ -131,11 +132,24 @@ describe("mock endpoints", () => {
         assert.equal(uploadProbe.status, 204);
       }
 
-      const upload = await fetch(`${base}/custom/ul`, {
+      const receipts = base + mock.paths.uploadReceipts + "?cometTest=";
+      for (const id of ["bad", "A".repeat(21) + "B"]) {
+        assert.equal((await fetch(receipts + id)).status, 400);
+      }
+      const id = "A".repeat(22);
+      const unknown = await fetch(receipts + id);
+      assert.equal(unknown.status, 404);
+      assert.equal(await unknown.text(), "");
+      const upload = await fetch(`${base}/custom/ul?cometTest=${id}`, {
         method: "POST",
         body: new Uint8Array(64 * 1024),
       });
       assert.equal(upload.status, 204);
+      const receipt = await fetch(receipts + id);
+      assert.equal(receipt.headers.get("cache-control"), "no-store");
+      const { bytes, serverMs, nowMs } = await receipt.json();
+      assert.equal(bytes, 65536);
+      assert.ok(serverMs <= nowMs);
 
       const badMethod = await fetch(`${base}/custom/ul`, { method: "DELETE" });
       assert.equal(badMethod.status, 405);
@@ -218,7 +232,7 @@ describe("mock endpoints", () => {
     }
   });
 
-  test("an upload the client aborts mid-body ends quietly", async () => {
+  test("a receipt counts bytes before an aborted upload finishes", async () => {
     const root = await mkdtemp(resolve(tmpdir(), "comet-mock-abort-"));
     let middleware;
     cometMockEndpoints({ root }).configureServer({
@@ -234,13 +248,8 @@ describe("mock endpoints", () => {
     const closed = new Promise((resolveClosed) => {
       serverRequestClosed = resolveClosed;
     });
-    let serverReceived;
-    const received = new Promise((resolveReceived) => {
-      serverReceived = resolveReceived;
-    });
     const server = createServer((request, response) => {
-      request.once("close", serverRequestClosed);
-      request.once("data", serverReceived);
+      if (request.method === "POST") request.once("close", serverRequestClosed);
       middleware(request, response, (error) => nextCalls.push(error));
     });
 
@@ -251,17 +260,23 @@ describe("mock endpoints", () => {
       const client = httpRequest({
         host: "127.0.0.1",
         port: server.address().port,
-        path: "/speedtest/upload",
+        path: "/speedtest/upload?cometTest=BBBBBBBBBBBBBBBBBBBBBA",
         method: "POST",
         headers: { "content-length": String(1024 * 1024) },
       });
       client.on("error", () => {});
       client.write(new Uint8Array(64 * 1024));
-      await received;
+      const url = `http://127.0.0.1:${server.address().port}/speedtest/upload/receipts?cometTest=BBBBBBBBBBBBBBBBBBBBBA`;
+      let bytes = 0;
+      for (let attempt = 0; attempt < 20 && bytes < 65536; attempt++) {
+        const response = await fetch(url);
+        if (response.ok) bytes = (await response.json()).bytes;
+      }
       client.destroy();
       await closed;
       await nextMacrotask();
 
+      assert.equal(bytes, 65536);
       assert.deepEqual(nextCalls, []);
     } finally {
       server.close();

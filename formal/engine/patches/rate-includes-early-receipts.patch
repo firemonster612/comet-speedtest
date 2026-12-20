@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
+--- a/packages/core/src/engine/uploadReceipts.ts
++++ b/packages/core/src/engine/uploadReceipts.ts
+@@ -84,3 +84,3 @@
+         }
+-        if (serverMs + this.clockOffset >= progressAt + this.warmupMs) {
++        if (true) {
+           this.rate.record(serverMs, bytes);

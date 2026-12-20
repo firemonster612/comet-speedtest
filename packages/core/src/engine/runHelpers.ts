@@ -17,9 +17,31 @@ import type {
   SpeedTestRunOptions,
   ThroughputPhase,
 } from "../results/resultTypes";
+import { rateVariability } from "../sampling/steadyState";
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
 import { toSpeedTestError } from "./lifecycle";
 import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phases";
+
+// Absolute deadlines include reachability, idle probes, worker startup and retries.
+export function budgetDeadlines(
+  start: number,
+  now: number,
+  idle: number | null | undefined,
+  phaseCount: number,
+) {
+  if (idle == null) return { download: Infinity, upload: Infinity };
+  const extra =
+    150 * Math.min(30, Math.max(0, idle - 50)) + 40 * Math.max(0, idle - 80);
+  // Reserve 500 ms for the result UI and 50 ms for dispatch jitter.
+  const remaining = Math.floor(start + 14_600 + extra - 550 - now);
+  const upload = now + remaining;
+  // Upload starts later and needs receipt polls. It inherits unused download time.
+  const download =
+    phaseCount === 2
+      ? now + Math.floor((remaining - Math.max(1000, 3 * idle)) / 2)
+      : upload;
+  return { download, upload };
+}
 
 function dataLimit(maxBytes: number | null = defaultMaxBytes()) {
   return { maxBytes, reached: false };
@@ -33,6 +55,9 @@ export function createRunDiagnostics(input: {
 }): SpeedTestDiagnostics {
   const { config, selection, selectedThroughputPhases, capabilities } = input;
   return {
+    stopReason: { download: null, upload: null },
+    uploadCounting: "client",
+    uploadReceiptsStartMs: null,
     userAgent: typeof navigator === "undefined" ? "unknown" : navigator.userAgent,
     testSelection: selection,
     requestedTransports: {
@@ -57,6 +82,8 @@ export function createRunDiagnostics(input: {
     },
     fallbackReasons: [],
     restricted: false,
+    longPath: false,
+    variability: { download: null, upload: null },
     origins: {
       download: { advertised: 0, reachable: 0, used: 0 },
       upload: { advertised: 0, reachable: 0, used: 0 },
@@ -76,6 +103,14 @@ export function createRunDiagnostics(input: {
   };
 }
 
+function variability(phase: ThroughputPhaseResult | null) {
+  if (!phase) return null;
+  const windows = phase.throughput.windows ?? [];
+  return rateVariability(
+    windows.filter((w) => !w.warmup).map((w) => w.averageBitsPerSecond),
+  );
+}
+
 export function buildSuccessResult(ctx: {
   runId: string;
   startedAt: string;
@@ -85,6 +120,10 @@ export function buildSuccessResult(ctx: {
   upload: ThroughputPhaseResult | null;
   diagnostics: SpeedTestDiagnostics;
 }): SpeedTestResult {
+  ctx.diagnostics.variability = {
+    download: variability(ctx.download),
+    upload: variability(ctx.upload),
+  };
   const latency = {
     idle: ctx.idle,
     underDownloadLoad: ctx.download?.loadedLatency ?? null,
@@ -154,6 +193,10 @@ export function buildFailureOutcome(
     recoverable: speedError.recoverable,
     ...(speedError.phase ? { phase: speedError.phase } : {}),
   });
+  diagnostics.variability = {
+    download: variability(download),
+    upload: variability(upload),
+  };
   const partial: PartialResult = {
     runId: ctx.runId,
     startedAt: ctx.startedAt,

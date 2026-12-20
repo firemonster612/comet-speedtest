@@ -180,6 +180,9 @@ test("production result submission posts once per completed run", async ({
   expect(postedBody).toMatchObject({
     result: {
       diagnostics: {
+        uploadCounting: "server",
+        uploadReceiptsStartMs: expect.any(Number),
+        stopReason: { upload: "cap" },
         actualTransports: { upload: "xhr-chunked" },
         httpProtocol: { download: "http/1.1", upload: "http/1.1" },
       },
@@ -332,9 +335,12 @@ async function routeFixtureSpeedTest(
     targetSelection?: { strategy: "lowest-latency" | "forced"; targetId?: string };
   } = {},
 ): Promise<void> {
+  // Allow for a failed streaming attempt and two successful XHR receipt polls.
+  const capMs = options.uploadTransport === "auto" ? 1800 : 900;
   const targets = options.targets ?? {
     download: "/fixture/download.bin",
-    upload: `${uploadFixtureOrigin}/fixture/upload`,
+    upload: `${uploadFixtureOrigin}/speedtest/upload`,
+    uploadReceipts: `${uploadFixtureOrigin}/speedtest/upload/receipts`,
     latency: "/fixture/latency",
   };
   await page.route("**/comet.config.json", async (route) => {
@@ -352,14 +358,9 @@ async function routeFixtureSpeedTest(
             transport: options.uploadTransport ?? "xhr-chunked",
             allowFallback: options.uploadTransport === "auto",
             fallbackChunkSizeBytes: 1024,
-            maxDurationMs: 1000,
+            maxDurationMs: capMs,
           },
-          sampling: {
-            intervalMs: 150,
-            samplesPerWindow: 1,
-            measuredWindowCount: 6,
-            warmupWindowCount: 0,
-          },
+          sampling: { intervalMs: 150, warmupMs: 0, capMs, minMeasuredMs: capMs },
           latency: {
             enabled: true,
             idleRequests: 1,

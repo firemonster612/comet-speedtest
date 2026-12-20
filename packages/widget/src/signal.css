@@ -9,6 +9,7 @@
   }
 
   .ls-ribbon {
+    position: relative;
     height: clamp(9rem, 24cqi, 22rem);
     width: 100%;
     overflow: clip;
@@ -22,6 +23,11 @@
     /* Anchor the converging tip while the folds drift. */
     transform-origin: right center;
     animation: ls-drift 12s ease-in-out infinite;
+  }
+
+  .ls-ribbon svg + svg {
+    position: absolute;
+    inset: 0;
   }
 
   @container widget (width < 44rem) {

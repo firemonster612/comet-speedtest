@@ -16,11 +16,26 @@ import { useSpeedTestView } from "../hooks/useSpeedTestView";
 import { useThemeRoot } from "../hooks/useTheme";
 import { CometMark } from "./CometMark";
 import { ErrorNotice } from "./ErrorNotice";
+import { HighSpeedNote } from "./HighSpeedNote";
 import { Signal } from "./Signal";
 import { type FinishedReadings, SpeedTape } from "./SpeedTape";
 import { Button } from "./ui/button";
 import { PortalContainer } from "./ui/tooltip";
 import { WidgetResultsPanel } from "./WidgetResultsPanel";
+
+function speedDropped(result: SpeedTestResult): boolean {
+  return (["download", "upload"] as const).some((phase) => {
+    const reason = result.diagnostics.stopReason[phase];
+    if (reason !== "cap" && reason !== "trend" && reason !== "budget") return false;
+    const bins = result[phase]?.windows?.filter((w) => !w.warmup) ?? [];
+    const third = Math.floor(bins.length / 3);
+    const total = (start: number) =>
+      bins
+        .slice(start, start + third)
+        .reduce((sum, w) => sum + w.averageBitsPerSecond, 0);
+    return total(bins.length - third) < 0.9 * total(0);
+  });
+}
 
 export interface SpeedTestWidgetProps {
   config: SpeedTestConfig;
@@ -214,6 +229,25 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             />
           ) : null}
 
+          {controller.result ? (
+            <HighSpeedNote
+              downloadBps={controller.result.download?.bitsPerSecond ?? 0}
+              uploadBps={controller.result.upload?.bitsPerSecond ?? 0}
+              text={content.highSpeedNote}
+            />
+          ) : null}
+          {content.speedDropNotice &&
+          controller.result &&
+          speedDropped(controller.result) ? (
+            <p className="ls-subtitle">{content.speedDropNotice}</p>
+          ) : null}
+          {controller.result?.diagnostics.longPath &&
+          Date.parse(controller.result.completedAt) -
+            Date.parse(controller.result.startedAt) >
+            15_000 &&
+          content.longPathNote ? (
+            <p className="ls-subtitle">{content.longPathNote}</p>
+          ) : null}
           {controller.result?.diagnostics.restricted ? (
             <p className="ls-subtitle">{content.restrictedNotice}</p>
           ) : null}

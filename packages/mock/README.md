@@ -42,6 +42,10 @@ a restart. A malformed file answers `/comet.config.json` with a 500 naming it.
 - Upload (`targets.upload`'s path, default `/speedtest/upload`): drains
   `POST`/`PUT` bodies and answers 204; `GET`/`HEAD` answer 204. Uploads the
   browser aborts end quietly.
+- `GET /speedtest/upload/receipts?cometTest=<id>` reports the cumulative payload
+  bytes read for the ID across uploads, the latest read time and the current
+  server time. The mock advertises this path as `targets.uploadReceipts`.
+  Malformed IDs return 400. Unknown or expired IDs return 404.
 - Latency (`targets.latency`'s path, else the download path, else
   `/speedtest/latency`): 204 after about 12 ms.
 

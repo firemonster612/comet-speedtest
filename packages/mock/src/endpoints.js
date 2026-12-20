@@ -8,8 +8,29 @@ const mockDownloadBytes = mockDownloadChunks * mockDownloadChunk.length;
 const defaultMockPaths = {
   download: "/speedtest/download/large.bin",
   upload: "/speedtest/upload",
+  uploadReceipts: "/speedtest/upload/receipts",
   latency: "/speedtest/latency",
 };
+
+// Map insertion order tracks the most recent read across all upload ports.
+const receipts = new Map();
+
+function receiptFor(id, now) {
+  const receipt = receipts.get(id);
+  if (receipt && now - receipt.serverMs >= 120_000) {
+    receipts.delete(id);
+    return undefined;
+  }
+  return receipt;
+}
+
+function recordBytes(id, bytes) {
+  const serverMs = performance.now();
+  const previous = receiptFor(id, serverMs);
+  receipts.delete(id);
+  if (receipts.size >= 4096) receipts.delete(receipts.keys().next().value);
+  receipts.set(id, { bytes: (previous?.bytes ?? 0) + bytes, serverMs });
+}
 
 export async function readMockContext(root) {
   const configPath = resolve(root, "public/comet.config.json");
@@ -30,6 +51,8 @@ export async function readMockContext(root) {
   const paths = {
     download: pathnameOf(targets.download) ?? defaultMockPaths.download,
     upload: pathnameOf(targets.upload) ?? defaultMockPaths.upload,
+    uploadReceipts:
+      pathnameOf(targets.uploadReceipts) ?? defaultMockPaths.uploadReceipts,
     latency:
       pathnameOf(targets.latency) ??
       pathnameOf(targets.download) ??
@@ -90,7 +113,8 @@ export async function handleMockRequest(request, response, pathname, root) {
   const isLatency = pathname === paths.latency;
   const isDownload = pathname === paths.download;
   const isUpload = pathname === paths.upload;
-  if (!isLatency && !isDownload && !isUpload) {
+  const isReceipt = pathname === paths.uploadReceipts;
+  if (!isLatency && !isDownload && !isUpload && !isReceipt) {
     return false;
   }
 
@@ -103,10 +127,30 @@ export async function handleMockRequest(request, response, pathname, root) {
     return true;
   }
 
+  const id = new URL(request.url, "http://localhost").searchParams.get("cometTest");
+  if (
+    (isReceipt || (isUpload && id !== null)) &&
+    !/^[A-Za-z0-9_-]{21}[AQgw]$/.test(id)
+  ) {
+    response.writeHead(400, { "cache-control": "no-store" });
+    response.end();
+    return true;
+  }
+  if (isReceipt && method === "GET") {
+    const nowMs = performance.now();
+    const receipt = receiptFor(id, nowMs);
+    response.writeHead(receipt ? 200 : 404, {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+    });
+    response.end(receipt ? JSON.stringify({ ...receipt, nowMs }) : undefined);
+    return true;
+  }
+
   if (isUpload && (method === "POST" || method === "PUT")) {
     try {
-      for await (const _chunk of request) {
-        // Drain upload stream completely before responding.
+      for await (const chunk of request) {
+        if (id) recordBytes(id, chunk.length);
       }
     } catch {
       // The client aborted the upload (workers cancel in-flight POSTs): nobody to answer.

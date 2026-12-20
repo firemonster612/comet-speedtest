@@ -2,6 +2,7 @@ import type { RuntimeConfig } from "./runtimeConfig";
 
 export const minimumDefaultWorkers = 4;
 export const maxWorkers = 32;
+export const absolutePhaseLimitMs = 12_000;
 
 export function defaultMaxBytes(): number {
   type NetworkNavigator = Navigator & {
@@ -59,7 +60,11 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     completeStatus: "Test complete.",
     restrictedNotice:
       "Some test ports were blocked on this network, so this test used fewer connections. Your line may be faster than shown.",
+    longPathNote:
+      "Long-latency connection: this test took longer to measure accurately.",
+    speedDropNotice: "Speed dropped during the test; showing the sustained rate.",
     dataLimitNotice: "Stopped early to limit data use.",
+    highSpeedNote: "Browser tests can underestimate speeds above 1 Gbit/s.",
   },
   targets: {
     download: "/speedtest/download/large.bin",
@@ -84,16 +89,15 @@ export const defaultRuntimeConfig: RuntimeConfig = {
       firstByteTimeoutMs: 3000,
     },
     sampling: {
-      method: "steady-state",
       intervalMs: 500,
-      samplesPerWindow: 2,
-      measuredWindowCount: 16,
-      warmupWindowCount: 2,
-      percentile: 75,
-      includePartialWindowAtLeastRatio: 0.5,
+      warmupMs: 3000,
+      minMeasuredMs: 500,
+      stableBins: 3,
+      tolerance: 0.007,
+      capMs: 8000,
     },
     latency: {
-      idleRequests: 8,
+      idleRequests: 5,
       loadedIntervalMs: 750,
       timeoutMs: 2500,
       method: "HEAD",

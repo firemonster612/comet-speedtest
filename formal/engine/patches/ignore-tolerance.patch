@@ -1,0 +1,8 @@
+diff --git a/packages/core/src/sampling/steadyState.ts b/packages/core/src/sampling/steadyState.ts
+--- a/packages/core/src/sampling/steadyState.ts
++++ b/packages/core/src/sampling/steadyState.ts
+@@ -57,3 +57,3 @@
+     const earlier = finalBitsPerSecond(measured.slice(0, -i));
+-    if (Math.abs(earlier - latest) > config.tolerance * latest) return null;
++    if (Math.abs(earlier - latest) > latest) return null;
+   }

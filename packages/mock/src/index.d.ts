@@ -28,7 +28,7 @@ export function cometMockEndpoints(
 
 export interface CometMockContext {
   /** Pathnames the mock answers on, read from `public/comet.config.json`. */
-  paths: { download: string; upload: string; latency: string };
+  paths: { download: string; upload: string; uploadReceipts: string; latency: string };
   /** The project config with local targets, no target profiles and no result submission. */
   configJson: string;
 }

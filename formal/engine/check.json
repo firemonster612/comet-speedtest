@@ -8,7 +8,10 @@
     "packages/core/src/engine/phaseTargets.ts",
     "packages/core/src/engine/eventBus.ts",
     "packages/core/src/config/selection.ts",
-    "packages/core/src/transport/registry.ts"
+    "packages/core/src/transport/registry.ts",
+    "packages/core/src/engine/uploadReceipts.ts",
+    "packages/core/src/sampling/measurementRun.ts",
+    "packages/core/src/sampling/steadyState.ts"
   ],
   "traces": {
     "recorder": "src/__tests__/trace/engine.trace.test.ts",
@@ -96,6 +99,18 @@
       "change": "an adapter may ignore the abort signal forever",
       "find": "    /\\ WF_vars(PhaseOk(r) \\/ \\E w \\in BOOLEAN : PhaseFail(r, w))",
       "replace": "    /\\ TRUE"
+    },
+    {
+      "property": "ReceiptFallback",
+      "change": "Two receipt failures disable polling.",
+      "find": "i-1 \\in errors /\\ i-2 \\in errors",
+      "replace": "i-1 \\in errors"
+    },
+    {
+      "property": "StopPriority",
+      "change": "A stable estimate overrides the trend latch.",
+      "find": "stable /\\ ~falling -> \"stable\"",
+      "replace": "stable -> \"stable\""
     }
   ],
   "codePatches": [
@@ -185,7 +200,7 @@
     },
     {
       "kind": "mutation",
-      "change": "The sampler continues after reaching the byte limit.",
+      "change": "The sampler takes another sample after the byte limit.",
       "patch": "patches/limit-does-not-end-loop.patch",
       "scenario": "upload reaches its cap during warmup"
     },
@@ -200,6 +215,174 @@
       "change": "Workers start after the phase reaches its byte limit.",
       "patch": "patches/workers-start-after-limit.patch",
       "scenario": "upload reaches its cap during warmup"
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/early-receipt-fallback.patch",
+      "scenario": "successful receipts reset the error streak",
+      "change": "Two errors disable server counting."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/late-receipt-fallback.patch",
+      "scenario": "three consecutive receipt errors select the worker timeline",
+      "change": "Polling continues past the third consecutive error."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-success-keeps-errors.patch",
+      "scenario": "successful receipts reset the error streak",
+      "change": "Successful receipts leave previous errors in the streak."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-uses-local-clock.patch",
+      "scenario": "flat receipts stop after three measured bins",
+      "change": "Receipt bins use the client sampling interval."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-ignores-id.patch",
+      "scenario": "flat receipts stop after three measured bins",
+      "change": "Each upload port uses a different id."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-splice.patch",
+      "scenario": "three consecutive receipt errors select the worker timeline",
+      "change": "Fallback keeps the server timeline."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/trend-not-latched.patch",
+      "scenario": "falling receipts stay latched through a flat tail",
+      "change": "Stability overrides an earlier downward trend."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/cap-ignores-trend.patch",
+      "scenario": "falling receipts stay latched through a flat tail",
+      "change": "A latched decline is reported as an ordinary cap."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/ignore-stability.patch",
+      "scenario": "flat receipts stop after three measured bins",
+      "change": "Stability fails to end the phase."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/wrong-limit-reason.patch",
+      "scenario": "upload reaches its cap during warmup",
+      "change": "Byte limit is reported as a time cap."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/ignore-minimum.patch",
+      "scenario": "minimum measured time delays a flat upload",
+      "change": "The stability test ignores minimum duration."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/ignore-tolerance.patch",
+      "scenario": "rising receipts run to the cap",
+      "change": "A rising cumulative estimate passes the stability tolerance."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/ignore-trend.patch",
+      "scenario": "falling receipts stay latched through a flat tail",
+      "change": "Regression never blocks a stability stop."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/watchdog-includes-worker-creation.patch",
+      "scenario": "worker startup leaves the first request its full deadline",
+      "change": "Worker startup consumes the first-byte deadline."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-polls-before-progress.patch",
+      "scenario": "three initial 404s precede a valid receipt",
+      "change": "Start an extra receipt poller before workers transfer data."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-counts-startup-errors.patch",
+      "scenario": "three initial 404s precede a valid receipt",
+      "change": "Three initial 404s disable receipts."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-ignores-startup-rtt.patch",
+      "scenario": "three idle RTTs allow a late first receipt",
+      "change": "Long paths lose the three-RTT startup allowance."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-extends-startup.patch",
+      "scenario": "missing first receipt switches at the startup deadline",
+      "change": "Polling continues past the 1500 ms startup deadline."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/cap-starts-at-phase.patch",
+      "scenario": "worker startup leaves the first request its full deadline",
+      "change": "The phase cap consumes worker setup time."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/no-absolute-ceiling.patch",
+      "scenario": "the absolute ceiling reports a late upload from warmup",
+      "change": "A late first byte extends the upload past 12 seconds."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/omit-time-capped-warmup.patch",
+      "scenario": "the absolute ceiling reports a late upload from warmup",
+      "change": "Only a byte limit can use warmup samples."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/short-rtt-bins.patch",
+      "scenario": "three idle RTTs allow a late first receipt",
+      "change": "Ignore the two-RTT minimum bin width."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/short-rtt-cap.patch",
+      "scenario": "three idle RTTs allow a late first receipt",
+      "change": "End the phase before ten round trips of measurement."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/early-rtt-stability.patch",
+      "scenario": "three idle RTTs allow a late first receipt",
+      "change": "Accept stability before ten round trips of measurement."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/rate-includes-early-receipts.patch",
+      "scenario": "rising receipts run to the cap",
+      "change": "Count arrivals before the warmup ends."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/no-budget.patch",
+      "scenario": "the run budget precedes stability and skips four receipt bins",
+      "change": "Ignore the run deadline when the rate also meets the stability rule."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/clip-skip-zero.patch",
+      "scenario": "the run budget precedes stability and skips four receipt bins",
+      "change": "Include the first two seconds of receipt bins in a budget-limited upload."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/rate-from-grid.patch",
+      "scenario": "rising receipts run to the cap",
+      "change": "Use the bin boundaries for the reported receipt rate."
     }
   ]
 }

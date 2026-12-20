@@ -50,8 +50,7 @@ export function completeRuntimeConfig(config: RuntimeConfig): RuntimeConfig {
     theme: { ...normalized.theme },
     content: { ...normalized.content },
     targets: {
-      download: config.targets.download,
-      upload: config.targets.upload,
+      ...config.targets,
       latency: latencyTarget(config.targets),
     },
     test: {
@@ -76,8 +75,7 @@ export function completeRuntimeConfig(config: RuntimeConfig): RuntimeConfig {
       ...(profile.label ? { label: profile.label } : {}),
       ...(profile.metadata ? { metadata: profile.metadata } : {}),
       targets: {
-        download: profile.targets.download,
-        upload: profile.targets.upload,
+        ...profile.targets,
         latency: latencyTarget(profile.targets),
       },
     }));

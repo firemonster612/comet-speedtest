@@ -28,8 +28,9 @@ registerHooks({
 });
 const load = (path) => import(pathToFileURL(join(coreSrc, path)).href);
 const { percentile, percentileFromSorted } = await load("sampling/percentile.ts");
-const { estimateSteadyState } = await load("sampling/steadyState.ts");
-const { buildWindows, finalBitsPerSecond } = await load("sampling/windows.ts");
+const { assessRates } = await load("sampling/steadyState.ts");
+const { bitsPerSecond } = await load("sampling/sampleCollector.ts");
+const { ArrivalRate, finalBitsPerSecond } = await load("sampling/windows.ts");
 const { aggregateLatency } = await load("latency/latencyProbe.ts");
 const { gradeBufferbloat } = await load("results/bufferbloat.ts");
 
@@ -155,17 +156,6 @@ const canonical = (line) =>
 
 // ---- case generators: each returns [request, expected TS output] ---------
 const kinds = {
-  math() {
-    const x = pick([
-      () => number(),
-      () => random() * 1e10,
-      () => 1 + (random() - 0.5) * 1e-5,
-      () => (random() - 0.5) * 1500,
-      () => (random() - 0.5) * 40,
-      () => random() * 1e-310,
-    ])();
-    return [`M ${hex(x)}`, `${hex(Math.log(x))} ${hex(Math.exp(x))}`];
-  },
   percentile() {
     const n = chance(0.1) ? int(65, 200) : int(0, 64);
     // Above 64 values the TS uses the engine sort, which is unspecified with NaN.
@@ -235,63 +225,50 @@ const kinds = {
       [...out, ...direction(r.download), ...direction(r.upload)].join(" "),
     ];
   },
-  estimateSteadyState() {
-    const rates = rateSeries(int(0, 30));
-    let t = 0;
-    const windows = rates.map((bps, index) => {
-      const startedAtMs = t;
-      t += chance(0.05) ? pick([0, -3]) : pick([250, 400, 1000 / 3, random() * 600]);
-      return {
-        phase: "download",
-        index,
-        sampleCount: 1,
-        startedAtMs,
-        endedAtMs: t,
-        averageBitsPerSecond: bps,
-        sampleIndexes: [],
-        warmup: false,
-      };
-    });
-    const request = `S ${windows.length} ${windows.map((w) => `${hex(w.startedAtMs)} ${hex(w.endedAtMs)} ${hex(w.averageBitsPerSecond)}`).join(" ")}`;
-    return [request, hex(estimateSteadyState(windows))];
+  arrivalRate() {
+    const firstAt = random() * 5000;
+    const lastAt = firstAt + pick([0, random() * 8000]);
+    const firstBytes = int(0, 10000000);
+    const lastBytes = firstBytes + int(0, 1000000000);
+    const rate = new ArrivalRate();
+    rate.record(firstAt, firstBytes);
+    rate.record(lastAt, lastBytes);
+    return [
+      `A ${[firstBytes, lastBytes, firstAt, lastAt].map(hex).join(" ")}`,
+      opt(rate.bitsPerSecond),
+    ];
   },
-  buildWindows() {
+  assessRates() {
+    const warmup = int(0, 6);
     const config = {
-      samplesPerWindow: int(1, 12),
-      includePartialWindowAtLeastRatio: pick([0, 0.1, 0.5, 0.7, 1, random()]),
-      warmupWindowCount: int(0, 4),
-      measuredWindowCount: int(1, 12),
-      method: pick(["percentile", "steady-state"]),
-      percentile: percent(),
+      minMeasuredMs: pick([500, 1500, 3000]),
+      tolerance: pick([0.007, 0.02, 0]),
+      stableBins: int(3, 5),
     };
-    const rates = rateSeries(int(0, 120));
-    let t = 0;
-    const samples = rates.map((bps) => {
-      const durationMs = chance(0.9) ? pick([50, 100, 125]) : 1 + random() * 400;
-      const startedAtMs = t;
-      t += durationMs;
+    const samples = rateSeries(int(0, 30)).map((bps, i) => {
+      const durationMs = pick([500, 500, random() * 600 + 1]);
+      const bytes = Math.max(0, Math.round((bps * durationMs) / 8000));
       return {
-        startedAtMs,
-        endedAtMs: t,
         durationMs,
-        bytes: Math.max(0, Math.round((bps * durationMs) / 8000)),
+        bytes,
+        warmup: i < warmup,
+        bitsPerSecond: bitsPerSecond(bytes, durationMs),
       };
     });
-    const windows = buildWindows("download", samples, config);
-    const shown = windows.map(
-      (w) =>
-        `${w.index}:${w.sampleCount}:${hex(w.startedAtMs)}:${hex(w.endedAtMs)}:` +
-        `${hex(w.averageBitsPerSecond)}:${w.sampleIndexes.join(",")}:${w.warmup}`,
+    const data = samples.map((s) =>
+      [hex(s.bytes), hex(s.durationMs), Number(s.warmup)].join(" "),
     );
-    const request =
-      `W ${config.samplesPerWindow} ${hex(config.includePartialWindowAtLeastRatio)} ${config.warmupWindowCount} ` +
-      `${config.measuredWindowCount} ${config.method} ${hex(config.percentile)} ${samples.length} ` +
-      samples
-        .map((s) =>
-          [s.startedAtMs, s.endedAtMs, s.durationMs, s.bytes].map(hex).join(" "),
-        )
-        .join(" ");
-    return [request, [...shown, hex(finalBitsPerSecond(windows, config))].join(" ")];
+    return [
+      [
+        "S",
+        hex(config.minMeasuredMs),
+        hex(config.tolerance),
+        config.stableBins,
+        samples.length,
+        ...data,
+      ].join(" "),
+      [hex(finalBitsPerSecond(samples)), assessRates(samples, config) ?? "-"].join(" "),
+    ];
   },
 };
 

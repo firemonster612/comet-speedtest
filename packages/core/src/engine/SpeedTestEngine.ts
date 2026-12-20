@@ -28,6 +28,7 @@ import {
   errorState,
   initialState,
   makeRunId,
+  nowMs,
   RunActiveError,
   runningState,
   settledState,
@@ -45,6 +46,7 @@ import { countOrigins, planPhases, probeOrigins } from "./phaseTargets";
 import {
   buildFailureOutcome,
   buildSuccessResult,
+  budgetDeadlines,
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
@@ -95,6 +97,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     const selectedThroughputPhases = selection.phases.filter(
       (phase): phase is ThroughputPhase => phase === "download" || phase === "upload",
     );
+    const startMs = nowMs();
     const runId = makeRunId();
     const startedAt = new Date().toISOString();
     const controller = new AbortController();
@@ -146,6 +149,14 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         });
       }
 
+      const idle = idleResult?.medianMs;
+      diagnostics.longPath = idle != null && idle > 50;
+      const deadlines = budgetDeadlines(
+        startMs,
+        nowMs(),
+        idle,
+        selectedThroughputPhases.length,
+      );
       const request = (phase: ThroughputPhase): PhaseRequest => {
         const transport = transports.actual[phase];
         if (!transport) throw transportMissingError(phase);
@@ -158,8 +169,10 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           loadedLatency: selection.loadedLatency[phase],
           workerTargets: targets[phase],
           latencyTarget: targets.latency,
-          idleRttMs: idleResult?.medianMs ?? 0,
+          idleRttMs: idle ?? 0,
+          budgetDeadline: deadlines[phase],
           progress: {
+            startedAt: nowMs(),
             origins: diagnostics.origins[phase],
             dataLimit: diagnostics.dataLimit[phase],
             bytesReported: 0,
@@ -170,6 +183,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       if (selection.phases.includes("download")) {
         this.enterPhase("download", signal);
         downloadResult = await this.runThroughput(request("download"));
+        diagnostics.stopReason.download = downloadResult.stopReason ?? null;
         diagnostics.workersStarted.download = downloadResult.workersStarted;
         diagnostics.httpProtocol.download = downloadResult.httpProtocol ?? null;
         diagnostics.errors.push(...downloadResult.workerErrors);
@@ -186,6 +200,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           request("upload"),
           diagnostics,
         );
+        diagnostics.stopReason.upload = uploadResult.stopReason ?? null;
+        diagnostics.uploadReceiptsStartMs = uploadResult.uploadReceiptsStartMs ?? null;
+        if (uploadResult.uploadCounting === "server") {
+          diagnostics.uploadCounting = "server";
+          diagnostics.measurementBasis.upload = "server upload receipts";
+        }
         diagnostics.workersStarted.upload = uploadResult.workersStarted;
         diagnostics.httpProtocol.upload = uploadResult.httpProtocol ?? null;
         diagnostics.errors.push(...uploadResult.workerErrors);
@@ -331,6 +351,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       ) {
         throw error;
       }
+      const { progress, budgetDeadline = Infinity } = request;
+      if (progress.firstByteAt !== undefined && nowMs() >= budgetDeadline) throw error;
       const failure = error instanceof Error ? error.message : String(error);
       const reason = `fetch upload streaming failed at runtime (${failure}); fell back to xhr-chunked`;
       diagnostics.actualTransports.upload = "xhr-chunked";

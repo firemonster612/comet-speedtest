@@ -35,7 +35,7 @@ declare module "vitest" {
   interface TaskMeta {
     /** The spec constants this trace is checked under, then its observations. */
     trace?: [
-      { constants: Record<string, number | boolean[] | string[]> },
+      { constants: Record<string, number | number[] | boolean[] | string[]> },
       ...TraceLine[],
     ];
   }
@@ -101,24 +101,26 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       test: {
         latency: { enabled: false },
         upload: { transport: "auto", allowFallback: fallback },
-        sampling: { samplesPerWindow: 1, measuredWindowCount: 1, warmupWindowCount: 0 },
+        sampling: { intervalMs: 500, warmupMs: 0, capMs: 500 },
       },
     };
     if (network) {
       const urls = ["a", "b", "c"].map((id) => `https://${id}.test/data`);
       const phase = { maxBytes: network.budget, firstByteTimeoutMs: 100 };
       config.targets = { download: urls, upload: urls, latency: "https://l.test/ping" };
+      if (network.receipts) config.targets.uploadReceipts = "https://l.test/receipts";
       config.test = {
         selection: { loadedLatency: false },
         download: phase,
         upload: phase,
-        latency: { idleRequests: 1 },
-        sampling: {
-          intervalMs: 100,
-          samplesPerWindow: 1,
-          measuredWindowCount: 2,
-          warmupWindowCount: network.warmup ?? 0,
-        },
+        latency: { idleRequests: 1, timeoutMs: 15000 },
+        sampling: network.receipts
+          ? { warmupMs: 500, capMs: 3500, minMeasuredMs: network.minimum ?? 500 }
+          : {
+              intervalMs: 100,
+              capMs: (network.firstByteMs ?? 0) > 0 ? 500 : 200,
+              warmupMs: (network.warmup ?? 0) * 100,
+            },
       };
       stubNetwork(this.trace, network);
     }
@@ -190,12 +192,24 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         });
       }
       if (event.type === "result") {
-        const { restricted, dataLimit } = event.result.diagnostics;
+        const { restricted, dataLimit, stopReason, uploadCounting } =
+          event.result.diagnostics;
         const limit = dataLimit[this.network.phase];
+        if (uploadCounting === "server") {
+          this.trace.push({
+            k: "rate",
+            r: 1,
+            p: "upload",
+            a: Math.round(event.result.upload!.bitsPerSecond),
+          });
+        }
         this.trace.push({
           k: "diagnostics",
+          a: event.result.diagnostics.uploadReceiptsStartMs ?? 0,
           r: 1,
           ps: [
+            stopReason[this.network.phase] ?? "missing",
+            uploadCounting,
             ...(restricted ? ["restricted"] : []),
             ...(limit.reached ? ["limit"] : []),
             ...(limit.measuredFromWarmup ? ["warmup"] : []),
@@ -215,6 +229,13 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         return;
       case "sample":
         if (this.network) this.sampledBytes += event.sample.bytes;
+        if (this.network?.receipts)
+          this.trace.push({
+            k: "duration",
+            p: event.sample.phase,
+            r: 1,
+            a: event.sample.durationMs,
+          });
         this.trace.push({
           k: "sample",
           r: this.currentRun(),
@@ -290,10 +311,15 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       MaxCalls: this.runCalls,
       Blocked: this.network?.blocked ?? [],
       Budget: this.network?.budget ?? 0,
+      RunBudgetMs: this.network?.runBudgetMs ?? 0,
       IdleRttMs: this.network?.idleRttMs ?? 0,
       FirstByteMs: this.network?.firstByteMs ?? 0,
-      Warmup: this.network?.warmup ?? 0,
+      DispatchMs: this.network?.dispatchMs ?? 0,
+      Warmup: this.network?.receipts ? 1 : (this.network?.warmup ?? 0),
       WorkerFailures: this.network?.workerFailures ? 1 : 0,
+      MinimumMs: this.network?.minimum ?? 500,
+      ReceiptShape: this.network?.receipts ?? 0,
+      ReceiptErrors: this.network?.errors ?? [],
       FetchChoices: [this.caps.fetch],
       XhrChoices: [this.caps.xhr],
       FallbackChoices: [this.caps.fallback],
@@ -644,11 +670,16 @@ describe("engine traces", () => {
 interface Network {
   phase: "download" | "upload";
   budget: number;
+  runBudgetMs?: number;
   blocked?: string[];
   idleRttMs?: number;
   firstByteMs?: number;
+  dispatchMs?: number;
   warmup?: number;
   workerFailures?: boolean;
+  receipts?: 1 | 2 | 3 | 4 | 5;
+  errors?: number[];
+  minimum?: number;
 }
 
 // One byte per worker. Record browser inputs independently of the engine's
@@ -656,10 +687,43 @@ interface Network {
 function stubNetwork(trace: TraceLine[], network: Network) {
   const id = (url: string) => new URL(url).hostname.split(".")[0]!;
   let bytes = 0;
+  let polls = 0;
+  let received = 0;
+  let testId: string | null = null;
   vi.stubGlobal("fetch", async (url: string) => {
+    const target = new URL(url);
+    if (target.pathname === "/receipts") {
+      const i = ++polls;
+      const p =
+        testId && target.searchParams.get("cometTest") === testId
+          ? "upload"
+          : "invalid";
+      // Keep the trend and tolerance cases below 5% dispersion at their
+      // first decision. Shape 4 has a flat cumulative rate but swinging bins.
+      const falling = [50, 58, 58, 55, 55, 52, 52];
+      const swinging = [50, 70, 70, 30, 30];
+      if (network.receipts === 2) received += falling[i - 1] ?? 55;
+      else if (network.receipts === 3) received += 500 + 10 * i;
+      else if (network.receipts === 4) received += swinging[i - 1] ?? 50;
+      // A one-byte increase in the last bin distinguishes the clipped rate.
+      else if (network.receipts === 5 && i === 11) received += 51;
+      else received += 50;
+      if (network.errors?.includes(i)) {
+        trace.push({ k: "404", r: i, p });
+        return new Response(null, { status: 404 });
+      }
+      const serverMs = 200 * i;
+      trace.push({ k: "receipt", r: serverMs, p, a: received });
+      return Response.json({ bytes: received, serverMs, nowMs: serverMs + 1 });
+    }
     const idle = trace.some(({ k }) => k === "phase-start");
     trace.push({ k: idle ? "idle" : "probe", r: 1, p: id(url) });
     if (network.blocked?.includes(id(url))) throw new TypeError("blocked");
+    if (!idle && network.runBudgetMs) {
+      // Parallel probes consume part of the 14,050 ms available at zero RTT.
+      const probeMs = 14050 - network.runBudgetMs;
+      await new Promise((resolve) => setTimeout(resolve, probeMs));
+    }
     if (idle && network.idleRttMs) {
       await new Promise((resolve) => setTimeout(resolve, network.idleRttMs));
     }
@@ -673,12 +737,20 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         if (command.type !== "start-download" && command.type !== "start-upload")
           return;
         const { workerId, target } = command.job;
+        if (network.receipts) {
+          const id = new URL(target).searchParams.get("cometTest");
+          testId ??= id;
+          if (!id || id !== testId) trace.push({ k: "invalid-id" });
+        }
         trace.push({
           k: "worker",
           r: 1,
           p: id(target),
           a: Number(workerId.split("-")[1]) + 1,
         });
+        const ready = () => this.emit({ type: "ready", workerId });
+        if (network.dispatchMs) setTimeout(ready, network.dispatchMs);
+        else ready();
         const send = () => {
           if (!this.onmessage) return;
           const phase = network.phase;
@@ -706,6 +778,81 @@ function stubNetwork(trace: TraceLine[], network: Network) {
 }
 
 const networks: Record<string, Network> = {
+  "the absolute ceiling reports a late upload from warmup": {
+    phase: "upload",
+    budget: 5,
+    firstByteMs: 11800,
+    idleRttMs: 600,
+    warmup: 3,
+  },
+  "worker startup leaves the first request its full deadline": {
+    phase: "upload",
+    budget: 5,
+    dispatchMs: 300,
+    firstByteMs: 350,
+  },
+  "three initial 404s precede a valid receipt": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    firstByteMs: 100,
+    errors: [1, 2, 3],
+  },
+  "missing first receipt switches at the startup deadline": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    errors: [1, 2, 3, 4, 5, 6, 7],
+  },
+  "three idle RTTs allow a late first receipt": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    idleRttMs: 600,
+    errors: [1, 2, 3, 4, 5, 6],
+  },
+  "minimum measured time delays a flat upload": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    minimum: 1500,
+  },
+  "flat receipts stop after three measured bins": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+  },
+  "falling receipts stay latched through a flat tail": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 2,
+  },
+  "variable receipts cannot stop on a flat average": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 4,
+  },
+  // The ramp delivers 6,900 bytes before the time cap.
+  "rising receipts run to the cap": { phase: "upload", budget: 10000, receipts: 3 },
+  "the run budget precedes stability and skips four receipt bins": {
+    phase: "upload",
+    budget: 5000,
+    runBudgetMs: 3000,
+    minimum: 2000,
+    receipts: 5,
+  },
+  "three consecutive receipt errors select the worker timeline": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    errors: [2, 3, 5, 6, 7],
+  },
+  "successful receipts reset the error streak": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 1,
+    errors: [2, 3, 5, 6],
+  },
   "workers skip the blocked origin after idle latency": {
     phase: "download",
     budget: 4,

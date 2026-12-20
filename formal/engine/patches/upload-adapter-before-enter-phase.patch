@@ -1,16 +1,14 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -183,9 +183,10 @@
+@@ -186,4 +186,3 @@
        if (selection.phases.includes("upload")) {
 -        this.enterPhase("upload", signal);
 -        uploadResult = await this.runUploadWithRuntimeFallback(
 +        const uploading = this.runUploadWithRuntimeFallback(
            request("upload"),
-           diagnostics,
+@@ -191,2 +190,4 @@
          );
 +        this.enterPhase("upload", signal);
 +        uploadResult = await uploading;
-         diagnostics.workersStarted.upload = uploadResult.workersStarted;
-         diagnostics.httpProtocol.upload = uploadResult.httpProtocol ?? null;
-         diagnostics.errors.push(...uploadResult.workerErrors);
+         diagnostics.stopReason.upload = uploadResult.stopReason ?? null;

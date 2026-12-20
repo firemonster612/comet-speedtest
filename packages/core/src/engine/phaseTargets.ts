@@ -104,3 +104,22 @@ function unreachable(target: string, reason: string | undefined): SpeedTestError
     recoverable: true,
   };
 }
+
+/**
+ * The protocol of the page's latest finished request to `target`'s origin, such
+ * as the reachability probe. Used when no worker request finished during the
+ * phase (a download file larger than the phase transfers); the page and its
+ * workers share one connection pool per origin.
+ */
+export function pageProtocol(target: string): string | null {
+  if (typeof performance === "undefined" || !("getEntriesByType" in performance)) {
+    return null;
+  }
+  const origin = new URL(target).origin;
+  const entry = (
+    performance.getEntriesByType("resource") as PerformanceResourceTiming[]
+  )
+    .filter((timing) => timing.nextHopProtocol && timing.name.startsWith(`${origin}/`))
+    .at(-1);
+  return entry?.nextHopProtocol ?? null;
+}

@@ -426,21 +426,25 @@ const uploadMbps = toMbps(result.upload);
 
 `bitsPerSecond` is bits per second. Divide by `1_000_000` for Mbps (decimal
 megabits, the usual unit for advertised speeds), or by `1_048_576` if you want
-mebibits. Do not confuse this with `bytesTransferred`, which is the total bytes
-moved during the phase, not a rate.
+mebibits.
 
-A `ThroughputResult` carries:
+A browser can underestimate multi-gigabit speeds when its network thread
+runs out of CPU time. More workers can share that same thread. To check a
+low reading, compare it with a native test on the same device and path.
+The widget's [high-speed note](config.md#test-knobs) depends only on the final
+speeds. It cannot identify the cause of a low reading.
 
-- `bitsPerSecond` - the headline rate, computed by the configured `method`
-  (`"steady-state"` by default, or `"percentile"` at the configured `percentile`).
-- `bytesTransferred` - total bytes moved during the phase.
-- `durationMs` - measured duration.
-- `method?` - which estimator produced `bitsPerSecond` (`"steady-state"` or
-  `"percentile"`).
-- `percentile` - configured percentile (used when `method` is `"percentile"`,
-  default 75).
-- `sampleIntervalMs`, `samplesPerWindow`, `measuredWindowCount`,
-  `warmupWindowCount` - the sampling parameters the run used.
+A `ThroughputResult` carries these readings.
+
+- `bitsPerSecond` divides the change in cumulative bytes by the time between
+  the first arrival at or after warmup and the last arrival before the stop,
+  converted to bits per second. The first arrival supplies the baseline.
+  With fewer than two distinct arrival times, Comet uses the measured bins.
+  A byte or time limit reached during warmup uses the available data.
+- `bytesTransferred` and `durationMs` total the sampled intervals, including
+  warmup. Server-counted uploads cover the interval between receipt readings.
+- `sampleIntervalMs` is the nominal bin width. Each window holds one sample.
+  `measuredWindowCount` and `warmupWindowCount` give actual counts.
 - `samples?` and `windows?` - the raw per-sample and per-window data. These are
   optional. They are present when raw samples are kept and absent (or stripped)
   otherwise.
@@ -538,10 +542,26 @@ fetch-stream again. When the retry fails too, the problem was not the transport
 (a server error, for example), so nothing is remembered and the next run tries
 fetch-stream again.
 
+- `stopReason.download` and `stopReason.upload` are `stable`, `cap`, `trend`,
+  `budget`, `dataLimit` or `null` for a phase without a completed measurement. A
+  `trend` stop reached the time cap after a significant decline. When a
+  `budget`, `trend` or `cap` result drops more than 10% between the first and last
+  thirds, the widget shows a single drop notice.
+- `budget` marks a phase shortened by the whole-test deadline. `longPath`
+  is true above 50 ms median idle latency. On these paths the widget shows
+  `content.longPathNote` only if the run exceeded 15 seconds.
+- `variability.download` and `variability.upload` report the population
+  coefficient of variation `cv` of the final measured bin rates. A value
+  above 0.05 sets `variable`. An unmeasured direction is `null`. With no
+  positive mean, `cv` is `null` and `variable` is false.
+- `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
+  and `client` otherwise.
+- `uploadReceiptsStartMs` measures time from upload phase start to the
+  first successful receipt, or `null` if none arrived.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
-  `measuredFromWarmup: true` means the cap left no measured window and the
+  `measuredFromWarmup: true` means a byte or time cap left no measured window and the
   estimator used the available warmup data.
 - `workersRequested` / `workersStarted` - parallel worker counts per direction.
 - `capabilityReport` - which browser features were available (streaming, workers,
@@ -868,6 +888,24 @@ const selection = await selectTarget({
 `@comet-speedtest/core/diagnostics` exports `detectCapabilities`, `resolveTransports`,
 `aggregateLatency`, `percentile`, and `buildWindows` for callers building their
 own measurement flow. Most apps never need them.
+
+## Known limits
+
+- With the server's default 8 bulk ports, the first upload reading was about
+  55% low on two lossy paths. Comet 0.6.0 reported 21.9 Mbit/s on a
+  50 Mbit/s link with 80 ms RTT and 1% loss, and 122 Mbit/s on a
+  300 Mbit/s link with 200 ms RTT and 0.1% loss. Comet 0.6.1 adds automatic connection scaling
+  up to 32 bulk ports.
+- Lossy gigabit uploads can read low because the browser uses the operating
+  system's loss-based congestion control. At 1 Gbit/s with 1% packet loss,
+  upload measured 42% low even with 64 connections.
+- Above about 3.7 Gbit/s down and 2.5 Gbit/s up per CPU core (measured on a 2.5 GHz Zen 5 core at 0 ms RTT), the browser's own network thread is the limit, not the line. Extra browser cores don't raise it. The limit depends on the browser: Firefox 142 measured 36% lower down and 10% lower up than Chromium at 5 Gbit/s.
+- An ISP speed boost that lasts longer than the test appears as the measured rate.
+- On a bursty connection, a short download can read high. Replaying 12 tests at
+  50 Mbit/s and 200 ms RTT gave estimates above expected payload throughput
+  by 3% to 13%.
+- Very high round-trip times, such as geostationary satellite links, can
+  require more time than the phase cap allows and produce low readings.
 
 ## Common mistakes
 

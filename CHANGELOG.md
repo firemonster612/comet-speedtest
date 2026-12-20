@@ -1,34 +1,72 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-20
+
+### Known shortfall in this release
+
+With the server's default 8 bulk ports, uploads on lossy paths can read low. The first run read about 55% low both at 50 Mbit/s with 80 ms RTT and 1% loss and at 300 Mbit/s with 200 ms RTT and 0.1% loss. Fixed in 0.6.1, which adds automatic connection scaling up to 32 bulk ports.
+
+### Shorter speed tests
+
+Tests took 15 seconds or less with up to 50 ms of latency. Higher-latency lines can take longer, up to about 30 seconds on satellite.
+
+| Idle RTT    |  Median | 95th percentile | Maximum | Over 15 seconds |
+| ----------- | ------: | --------------: | ------: | --------------: |
+| Up to 50 ms | 12.42 s |         14.67 s | 14.68 s |       0/48 (0%) |
+| Above 50 ms | 17.19 s |         27.24 s | 28.76 s |   32/39 (82.1%) |
+
+All 48 low-latency trials used the final build. Of the 39 long-path trials, 33 used the earlier eight-port build (`release8`) and 6 used the final build.
+
+- Comet sends five idle latency probes and normally measures each direction between the first and last arrivals after a 3-second warmup. Stable speeds can finish a phase in 4.5 seconds. The usual phase limit is 8 seconds from the first payload byte, with a 12-second ceiling including setup.
+- Set [`targets.uploadReceipts`](docs/library/config.md#upload-receipts) to measure bytes received by the server. After the first receipt, three consecutive errors switch counting back to the client. When the whole-test deadline cuts an upload short, Comet can use receipt bins after the first 2 seconds. The local mock supports receipts.
+- `diagnostics.stopReason` distinguishes stable speeds (`stable`), the whole-test deadline (`budget`), the phase limit (`cap`), a decline that kept the phase running until its limit (`trend`) and the byte cap (`dataLimit`). The widget shows `content.speedDropNotice` for drops over 10% on time-limited results.
+- A steady average alone no longer ends a phase. Comet keeps measuring if the standard deviation of the measured rates exceeds 5% of their mean. `diagnostics.variability` reports this for each direction.
+- Above 50 ms median idle latency, Comet sets `diagnostics.longPath` and allows more time. The widget shows `content.longPathNote` only if such a run takes longer than 15 seconds.
+- If either speed exceeds 1.05 Gbit/s, the widget shows one note about browser limits. Customize `content.highSpeedNote` or set it to `""` to hide it. See [Known limits](docs/library/core.md#known-limits) for conditions that can skew a reading.
 
 ### Transport and data use
 
-- Download and upload accept ordered URL lists. Round 1 passed 55 of 72 condition-direction pairs on eight HTTP/2 ports, up from 46 on one.
-- Before idle latency, Comet probes all selected origins in parallel with the configured latency method and timeout. A blocked latency port falls back to the first reachable download URL. Diagnostics and the widget flag restricted runs. Round 1 still passed 50 pairs with two ports.
-- Workers cycle through reachable URLs, defaulting to one per reachable origin with a minimum of four and a maximum of 32. Round 2 needed 32 uploads to reach 1 Gbit/s link accuracy at 0.1% loss.
-- Fetch uploads stream from the first request. At 50 Mbit/s and 200 ms RTT, round 1 mean upload rose from 14.9 to 41.3 Mbit/s.
-- The first-byte deadline now allows at least 20 idle RTTs when enabled. Round 2 observed a successful 4.8-second startup at 600 ms RTT.
-- A separate latency origin kept probes off busy connections in round 1, cutting median error against ping from roughly 150 ms to 2 ms.
-- The default sampling schedule stays at 18 seconds per phase. Round 2's 30-second trial averaged 3.06 GB per run. The default cap is 1 GB per phase, or 250 MB on cellular or Save-Data connections. Set `maxBytes` to override it or `null` to opt out. If the cap ends warmup early, Comet reports the available data and sets `measuredFromWarmup`.
+- Download and upload accept ordered URL lists. Comet probes origins in parallel and cycles through reachable URLs. The default is one worker per reachable origin, with a minimum of 4 and a maximum of 32. If the latency origin is blocked, Comet uses the first reachable download URL. The widget and diagnostics flag restricted runs.
+- Fetch uploads stream from the first request. The first-byte timeout, when enabled, allows at least 20 idle round trips and starts at request dispatch.
+- Each direction defaults to 1 GB, or 250 MB on cellular or Save-Data connections. Set `maxBytes` to override the cap or `null` to disable it. The widget reports when a byte cap ends a phase. If a byte or time limit leaves only warmup data, Comet uses it and sets `measuredFromWarmup`.
 
-### Breaking TypeScript changes
+### Accuracy on eight ports
 
-- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics now need `origins`, `restricted` and `dataLimit`.
+Comet passed **55/72** comparisons against expected link throughput and **55/72** against the paired eight-stream iperf3 receiver rate (P8). Each direction had to stay within ±5% on all three runs. The link reference was 95.5% of the configured rate on shaped links and the matching curl transfer on unshaped links.
 
-- `SpeedTestState` is now a readonly union keyed by `status`. All snapshot
-  fields and runtime values stay the same. A complete snapshot requires a
-  result. Failed and aborted snapshots require an error. Update hand-built
-  snapshots to match their status, copy before editing, and use an intersection
-  instead of extending or merging the old interface.
+For accuracy, the final measurements replace the earlier readings for the 18 conditions below. The other 18 conditions use `release8`.
+
+| Link       | Conditions re-measured on the final build                                           |
+| ---------- | ----------------------------------------------------------------------------------- |
+| 10 Mbit/s  | 0 and 20 ms RTT                                                                     |
+| 50 Mbit/s  | 0 ms, 20 ms, 20 ms with 5 ms jitter, 80 ms with 0.1% loss                           |
+| 100 Mbit/s | 20 ms with 0.1% loss, 1% loss, policing or Wi-Fi steps, plus 80 ms with 5 ms jitter |
+| 300 Mbit/s | 20 ms with no impairment, 5 ms jitter or Wi-Fi steps                                |
+| 1 Gbit/s   | 0 ms, plus 20 ms with no loss, 0.1% loss or 1% loss                                 |
+
+#### Synthetic Wi-Fi results
+
+The rate changed every 4 seconds. Both downloads passed the three live runs but are **phase-dependent**. Shifting the start of the budget-limited download put 68 of 228 windows outside ±5% at 100 Mbit/s and 78 of 228 at 300 Mbit/s. On strongly oscillating links, the reading can be about 7% to 10% high or low.
+
+| Link and direction  | Three runs (Mbit/s)    | Range (Mbit/s)   |
+| ------------------- | ---------------------- | ---------------- |
+| 100 Mbit/s download | 94.71, 92.80, 92.29    | 92.29 to 94.71   |
+| 100 Mbit/s upload   | 99.32, 94.43, 93.01    | 93.01 to 99.32   |
+| 300 Mbit/s download | 284.25, 284.55, 284.40 | 284.25 to 284.55 |
+| 300 Mbit/s upload   | 285.61, 287.41, 281.68 | 281.68 to 287.41 |
+
+### Breaking changes
+
+- Remove `method`, `percentile`, `samplesPerWindow`, `measuredWindowCount`, `warmupWindowCount` and `includePartialWindowAtLeastRatio` from `test.sampling`. Keep `intervalMs` or use the [new defaults](docs/library/config.md#sampling).
+- Every upload URL now carries `?cometTest=<id>`, even without upload receipts. Allow this query parameter on your upload endpoint.
+- The public `SamplingMethod` type is gone. Throughput results drop `method` and `percentile`. The diagnostics helpers now take `buildWindows(phase, samples)` and `finalBitsPerSecond(samples)`. Run IDs are 22-character base64url strings.
+- Normalized download and upload targets are arrays. Omitted worker counts and byte caps resolve at run time. Hand-built diagnostics need `origins`, `restricted`, `longPath`, `variability`, `dataLimit`, `stopReason`, `uploadCounting` and `uploadReceiptsStartMs`.
+- `SpeedTestState` is a readonly union keyed by `status`. Complete snapshots require a result. Failed and aborted snapshots require an error. Copy snapshots before editing and use an intersection to extend the type.
 
 ### Fixed
 
-- **`useSpeedTest`: a kept `start` runs the current engine.** `start` used to
-  capture the engine of the render it came from, so a `start` kept across a
-  config change (in a timer, say) ran the replaced engine, which nothing
-  listened to. It now reads the current engine when called, and `start` keeps
-  its identity across renders, like `stop`. Found by the hook's formal check.
+- The `start` callback from `useSpeedTest` runs the current engine after a config change and keeps its identity across renders.
+- The widget repaints moving pulses separately from the background ribbon.
 
 ## 0.4.1 - 2026-12-19
 

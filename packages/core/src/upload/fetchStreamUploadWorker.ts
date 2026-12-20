@@ -7,7 +7,6 @@ const FAST_PULL_MS = 15;
 const FAST_PULLS_TO_GROW = 4;
 
 runMeasurementWorker("start-upload", async (job, runtime) => {
-  runtime.post({ type: "ready", workerId: job.workerId });
   const maxChunkBytes = job.chunkSizeBytes;
   const buffer = makeUploadBuffer(maxChunkBytes);
   let currentChunkBytes = Math.min(maxChunkBytes, MIN_STREAM_CHUNK_BYTES);
@@ -63,6 +62,7 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
       },
     );
 
+    runtime.post({ type: "ready", workerId: job.workerId });
     const response = await fetch(job.target, {
       method: "POST",
       body,

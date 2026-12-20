@@ -1,4 +1,4 @@
-import Comet.Fdlibm
+import Std
 
 /-!
 # The number model
@@ -42,13 +42,6 @@ class JsNum (α : Type) extends Add α, Sub α, Mul α, Div α, Neg α, LT α, L
 instance instOfNatJs {α : Type} [JsNum α] (n : Nat) : OfNat α n := ⟨JsNum.natCast n⟩
 instance {α : Type} [JsNum α] : DecidableRel (fun a b : α => a < b) := JsNum.decLt
 instance {α : Type} [JsNum α] : DecidableRel (fun a b : α => a ≤ b) := JsNum.decLe
-
-/-- `Math.log`, `Math.exp`, `Math.sqrt`. Passed explicitly so proofs can hold
-for every implementation of them (they have no exact rational model). -/
-structure Transcendental (α : Type) where
-  log : α → α
-  exp : α → α
-  sqrt : α → α
 
 /-- `xs[i] ?? fallback` for a JavaScript-number index `i`. -/
 def at? {α : Type} [JsNum α] (xs : List α) (i : α) : Option α :=
@@ -107,9 +100,5 @@ instance : JsNum Float where
   ceil := Float.ceil
   toIndex := JsFloat.toIndex
   eqv a b := a == b
-
-/-- `Math.log`/`Math.exp` as V8 computes them (fdlibm); `Math.sqrt` is
-correctly rounded everywhere. -/
-def floatMath : Transcendental Float := ⟨Fdlibm.log, Fdlibm.exp, Float.sqrt⟩
 
 end Comet
