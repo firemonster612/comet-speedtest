@@ -38,7 +38,7 @@ Width == IF 2*IdleRttMs > BaseWidth THEN 2*IdleRttMs ELSE BaseWidth
 Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
 Late == IF SilentUpload = 1 /\ IdleRttMs = 0 THEN 1 ELSE 0
-Started == IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
+Started == IF Mixed = 1 THEN 8 ELSE IF FirstByteMs = 0 /\ Budget < 4 THEN Budget ELSE 4
 ReportSize == IF CeilingMB > 0 THEN 10000000 ELSE 1
 Bytes == IF TimedOut THEN 0 ELSE (Started-Silent+Late)*ReportSize
 Limited == Bytes >= Budget
@@ -52,8 +52,8 @@ Cap == IF WarmEnd < BaseCap /\ WarmEnd + 10*IdleRttMs > BaseCap
 TotalMs == IF FirstByteMs+Cap > 12000 THEN 12000-FirstByteMs ELSE Cap
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE (TotalMs+Width-1) \div Width
 
-\* Only origin b offers an extra connection in the mixed script.
-Worker(i) == Value("worker", IF Mixed = 1 /\ i = 4 THEN "b"
+\* In the mixed script only origin b is HTTP/1.1: its six sockets take workers four to eight.
+Worker(i) == Value("worker", IF Mixed = 1 /\ i >= 4 THEN "b"
                              ELSE Reachable[1 + ((i-1) % Len(Reachable))], i)
 Transfers(p) ==
   IF FirstByteMs = 0 THEN
@@ -125,20 +125,30 @@ EndTick == CHOOSE t \in 1..7 : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) 
 Client == ReceiptShape = 0 \/ Switched(Through(EndTick))
 ResultBytes == IF Client THEN Bytes ELSE Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
-\* client clock. Count bytes strictly after the first measured read.
+\* client clock, so receipt i (server time 200*i) arrives at At(i).
+At(i) == 200*(i-First) + 250*First - 1
+Span == IF 3*IdleRttMs > 500 THEN 3*IdleRttMs ELSE 500
+Rate(a, b) == LET ms == 200*(b-a)
+                  bits == (Received(b)-Received(a))*8000
+              IN (2*bits+ms) \div (2*ms)
+\* A run clipped by its budget averages every server bin; these scripts have
+\* no warmup bins. Otherwise the rate runs from the first reading at or after
+\* warmup to the last, then each end moves within Span (server time) to the
+\* reading furthest ahead of that rate. Lead-in readings start Span before warmup.
 RateEvent ==
   IF Client THEN <<>>
   ELSE LET last == LastGood(Through(EndTick))
-           eligible == {i \in First..last : i \notin ReceiptErrors /\
-                        200*(i-First) + 250*First - 1 >= WarmMs}
-           \* The clipped trace has a baseline at tick 1 and no missed polls.
-           \* Skip two seconds of complete receipt bins before counting bytes.
-           first == IF BudgetHit(EndTick)
-                    THEN LastGood(Through(1 + ((2000+Width-1) \div Width)))
-                    ELSE CHOOSE i \in eligible : (1..(i-1)) \cap eligible = {}
-           ms == (last-first)*200
-           bits == (Received(last)-Received(first))*8000
-       IN <<Value("rate",ReceiptPhase,(2*bits+ms) \div (2*ms))>>
+           reads == {i \in First..last : i \notin ReceiptErrors /\ At(i) >= WarmMs - Span}
+           first == CHOOSE i \in reads : At(i) >= WarmMs /\ \A j \in reads : j < i => At(j) < WarmMs
+           n == Received(last) - Received(first)
+           d == 200*(last-first)
+           Ahead(i) == d*Received(i) - n*200*i
+           Best(S) == CHOOSE i \in S : \A j \in S : Ahead(j) < Ahead(i) \/ (Ahead(j) = Ahead(i) /\ i <= j)
+           start == Best({i \in reads : 200*(i-first) >= -Span /\ 200*(i-first) <= Span})
+           end == Best({i \in reads : i >= start /\ 200*(last-i) <= Span})
+       IN <<Value("rate",ReceiptPhase,
+                  IF BudgetHit(EndTick) THEN Rate(First, last)
+                  ELSE IF end > start THEN Rate(start, end) ELSE Rate(first, last))>>
 Tick(t) ==
   LET i == Through(t) IN
   IF t > EndTick THEN <<>>
@@ -220,7 +230,7 @@ WorkerReport ==
 PlanReport ==
   IF Mixed = 1 THEN
     <<[Obs("plan",1,"mixed") EXCEPT !.ps = {"xhr-chunked"}],
-      Value("h2","a",1), Value("http/1.1","b",2), Value("h2","c",1)>>
+      Value("h2","a",1), Value("http/1.1","b",6), Value("h2","c",1)>>
   ELSE IF CeilingMB > 0 THEN
     LET allowance == 6 * 400
     IN <<Value("cap-mb","",IF allowance < CeilingMB THEN allowance ELSE CeilingMB)>>
