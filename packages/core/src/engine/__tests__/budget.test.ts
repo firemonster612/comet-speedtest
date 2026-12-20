@@ -140,7 +140,7 @@ it("gives unused download time to upload without extending its own cap", async (
   expect(result.diagnostics.stopReason).toEqual({ download: "cap", upload: "cap" });
 });
 
-it("uses the full server interval after two seconds only when the budget cuts upload", async () => {
+it("averages server bins after warmup when the budget cuts upload", async () => {
   const clipped = await measure(50, undefined, true);
   expect(clipped.diagnostics).toMatchObject({
     uploadCounting: "server",
@@ -148,10 +148,10 @@ it("uses the full server interval after two seconds only when the budget cuts up
   });
   expect(clipped.diagnostics.variability.upload?.variable).toBe(true);
   const bins = clipped.upload!.samples!.filter((bin) => !bin.warmup);
-  expect(bins[0]!.startedAtMs).toBe(6650 + 2250);
+  expect(bins[0]!.startedAtMs).toBe(6650 + 2750);
   expect(bins.at(-1)!.endedAtMs).toBe(6650 + 7250);
-  // From receipt 9 to 29. The increasing rate makes a trailing estimate differ.
-  expect(clipped.upload!.bitsPerSecond).toBe(((29 ** 2 - 9 ** 2) * 100 * 8000) / 5000);
+  // From receipt 11 to 29. The increasing rate makes a trailing estimate differ.
+  expect(clipped.upload!.bitsPerSecond).toBe(((29 ** 2 - 11 ** 2) * 100 * 8000) / 4500);
   const ordinary = await measure(150, undefined, true);
   expect(ordinary.diagnostics.stopReason.upload).toBe("cap");
   expect(ordinary.upload!.samples!.filter((bin) => !bin.warmup)[0]!.startedAtMs).toBe(

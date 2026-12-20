@@ -96,16 +96,11 @@ export class MeasurementRun {
 
   finish(budgetReached = false) {
     const budget = budgetReached && this.stopReason !== "dataLimit";
-    // A clipped upload can miss part of a rate cycle. Include every server
-    // bin after two seconds of receipt bins. Missed polls count as no bin.
-    const warmupBins = Math.ceil(2000 / this.sampling.intervalMs);
-    const useBins = budget && this.server && this.receipts.length > warmupBins;
-    const samples = useBins
-      ? this.receipts.map((s, i) => ({
-          ...s,
-          warmup: i < warmupBins || s.startedAtMs < this.workerStart,
-        }))
-      : this.samples();
+    // A clipped upload can miss part of a rate cycle, so average whole server
+    // bins. Missed polls count as no bin.
+    const useBins =
+      budget && this.server && this.receipts.some((sample) => !sample.warmup);
+    const samples = this.samples();
     const windows = buildWindows(this.phase, samples);
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
