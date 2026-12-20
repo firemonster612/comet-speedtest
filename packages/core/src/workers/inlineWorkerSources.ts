@@ -1,6 +1,7 @@
 export type WorkerKind =
   | "fetch-stream-download"
   | "fetch-stream-upload"
+  | "fetch-blob-upload"
   | "xhr-chunked-upload"
   | "loaded-latency";
 

@@ -62,6 +62,11 @@ function createUrlWorker(kind: WorkerKind, name: string): Worker {
         new URL("../upload/fetchStreamUploadWorker.js", import.meta.url),
         { type: "module", name },
       );
+    case "fetch-blob-upload":
+      return new Worker(
+        new URL("../upload/fetchBlobUploadWorker.js", import.meta.url),
+        { type: "module", name },
+      );
     case "xhr-chunked-upload":
       return new Worker(
         new URL("../upload/xhrChunkedUploadWorker.js", import.meta.url),

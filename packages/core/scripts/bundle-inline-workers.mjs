@@ -10,6 +10,7 @@ const distRoot = resolve(packageRoot, "dist");
 const workerEntries = {
   "fetch-stream-download": resolve(distRoot, "download/fetchStreamDownloadWorker.js"),
   "fetch-stream-upload": resolve(distRoot, "upload/fetchStreamUploadWorker.js"),
+  "fetch-blob-upload": resolve(distRoot, "upload/fetchBlobUploadWorker.js"),
   "xhr-chunked-upload": resolve(distRoot, "upload/xhrChunkedUploadWorker.js"),
   "loaded-latency": resolve(distRoot, "latency/loadedLatencyWorker.js"),
 };

@@ -156,3 +156,15 @@ it("keeps explicit URL order on multiplexed origins", async () => {
   const result = await upload([tls, alternate, third]);
   expect(result.starts).toEqual([tls, alternate, third, tls]);
 });
+
+it("uses fetch Blob uploads on HTTP/1.1 only when requested", async () => {
+  const result = await upload([plain], { transport: "fetch-blob", workers: 2 });
+  expect(result).toMatchObject({
+    requestedTransports: { upload: "fetch-blob" },
+    actualTransports: { upload: "fetch-blob" },
+    measurementBasis: { upload: "completed fetch Blob requests" },
+    fallbackReasons: [],
+  });
+  expect(result.payloads[0]).toBeInstanceOf(Blob);
+  expect(result.payloads[1]).toBe(result.payloads[0]);
+});

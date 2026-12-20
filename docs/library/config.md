@@ -485,6 +485,11 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
 `"auto"`) and these limits. Upload also accepts `allowFallback`,
 `fallbackTransport` and chunk sizes.
 
+Set `test.upload.transport` to `"fetch-blob"` for experimental uploads without
+request streaming. Each worker sends one Blob at a time with the same chunk
+sizes as `xhr-chunked`. The client counts bytes only after a successful
+response. Use [upload receipts](#upload-receipts) to count bytes as they arrive.
+
 - `firstByteTimeoutMs` sets the minimum deadline for the first data. Comet
   waits for the greater of this value (default 3000 ms) and 20 times the
   median idle RTT. Without an idle reading it uses the configured value.

@@ -98,7 +98,7 @@ export const testFieldSchema: readonly TestFieldSpec[] = [
     key: "transport",
     label: "Upload transport",
     kind: "enum",
-    allowed: ["auto", "fetch-stream", "xhr-chunked"],
+    allowed: ["auto", "fetch-stream", "fetch-blob", "xhr-chunked"],
   },
   {
     section: "upload",

@@ -61,7 +61,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   latencyTarget: string;
   idleRttMs: number;
   budgetDeadline?: number;
-  uploadTransport: "fetch-stream" | "xhr-chunked";
+  uploadTransport: NonNullable<SpeedTestDiagnostics["actualTransports"]["upload"]>;
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
     workers: SpeedTestDiagnostics["workers"][ThroughputPhase];

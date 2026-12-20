@@ -9,7 +9,7 @@ export function makeUploadBuffer(size: number): Uint8Array<ArrayBuffer> {
 const PATTERN_BYTES = 64 * 1024;
 
 /**
- * The upload body every XHR worker sends. Workers receive the Blob by
+ * The upload body every chunked upload worker sends. Workers receive the Blob by
  * reference and send slices of it, so the tab holds 64 KiB, not a copy per
  * worker.
  */

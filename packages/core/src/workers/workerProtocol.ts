@@ -13,9 +13,9 @@ interface UploadWorkerJob {
   target: string;
   runId: string;
   chunkSizeBytes: number;
-  /** XHR body shared by every upload worker; see makeUploadPayload. */
+  /** Blob body shared by every upload worker; see makeUploadPayload. */
   payload?: Blob;
-  /** Paces XHR chunks; 0 when idle latency wasn't measured. */
+  /** Paces upload chunks; 0 when idle latency wasn't measured. */
   idleRttMs?: number;
   reportIntervalMs?: number;
 }

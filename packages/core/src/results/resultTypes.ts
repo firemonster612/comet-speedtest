@@ -3,6 +3,7 @@ import type {
   RuntimeConfig,
   RuntimeTestSelectionConfig,
   SpeedTestRunPhase,
+  UploadTransportPreference,
 } from "../config";
 
 export type SpeedTestPhase = "idle-latency" | "download" | "upload" | "finalize";
@@ -140,7 +141,10 @@ export interface SpeedTestDiagnostics {
     loadedLatency: Record<ThroughputPhase, boolean>;
   };
   requestedTransports: Record<ThroughputPhase, string | null>;
-  actualTransports: Record<ThroughputPhase, "fetch-stream" | "xhr-chunked" | null>;
+  actualTransports: Record<
+    ThroughputPhase,
+    Exclude<UploadTransportPreference, "auto"> | null
+  >;
   measurementBasis: Record<ThroughputPhase, string | null>;
   /**
    * HTTP protocol each phase ran over (`"h2"`, `"http/1.1"`, `"h3"`), from

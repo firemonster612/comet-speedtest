@@ -15,7 +15,7 @@ export async function startWorkers(
   const { dataLimit } = options.progress;
   const reportIntervalMs = 25;
   const payload =
-    options.phase === "upload" && options.uploadTransport === "xhr-chunked"
+    options.phase === "upload" && options.uploadTransport !== "fetch-stream"
       ? makeUploadPayload(options.config.test.upload.fallbackChunkSizeBytes)
       : undefined;
   for (let worker = options.progress.workers.selected; worker < count; worker++) {
@@ -25,9 +25,7 @@ export async function startWorkers(
     const handle = await createPreloadedWorker(
       options.phase === "download"
         ? "fetch-stream-download"
-        : options.uploadTransport === "fetch-stream"
-          ? "fetch-stream-upload"
-          : "xhr-chunked-upload",
+        : `${options.uploadTransport}-upload`,
       workerId,
     );
     startup.select(workerId, nowMs());

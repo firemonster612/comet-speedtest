@@ -312,10 +312,9 @@ export function recordPhase(
   diagnostics.errors.push(...result.workerErrors);
 }
 
-export function measurementBasisFor(actualTransports: {
-  download: "fetch-stream" | "xhr-chunked" | null;
-  upload: "fetch-stream" | "xhr-chunked" | null;
-}): Record<ThroughputPhase, string | null> {
+export function measurementBasisFor(
+  actualTransports: ResolvedTransports["actual"],
+): Record<ThroughputPhase, string | null> {
   return {
     download: actualTransports.download ? "response stream bytes read" : null,
     upload:
@@ -323,7 +322,9 @@ export function measurementBasisFor(actualTransports: {
         ? null
         : actualTransports.upload === "fetch-stream"
           ? "request stream chunks taken by fetch"
-          : "xhr upload progress events",
+          : actualTransports.upload === "fetch-blob"
+            ? "completed fetch Blob requests"
+            : "xhr upload progress events",
   };
 }
 

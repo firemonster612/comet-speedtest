@@ -1,12 +1,13 @@
 import type { NormalizedSpeedTestConfig } from "../config";
 import type {
   CapabilityReport,
+  SpeedTestDiagnostics,
   SpeedTestError,
   ThroughputPhase,
 } from "../results/resultTypes";
 
 export interface ResolvedTransports {
-  actual: Record<ThroughputPhase, "fetch-stream" | "xhr-chunked" | null>;
+  actual: SpeedTestDiagnostics["actualTransports"];
   requested: Record<ThroughputPhase, string | null>;
   fallbackReasons: string[];
 }
@@ -39,10 +40,15 @@ export function resolveTransports(
     );
   }
 
-  let upload: "fetch-stream" | "xhr-chunked" | null = null;
+  let upload: ResolvedTransports["actual"]["upload"] = null;
   const uploadPreference = config.test.upload.transport;
   if (!selected.has("upload")) {
     upload = null;
+  } else if (uploadPreference === "fetch-blob") {
+    if (typeof fetch !== "function") {
+      throw transportError("transport-unsupported", "Fetch upload is not supported.");
+    }
+    upload = "fetch-blob";
   } else if (uploadPreference === "xhr-chunked") {
     if (!capabilities.xhrUpload) {
       throw transportError("transport-unsupported", "XHR upload is not supported.");

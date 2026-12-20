@@ -1,4 +1,8 @@
-export type TransportPreference = "auto" | "fetch-stream" | "xhr-chunked";
+export type TransportPreference =
+  | "auto"
+  | "fetch-stream"
+  | "fetch-blob"
+  | "xhr-chunked";
 export type DownloadTransportPreference = "auto" | "fetch-stream";
 export type UploadTransportPreference = TransportPreference;
 export type LatencyMethod = "HEAD" | "GET";
