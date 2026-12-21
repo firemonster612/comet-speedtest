@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 
 import { normalizeConfig } from "../../config";
 import { MeasurementRun } from "../measurementRun";
+import { samplingForPath } from "../steadyState";
 
 const { sampling } = normalizeConfig({
   targets: { download: "/d", upload: "/u" },
@@ -176,6 +177,32 @@ it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
     seconds: 8,
     mbps: 15.36,
   });
+});
+
+it("measures slow start in time when receipts merge a long path's bins", () => {
+  // 150 ms idle: 302 ms bins, but receipts arrive in 700 ms steps.
+  let now = 0;
+  const path = samplingForPath(sampling, 151);
+  const run = new MeasurementRun("download", path, true, () => now);
+  for (const mbps of [4, 4, 4, 10, 10, 10, 10, 10]) {
+    const startedAtMs = now;
+    now += 700;
+    const bytes = mbps * 87_500;
+    const bitsPerSecond = mbps * 1e6;
+    const warmup = now <= 3100;
+    run.sample(now, () => ({
+      phase: "download",
+      startedAtMs,
+      endedAtMs: now,
+      durationMs: 700,
+      bytes,
+      bitsPerSecond,
+      warmup,
+      workerBreakdown: [],
+    }));
+  }
+  expect(run.stopReason).toBeNull();
+  expect(run.finish().changing).toBe(true);
 });
 
 it("runs a flat phase on when the other direction showed a change", () => {

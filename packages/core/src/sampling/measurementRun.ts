@@ -180,17 +180,16 @@ export class MeasurementRun {
     return Math.max(1000, 2 * this.sampling.intervalMs);
   }
 
-  /** The bins slow start may take, at least ten round trips. */
-  private get rampBins(): number {
-    const rampMs = Math.max(this.slowStartMs, this.sampling.minMeasuredMs);
-    return Math.ceil(rampMs / this.sampling.intervalMs);
-  }
+  /** Whether most of a bin lies after slow start, at least ten round trips. */
+  private readonly pastRamp = (sample: SpeedSample): boolean =>
+    (sample.startedAtMs + sample.endedAtMs) / 2 - this.startedAt >=
+    Math.max(this.slowStartMs, this.sampling.minMeasuredMs);
 
   /** Every bin after slow start, with all workers in. */
   private lineSamples(): SpeedSample[] {
-    return this.samples()
-      .slice(this.rampBins)
-      .filter((sample) => sample.startedAtMs >= this.workerStart);
+    return this.samples().filter(
+      (sample) => this.pastRamp(sample) && sample.startedAtMs >= this.workerStart,
+    );
   }
 
   /** Set when the line's rate changes slowly: a short slice of it isn't its rate. */
@@ -198,9 +197,9 @@ export class MeasurementRun {
     const samples = this.lineSamples();
     // A slow upload's counts move in lumps.
     const lumpy = this.phase === "upload" && this.slow(mean(samples));
-    const ramp = this.samples().slice(0, this.rampBins);
+    const ramp = this.samples().filter((sample) => !this.pastRamp(sample));
     const shows = this.line.shows && !lumpy;
-    return lineChange(ramp, samples, { ...this.line, shows });
+    return lineChange(this.phase, ramp, samples, { ...this.line, shows });
   }
 
   /**

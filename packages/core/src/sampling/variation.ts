@@ -12,8 +12,13 @@ import { finalBitsPerSecond } from "./windows";
 export const BLOCK_BYTES = 250_000;
 /** Levels compared across a phase also span at least this long. */
 const LEVEL_MS = 700;
-/** Levels this far apart are a change of the line's rate. */
-const LEVEL_GAP = 0.15;
+/**
+ * A rise or fall this large is a change of the line's rate. One delayed packet
+ * can move a fifth of a bin into the next and look like a rise, and an upload's
+ * bins are noisy both ways; a download's fall is clearer.
+ */
+const RATE_GAP = 0.25;
+const DOWNLOAD_FALL_GAP = 0.15;
 /**
  * Latency this far above idle shows a full queue. Recorded falls on policed or
  * lossy lines added 23 ms at most, and on satellite and cellular lines 45 ms
@@ -95,17 +100,19 @@ export interface LineEvidence {
  * have its next step still ahead.
  */
 export function lineChange(
+  phase: ThroughputPhase,
   ramp: readonly SpeedSample[],
   samples: readonly SpeedSample[],
   { shows, told, queueMs }: LineEvidence,
 ): "swings" | "changes" | null {
+  const fallGap = phase === "download" ? DOWNLOAD_FALL_GAP : RATE_GAP;
   let low = Infinity;
   let high = Math.max(0, ...levels(ramp));
   let rose = false;
   let fell = false;
   for (const level of shows ? levels(samples) : []) {
-    rose ||= level >= (1 + LEVEL_GAP) * low;
-    fell ||= level <= (1 - LEVEL_GAP) * high;
+    rose ||= level >= (1 + RATE_GAP) * low;
+    fell ||= level <= (1 - fallGap) * high;
     low = Math.min(low, level);
     high = Math.max(high, level);
   }
