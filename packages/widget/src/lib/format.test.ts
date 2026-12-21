@@ -16,6 +16,15 @@ describe("throughput formatting", () => {
     expect(speedParts(999_400_000)).toEqual({ value: "999", unit: "Mbps" });
   });
 
+  it("accounts for carries before choosing precision and units", () => {
+    expect(speed(9_999_000)).toBe("10.0 Mbps");
+    expect(speed(99_990_000)).toBe("100 Mbps");
+    expect(speed(999_500_000)).toBe("1.00 Gbps");
+    expect(speed(9_999_000_000)).toBe("10.0 Gbps");
+    expect(latency(9.999)).toBe("10.0 ms");
+    expect(latency(0.1249)).toBe("0.12 ms");
+  });
+
   it("promotes gigabit-scale speeds to three-significant-digit Gbps", () => {
     expect(speed(1_637_000_000)).toBe("1.64 Gbps");
     expect(speedParts(3_200_000_000)).toEqual({ value: "3.20", unit: "Gbps" });

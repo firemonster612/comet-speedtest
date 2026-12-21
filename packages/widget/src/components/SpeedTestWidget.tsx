@@ -59,6 +59,8 @@ export interface SpeedTestWidgetProps {
   onStart?: ((run: { runId: string }) => void) | undefined;
   onResult?: ((result: SpeedTestResult) => void | Promise<void>) | undefined;
   onError?: ((error: SpeedTestError) => void) | undefined;
+  /** Host content between the speed readings and idle latency, including partial results. */
+  belowSpeeds?: ReactNode;
   /** Rendered below the results, inside the widget, sharing its theme and width. */
   children?: ReactNode;
 }
@@ -253,6 +255,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           ) : null}
           {hasReadings ? (
             <WidgetResultsPanel
+              belowSpeeds={props.belowSpeeds}
               displayedResult={result}
               labels={{
                 download: content.downloadLabel,
