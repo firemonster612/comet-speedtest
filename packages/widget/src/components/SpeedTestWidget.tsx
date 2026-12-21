@@ -49,6 +49,8 @@ export interface SpeedTestWidgetProps {
   brand?: RuntimeBrand | undefined;
   /** Overrides the keys it defines in the config's `content`. */
   content?: RuntimeContent | undefined;
+  /** Show a moving arc instead of an estimated percentage. Defaults to false. */
+  indeterminateProgress?: boolean | undefined;
   /** Called before every start, including retries. Return false to stay idle. */
   beforeStart?: (() => boolean | Promise<boolean>) | undefined;
   /** Maximum wait for beforeStart, in milliseconds. Defaults to 10 seconds. */
@@ -57,6 +59,8 @@ export interface SpeedTestWidgetProps {
   onStart?: ((run: { runId: string }) => void) | undefined;
   onResult?: ((result: SpeedTestResult) => void | Promise<void>) | undefined;
   onError?: ((error: SpeedTestError) => void) | undefined;
+  /** Host content between the speed readings and idle latency, including partial results. */
+  belowSpeeds?: ReactNode;
   /** Rendered below the results, inside the widget, sharing its theme and width. */
   children?: ReactNode;
 }
@@ -231,7 +235,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           {active ? (
             <SpeedTape
               hero={view.hero}
-              progress={view.progress}
+              progress={props.indeterminateProgress ? null : view.progress}
               finished={finished}
               labels={{
                 idle: content.latencyLabel,
@@ -251,6 +255,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           ) : null}
           {hasReadings ? (
             <WidgetResultsPanel
+              belowSpeeds={props.belowSpeeds}
               displayedResult={result}
               labels={{
                 download: content.downloadLabel,

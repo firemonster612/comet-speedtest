@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 - 2026-12-21
 
 ### What changed for users
 
@@ -8,6 +8,9 @@
 - Long-path uploads (200 ms and more) send longer requests and measure longer, and uploads plan their socket count from the download's bandwidth-delay product, so slow uplinks no longer stall the receipt polls (upload-only tests still plan 24 sockets).
 - On slow lines (under about 4 Mbit/s) Comet no longer falls back to browser counts when the server's counts stop or can't be trusted (missing receipts, a suspected proxy, a server that can't count the test, a registration mismatch, stale receipts), because browser counts read far too high there (an upload's include bytes still waiting in socket buffers). It reports "Couldn't measure your upload speed reliably on this connection." (or download) instead, and **the whole test fails**, so a measured download is not shown either. Faster lines still fall back to browser counts, as in 0.7.0. A slow upload counts from its first server receipt.
 - With a NetPulse server that counts HTTP/2 downloads, HTTP/2 downloads are counted on the server too.
+- Keep result readings at three digits when rounding crosses a boundary, including the switch from Mbps to Gbps.
+- Added an optional `belowSpeeds` slot to `SpeedTestWidget` for host content between the speed readings and idle latency.
+- Added `indeterminateProgress` to `SpeedTestWidget` so hosts can hide the estimated percentage during variable-length tests.
 
 ### Accuracy on the test farm (3 repeats per cell, plain HTTP/1.1 unless stated)
 
