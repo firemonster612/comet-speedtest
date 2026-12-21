@@ -163,11 +163,13 @@ async function validate(check, trace) {
 }
 
 async function traceValidation(check) {
-  const traces = await recordTraces(
-    root,
-    check.traces.recorder,
-    resolve(root, CORE),
-    join(work, `${check.name}-traces`),
+  const traces = await limited(() =>
+    recordTraces(
+      root,
+      check.traces.recorder,
+      resolve(root, CORE),
+      join(work, `${check.name}-traces`),
+    ),
   );
   await Promise.all(
     traces.map(async (trace) => {
@@ -271,11 +273,8 @@ const patchRows = [];
 async function codePatch(check, { kind, change, patch, scenario }, order) {
   const dir = join(work, `${check.name}-${patch.replace(/\W+/g, "-")}`);
   const copy = await patchedCore(root, join(check.dir, patch), dir);
-  const traces = await recordTraces(
-    root,
-    check.traces.recorder,
-    copy,
-    join(dir, "traces"),
+  const traces = await limited(() =>
+    recordTraces(root, check.traces.recorder, copy, join(dir, "traces")),
   );
   const verdicts = await Promise.all(traces.map((trace) => validate(check, trace)));
   const rejected = traces.filter((_, index) => verdicts[index] === "rejected");
