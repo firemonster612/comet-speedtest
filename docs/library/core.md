@@ -609,10 +609,12 @@ fetch-stream again.
 - `downloadReceiptsStartMs` and `uploadReceiptsStartMs` measure time from
   phase start to the first successful receipt, or `null` if none arrived.
 - `loss.download` is `{ retransmitRate, basis: "server" }` when download
-  receipts counted the phase and reported TCP send counters: the share of
-  bytes the server resent after warmup. It is loss while the download
-  filled the line. A full bottleneck queue drops packets even on a healthy
-  line, so it is not the idle line's loss. `null` otherwise.
+  receipts counted the phase and reported TCP segment counters: the share of
+  segments the server resent after warmup, less resends the receiver already
+  had. It is loss while the download filled the line, and on a shaped test
+  rig it tracked the bottleneck's drops within 10%. Most of it is the
+  bottleneck queue overflowing under the test's own load, which happens on a
+  healthy line too, so it is not the idle line's loss. `null` otherwise.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.

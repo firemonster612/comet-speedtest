@@ -339,9 +339,10 @@ that can't count a test answers 409 with `{"uncounted": REASON}`, where
 REASON is up to 32 lowercase letters and hyphens. Comet switches to browser
 counts at once and reports the reason.
 
-Download receipts can also carry `bytesSent` and `bytesRetrans`: the TCP
-bytes the server sent and resent on the test's connections, framing
-included. Comet reports the resent share after warmup as
+Download receipts can also carry `segsOut`, `segsRetrans` and `dsackDups`:
+the TCP segments the server sent and resent on the test's connections, and
+the resends the receiver reported it already had (D-SACK). Comet reports
+(`segsRetrans` − `dsackDups`) ÷ `segsOut` after warmup as
 `diagnostics.loss.download`.
 
 Count what reached the client's sockets on every download origin: bytes the

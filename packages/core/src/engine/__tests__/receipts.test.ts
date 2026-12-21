@@ -51,8 +51,9 @@ async function measure({
   /** From this poll on, the server can't count the test: another test shares its connection. */
   uncountedAt?: number;
   /**
-   * Each reading also reports 1,000 bytes sent per poll, this many of them
-   * resent, plus a 5,000-byte resend burst at the second poll, in warmup.
+   * Each reading also reports 1,000 segments sent per poll and this many lost,
+   * plus 2 resent needlessly (D-SACK) and a burst of 5,000 resent at the
+   * second poll, in warmup.
    */
   resent?: number;
 }) {
@@ -108,8 +109,9 @@ async function measure({
       nowMs: 50_000 + polls * 240 + 1,
       requests: registered,
       ...(resent !== undefined && {
-        bytesSent: reading * 1000,
-        bytesRetrans: reading * resent + (reading >= 2 ? 5000 : 0),
+        segsOut: reading * 1000,
+        segsRetrans: reading * (resent + 2) + (reading >= 2 ? 5000 : 0),
+        dsackDups: reading * 2,
       }),
     });
   });

@@ -30,17 +30,21 @@ interface Receipt {
   minRttMs?: number;
   /** Download receipts: requests the server registered for this test. */
   requests?: number;
-  /** Download receipts: TCP bytes the server sent and resent, framing included. */
-  bytesSent?: number;
-  bytesRetrans?: number;
+  /**
+   * Download receipts: TCP segments the server sent, resent, and resent
+   * although the receiver already had them (D-SACK).
+   */
+  segsOut?: number;
+  segsRetrans?: number;
+  dsackDups?: number;
 }
 
-/** A receipt whose TCP send counters can be compared. */
+/** A receipt whose TCP segment counters can be compared. */
 function lossCounters(receipt: Receipt | undefined) {
-  return receipt &&
-    Number.isSafeInteger(receipt.bytesSent) &&
-    Number.isSafeInteger(receipt.bytesRetrans)
-    ? { sent: receipt.bytesSent!, resent: receipt.bytesRetrans! }
+  if (!receipt) return undefined;
+  const { segsOut, segsRetrans, dsackDups } = receipt;
+  return [segsOut, segsRetrans, dsackDups].every(Number.isSafeInteger)
+    ? { sent: segsOut!, lost: segsRetrans! - dsackDups! }
     : undefined;
 }
 
@@ -276,15 +280,16 @@ export class Receipts {
   }
 
   /**
-   * Share of the bytes the server sent after warmup that it had to resend,
-   * from download receipts. A full bottleneck queue drops packets too, so
-   * this is loss while the line is saturated, not the idle line's loss.
+   * Share of the download's segments lost after warmup: segments the server
+   * resent, less those the receiver reported it already had, over segments
+   * sent. A full bottleneck queue drops packets too, so this is loss while
+   * the download filled the line, not the idle line's loss.
    */
   retransmitRate(): number | null {
     const start = lossCounters(this.warmReceipt);
     const end = lossCounters(this.latest);
     if (!start || !end || end.sent <= start.sent) return null;
-    return Math.max(0, end.resent - start.resent) / (end.sent - start.sent);
+    return Math.max(0, end.lost - start.lost) / (end.sent - start.sent);
   }
 
   // A missed poll extends the next bin. Never invent a zero-duration rate

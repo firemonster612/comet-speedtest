@@ -153,10 +153,11 @@ export interface SpeedTestDiagnostics {
   /** Elapsed from download phase start to the first successful receipt. */
   downloadReceiptsStartMs: number | null;
   /**
-   * Packet loss while the download filled the line: the share of bytes the
-   * server resent after warmup, from download receipts. A full bottleneck
-   * queue drops packets even on a healthy line, so this is not idle line loss.
-   * `null` without server counting or a server that reports it.
+   * Loss while the download filled the line: the share of segments the
+   * server resent after warmup, less resends the receiver already had, from
+   * download receipts. A full bottleneck queue drops packets even on a healthy
+   * line, so this is not the idle line's loss. `null` without server
+   * counting or a server that reports it.
    */
   loss: {
     download: { retransmitRate: number; basis: "server" } | null;
