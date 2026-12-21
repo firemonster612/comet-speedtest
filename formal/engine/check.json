@@ -396,6 +396,18 @@
     },
     {
       "kind": "mutation",
+      "patch": "patches/ignore-server-rtt.patch",
+      "scenario": "a proxied server is detected from its round-trip time",
+      "change": "Keep server counting when receipts show a server RTT far below the browser's."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/no-short-path.patch",
+      "scenario": "a fast download scales its automatic cap from warmup",
+      "change": "Count a short-path download at the server instead of in the browser."
+    },
+    {
+      "kind": "mutation",
       "patch": "patches/rate-from-grid.patch",
       "scenario": "variable receipts cannot stop on a flat average",
       "change": "Use the bin boundaries for the reported receipt rate."

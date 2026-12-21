@@ -24,7 +24,14 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus
+CONSTANTS Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths
+\* A download whose browser path is under 36 ms counts in the browser and polls no
+\* receipts. Receipts carry the server's TCP min RTT (tenths of a ms; huge when absent):
+\* far below the browser's and 25 ms shorter means a proxy acknowledged the data.
+ShortPath == ReceiptPhase = "download" /\ IdleRttMs < 36
+Shape == IF ShortPath THEN 0 ELSE ReceiptShape
+Proxied == ReceiptPhase = "download" /\ Shape # 0
+           /\ ServerRttTenths < 3 * IdleRttMs /\ 10 * IdleRttMs - ServerRttTenths >= 250
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -33,7 +40,7 @@ Unexpected == <<Obs("unexpected", 1, "")>>
 Value(k, p, a) == [Obs(k, 1, p) EXCEPT !.a = a]
 
 \* The configured first-byte timeout is 100 ms. Bins cover at least two RTTs.
-BaseWidth == IF ReceiptShape = 0 THEN 100 ELSE 500
+BaseWidth == IF Shape = 0 THEN 100 ELSE 500
 Width == IF 2*IdleRttMs > BaseWidth THEN 2*IdleRttMs ELSE BaseWidth
 Deadline == DispatchMs + (IF 20 * IdleRttMs > 100 THEN 20 * IdleRttMs ELSE 100)
 TimedOut == FirstByteMs > Deadline
@@ -44,8 +51,8 @@ Bytes == IF TimedOut THEN 0 ELSE (Started-Silent+Late)*ReportSize
 Limited == Bytes >= Budget
 Failed == TimedOut \/ WorkerFailures = 1
 \* A time cap can cut the last bin short.
-BaseCap == IF Silent = 1 THEN (IF SilentUpload = 1 THEN 4000 ELSE 2400) ELSE IF ReceiptShape # 0 THEN 3500 ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
-WarmMs == IF ReceiptShape # 0 THEN 500 ELSE 100 * Warmup
+BaseCap == IF Silent = 1 THEN (IF SilentUpload = 1 THEN 4000 ELSE 2400) ELSE IF Shape # 0 THEN 3500 ELSE IF FirstByteMs > 0 THEN 500 ELSE 200
+WarmMs == IF Shape # 0 THEN 500 ELSE 100 * Warmup
 WarmEnd == ((WarmMs+Width-1) \div Width)*Width
 Cap == IF WarmEnd < BaseCap /\ WarmEnd + 10*IdleRttMs > BaseCap
        THEN WarmEnd + 10*IdleRttMs ELSE BaseCap
@@ -79,25 +86,27 @@ Transfers(p) ==
 PollTimeout == IF 6*IdleRttMs > 2000 THEN 6*IdleRttMs ELSE 2000
 Through(t) ==
   LET ms == IF t = 0 THEN 0 ELSE (IF t*Width > Cap THEN Cap ELSE t*Width)-1
-  IN IF ReceiptShape # 7 \/ ms < 1250 THEN ms \div 250
+  IN IF Shape # 7 \/ ms < 1250 THEN ms \div 250
      ELSE IF ms < 1250 + PollTimeout THEN 4
      ELSE 5 + (ms - 1250 - PollTimeout) \div 250
 \* Only polls strictly before the startup deadline can establish the baseline.
 StartupMs == IF 8 * IdleRttMs > 3000 THEN 8 * IdleRttMs ELSE 3000
 Early == {i \in 1..13 : i*250 < StartupMs /\ i \notin ReceiptErrors}
 \* Shape 8's server registered no download, so its first receipt sets no baseline.
-First == IF ReceiptShape = 8 \/ Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
-StartMs == IF ReceiptShape = 0 \/ First = 0 THEN 0 ELSE FirstByteMs + 250*First
+First == IF Shape = 8 \/ Proxied \/ Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
+\* A proxied server's first receipt still dates the receipts; a mismatch never does.
+StartMs == IF Shape = 0 THEN 0 ELSE IF Proxied THEN FirstByteMs + 250
+           ELSE IF First = 0 THEN 0 ELSE FirstByteMs + 250*First
 Switched(i) ==
-  IF ReceiptShape = 8 THEN i >= 1
+  IF Shape = 8 \/ Proxied THEN i >= 1
   ELSE IF First = 0 THEN 250*(i+1) >= StartupMs
   ELSE \E j \in (First+3)..i : ReceiptFailure(ReceiptErrors,j)
 Received(i) ==
-  CASE ReceiptShape = 2 -> IF i <= 7 THEN <<50,108,166,221,276,328,380>>[i]
+  CASE Shape = 2 -> IF i <= 7 THEN <<50,108,166,221,276,328,380>>[i]
                           ELSE 380 + (i-7)*55
-    [] ReceiptShape = 3 -> 500*i + 5*i*(i+1)
-    [] ReceiptShape = 4 -> IF i <= 5 THEN <<50,120,190,220,250>>[i] ELSE 50*i
-    [] ReceiptShape = 5 -> 50*i + (IF i >= 2 THEN 2 ELSE 0) - (IF i >= 11 THEN 1 ELSE 0)
+    [] Shape = 3 -> 500*i + 5*i*(i+1)
+    [] Shape = 4 -> IF i <= 5 THEN <<50,120,190,220,250>>[i] ELSE 50*i
+    [] Shape = 5 -> 50*i + (IF i >= 2 THEN 2 ELSE 0) - (IF i >= 11 THEN 1 ELSE 0)
     [] OTHER -> 50*i
 Poll(i) ==
   IF i \in ReceiptErrors THEN Obs("404",i,ReceiptPhase)
@@ -105,7 +114,7 @@ Poll(i) ==
 Polls(t) ==
   LET lo == IF t = 1 THEN 1 ELSE Through(t-1)+1
       count == Cardinality({i \in lo..Through(t) : ~Switched(i-1)})
-  IN (IF ReceiptShape = 7 /\ lo <= 5 /\ Through(t) >= 5
+  IN (IF Shape = 7 /\ lo <= 5 /\ Through(t) >= 5
       THEN <<Value("poll-timeout",ReceiptPhase,PollTimeout)>> ELSE <<>>)
      \o [j \in 1..count |-> Poll(lo+j-1)]
 LastGood(i) ==
@@ -124,7 +133,7 @@ Agrees(j,t) ==
 \* Shape 4 starts with 140 and 60, then 100 per bin. Its CV stays above
 \* 5% through the cap. The rising shape never meets cumulative tolerance.
 Stable(t) ==
-  /\ ReceiptShape # 4
+  /\ Shape # 4
   /\ ~Switched(Through(t)) /\ Fresh(t)
   /\ Cardinality(BinTicks(t)) >= 3 /\ Elapsed(t) >= MinimumMs /\ Elapsed(t) >= 10*IdleRttMs
   /\ \A j \in BinTicks(t) : Cardinality(BinTicks(t) \ (1..j)) < 3 => Agrees(j,t)
@@ -134,9 +143,9 @@ Stable(t) ==
 \* The environment fixes the time left after probes, independently of the
 \* reported stop reason. Zero means the run deadline cannot clip this phase.
 BudgetHit(t) == RunBudgetMs > 0 /\ RunBudgetMs < Cap /\ t*Width >= RunBudgetMs
-Reason(t) == StopReason(Limited, BudgetHit(t), t*Width >= Cap, ReceiptShape = 2 /\ t >= 4, Stable(t))
+Reason(t) == StopReason(Limited, BudgetHit(t), t*Width >= Cap, Shape = 2 /\ t >= 4, Stable(t))
 EndTick == CHOOSE t \in 1..7 : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
-Client == ReceiptShape = 0 \/ Switched(Through(EndTick))
+Client == Shape = 0 \/ Switched(Through(EndTick))
 ResultBytes == IF Client THEN Bytes ELSE Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
 \* client clock, so receipt i (server time 200*i) arrives at At(i).
@@ -194,7 +203,7 @@ PhaseStart(e) ==
                           Value("latency-sample", e.p, IdleRttMs)>>
          [] e.p \in Throughput ->
               <<e>> \o PutCheck \o Transfers(e.p)
-              \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE ClientEvents(e.p)
+              \o (IF Shape # 0 THEN ReceiptEvents ELSE ClientEvents(e.p)
               \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)])
          [] OTHER -> <<e>>
 
@@ -217,8 +226,12 @@ PhaseEnd(o) ==
 \* HTTP errors in the receipt scripts use status 404. Check the first missed
 \* startup deadline or the third consecutive failure after a valid reading.
 ReceiptFallbackEvent ==
-  IF ReceiptShape = 0 \/ ~Client THEN <<>>
-  ELSE IF ReceiptShape = 8 THEN
+  IF ReceiptPhase = "download" /\ Shape = 0 THEN
+    <<Obs("receipt-fallback", 0, IF ShortPath THEN "short-path" ELSE "no-receipts")>>
+  ELSE IF Shape = 0 \/ ~Client THEN <<>>
+  ELSE IF Proxied THEN
+    <<[Obs("receipt-fallback", 0, "proxy-suspected") EXCEPT !.a = FirstByteMs + 250]>>
+  ELSE IF Shape = 8 THEN
     <<[Obs("receipt-fallback", 0, "registration-mismatch") EXCEPT !.a = FirstByteMs + 250]>>
   ELSE IF First = 0 THEN
     <<[Obs("receipt-fallback", 0, "no-first-receipt") EXCEPT !.a = FirstByteMs + StartupMs]>>
@@ -227,10 +240,10 @@ ReceiptFallbackEvent ==
 
 Flags ==
   {IF Client THEN "client" ELSE "server",
-   IF ReceiptShape = 0 THEN StopReason(Limited,BudgetHit(Samples),TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
+   IF Shape = 0 THEN StopReason(Limited,BudgetHit(Samples),TRUE,FALSE,FALSE) ELSE Reason(EndTick)}
   \cup (IF Blocked = {} THEN {} ELSE {"restricted"})
   \cup (IF Limited THEN {"limit"} ELSE {})
-  \cup (IF ReceiptShape = 0 /\ Warmup >= Samples THEN {"warmup"} ELSE {})
+  \cup (IF Shape = 0 /\ Warmup >= Samples THEN {"warmup"} ELSE {})
 
 \* Dispatch the fourth worker 150 ms late. Its deadline only bounds
 \* warmup. An upload delivered at 2710 ms misses the first measured bin.

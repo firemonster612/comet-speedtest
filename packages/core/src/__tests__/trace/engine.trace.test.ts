@@ -399,6 +399,11 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       MinimumMs: this.network?.minimum ?? 500,
       ReceiptShape: this.network?.receipts ?? 0,
       ReceiptPhase: this.network?.phase ?? "upload",
+      // Tenths of a millisecond; a large value when receipts carry no server RTT.
+      ServerRttTenths:
+        this.network?.serverRttMs === undefined
+          ? 1_000_000
+          : Math.round(this.network.serverRttMs * 10),
       ReceiptErrors: this.network?.errors ?? [],
       PutStatus: this.network?.put ?? 204,
       FetchChoices: [this.caps.fetch],
@@ -757,6 +762,8 @@ interface Network {
   runBudgetMs?: number;
   blocked?: string[];
   idleRttMs?: number;
+  /** The server's TCP min RTT in download receipts (`minRttMs`); a proxy in front makes it tiny. */
+  serverRttMs?: number;
   firstByteMs?: number;
   dispatchMs?: number;
   silent?: boolean;
@@ -832,6 +839,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         serverMs,
         nowMs: serverMs + 1,
         requests: 0,
+        ...(network.serverRttMs !== undefined && { minRttMs: network.serverRttMs }),
       });
     }
     const idle = trace.some(({ k }) => k === "phase-start");
@@ -1046,16 +1054,26 @@ const networks: Record<string, Network> = {
     phase: "download",
     budget: 5000,
     receipts: 1,
+    idleRttMs: 40,
   },
   "a download the server never registered selects the worker timeline": {
     phase: "download",
     budget: 5000,
     receipts: 8,
+    idleRttMs: 40,
+  },
+  "a proxied server is detected from its round-trip time": {
+    phase: "download",
+    budget: 5000,
+    receipts: 1,
+    idleRttMs: 40,
+    serverRttMs: 0.2,
   },
   "three consecutive download receipt errors select the worker timeline": {
     phase: "download",
     budget: 5000,
     receipts: 1,
+    idleRttMs: 40,
     errors: [2, 3, 5, 6, 7],
   },
   "workers skip the blocked origin after idle latency": {
