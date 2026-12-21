@@ -1,4 +1,3 @@
-import { absolutePhaseLimitMs } from "../config/defaults";
 import type { ThroughputPhase } from "../results/resultTypes";
 import { nowMs } from "./lifecycle";
 
@@ -48,12 +47,4 @@ export function phaseDeadlines(
       ? Math.max(deadlines.upload, nowMs() + deadlines.upload - deadlines.download)
       : deadlines[phase];
   return { budgetDeadline, extendDeadline: deadlines.extended[phase] };
-}
-
-/**
- * A phase's hard limit: 12 s, or from 400 ms thirty round trips (18 s at
- * 600 ms), where the first byte waits on handshakes through a full queue.
- */
-export function phaseLimitMs(idleRttMs: number): number {
-  return Math.max(absolutePhaseLimitMs, 30 * idleRttMs);
 }

@@ -310,15 +310,21 @@ A suspected proxy leaves upload counting unchanged.
 
 A 404 before the first receipt means the sink may still be waiting for
 bytes. Starting at the first worker progress report, Comet allows 3 seconds
-or eight idle round trips, whichever is longer, for the first successful
-receipt. Each request can take up to 2 seconds or six idle round trips,
-whichever is longer. The first receipt deadline and phase limits still apply.
-The rate uses differences in bytes and read timestamps. After that first
-success, three consecutive errors, including 404s, switch the whole estimate
-to the worker timeline.
-Comet also uses worker counts if the endpoint is absent or the phase ends
-before a usable pair arrives. When a configured endpoint falls back,
-`diagnostics.uploadCountingFallback` reports why and when it happened.
+or the warmup plus eight idle round trips, whichever is longer, for the
+first successful receipt: on a slow line the queue holds seconds of data.
+A poll that hasn't answered keeps its connection until the first-receipt
+deadline, or, after that, for three timeouts of 2 seconds or six idle round
+trips each, when it counts as three failures: aborting it would close its
+HTTP/1.1 connection, and the next poll would wait for a handshake through
+the full queue. The phase limits still apply.
+The rate uses differences in bytes and read timestamps. Without an
+endpoint, Comet counts uploads in the browser. With one, it never does,
+unless a byte limit ended the upload early: the browser counts bytes handed
+to socket buffers, many times what arrived on a slow line. If polling stops
+(three consecutive errors, including 404s) or the phase ends before a usable
+pair arrives, Comet keeps two or more measured receipt bins, or the run fails
+with `upload-failed` and the reason. `diagnostics.uploadCountingFallback`
+reports why and when polling stopped.
 
 ### Download receipts
 
@@ -393,10 +399,17 @@ missing or probes are disabled on HTTPS.
 
 - HTTP/1.1 allows up to six parallel connections per origin. Four bulk
   origins can supply up to 24 connections with an explicit worker count.
-- Automatic downloads use one connection per 10 ms of idle RTT, and at least
-  four or one per origin. Automatic uploads use up to 24 HTTP/1.1 connections.
-  After a download of 2 Gbit/s or more, they plan one connection per 2 MiB
-  of bandwidth-delay product at the download rate, with the same minimum.
+- Automatic downloads plan one connection per 10 ms of idle RTT, and at least
+  four or one per origin. Past that minimum they start in two waves: the
+  minimum first, then the rest at the end of the first bin while the transfer
+  is still in slow start, or only enough to cover the bandwidth-delay product
+  at the rate seen. On a 0.25 Mbit/s line, 30 sockets of ten packets each
+  overflowed the queue for seconds.
+- Automatic uploads cover the bandwidth-delay product at the download rate,
+  eight full packets per connection (2 MiB per connection after a download
+  of 2 Gbit/s or more), with the same minimum and at most 24 HTTP/1.1
+  connections. From 200 ms of idle RTT, XHR upload requests last thirty
+  round trips instead of ten, so connections idle less between requests.
 - HTTP/2 and HTTP/3 multiplex workers on one connection per origin. A single
   HTTP/2 origin still gets four workers by default.
 - On a mixed set, workers take turns across URLs, skipping origins at their
@@ -590,11 +603,22 @@ Both directions use `test.sampling`. The defaults are:
 
 Comet widens bins to at least twice the idle RTT. For the stability check
 it rounds warmup up to whole bins, then requires at least ten idle RTTs
-of measurement. The sampling cap extends to fit those ten round trips
-when the configured cap leaves room after warmup. The earliest stable
-stop at the defaults is 4.5 seconds after the first payload byte.
+of measurement. The sampling cap extends to fit thirty round trips after
+warmup when the configured cap leaves room, within the 12 s phase limit.
+A stable stop needs 4 s of transfer after the first second (or two bins),
+longer than one step of a satellite line's rate cycle, so the earliest
+stable stop at the defaults is 5 seconds after the first payload byte.
 A stable stop also requires the population standard deviation of the
-measured bin rates to be at most 5% of their mean.
+measured bin rates to be at most 5% of their mean, and warmup after that
+first second within 10% of the measured rate.
+
+At its normal end (the cap or the time budget) a phase runs on while the
+running mean of its measured bins still moves by more than 2% (and more
+than bin-to-bin noise explains) over the last 3 seconds, and stops once it
+holds. A line that rose by a quarter since warmup runs on for at least
+3 seconds. A decline that began in warmup (slow start overshooting a lossy
+line, or a policer's burst) doesn't extend. Extensions end within a 28 s
+test, or the normal budget where that is longer.
 
 A downward slope more than 1.96 standard errors below zero with a fitted
 drop greater than 5% of the mean keeps the phase going to the cap.

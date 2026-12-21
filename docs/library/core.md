@@ -575,10 +575,14 @@ fetch-stream again.
   positive mean, `cv` is `null` and `variable` is false.
   `low` and `high` give the 10th and 90th percentiles in bits per second,
   or `null` with no measured bins.
-  With at least three measured bins and a positive median, `varied` is true
-  when `(high - low) / median` reaches 15% for download or 20% for upload.
-  Upload also requires a measured idle median below 100 ms because upload
-  requests on long paths can produce uneven rates on a steady line.
+  The percentiles and `varied` read consecutive measured bins merged into
+  blocks of at least 250 kB: on a slow line a 500 ms bin holds a few dozen
+  packets, and one held back for a resend swings it by half. With at least
+  three blocks and a positive median, `varied` is true when
+  `(high - low) / median` reaches 15%. Upload also requires a measured idle
+  median below 100 ms because upload requests on long paths can produce
+  uneven rates on a steady line. A slow line with fewer than three blocks
+  reports no range.
 - `downloadCounting` and `uploadCounting` are `server` for
   [download receipts](config.md#download-receipts) and
   [upload receipts](config.md#upload-receipts), and `client` otherwise.
@@ -588,8 +592,10 @@ fetch-stream again.
   `{ reason: "http-429", status: 429, atMs: 4250 }` means the server
   rate-limited the poll that triggered fallback 4.25 seconds after the phase
   started.
-  - `short-path` skips download polls below 36 ms minimum idle RTT, or when
+  - `short-path` skips download polls below 36 ms median idle RTT, or when
     idle latency was not measured, because the proxy check cannot verify those paths.
+    The median decides because jitter drags a 45 ms path's minimum below 36 ms;
+    the proxy check itself still uses the minimum.
   - `no-receipts` means no download counter was configured on a longer or unknown path.
   - `proxy-suspected` switches the download to browser counts when the
     [proxy check](#tcp-proxies-and-download-counting) fires.
@@ -599,6 +605,11 @@ fetch-stream again.
     Other failures give `network`, `timeout` or `invalid-receipt`.
   - `insufficient-receipts` means a byte or time limit ended the phase before
     Comet had a usable pair of readings for the final measurement.
+  - An upload never falls back to browser counts when upload receipts are
+    configured, except when a byte limit ended it early: the browser counts
+    bytes handed to socket buffers, many times what arrived on a slow line.
+    It keeps two or more measured server bins, or the run fails with an
+    `upload-failed` error naming the reason.
   - `registration-mismatch` means a download receipt reported fewer
     registered requests than had responded, so the server missed a download.
   - `stale-receipts` means three download receipts in a row repeated the

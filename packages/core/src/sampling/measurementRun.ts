@@ -26,9 +26,9 @@ const steadySpanMs = 4000;
 /** Warmup this far from the measured rate rules out a stable stop. */
 const unstableGap = 0.1;
 // At the normal end, a phase runs on while its measured mean still moves more
-// than this share over the last few seconds, or if the line rose this much
-// since warmup (it may fall back after the window). It runs at least a few
-// seconds more, then stops once the mean holds.
+// than this share over the last few seconds, and stops once it holds. A line
+// that rose this much since warmup may fall back after the window, so it runs
+// on for at least a few seconds either way.
 const movingShare = 0.02;
 const risenGap = 0.25;
 
@@ -44,6 +44,8 @@ export class MeasurementRun {
   private server = false;
   /** When the phase ran past its normal end to cover a slow rate change. */
   extendedAt: number | null = null;
+  /** The extension covers a rise since warmup, not a moving mean. */
+  private risen = false;
   stopReason: StopReason | null = null;
 
   constructor(
@@ -158,23 +160,21 @@ export class MeasurementRun {
     const level = warmupLevel(samples, this.rampMs, risenGap);
     const declining =
       this.falling && warmupLevel(samples, this.rampMs, unstableGap) === "above";
-    if (
-      this.extendedAt === null &&
-      !declining &&
-      (level === "below" || moving(samples, movingShare))
-    )
-      this.extendedAt = at;
+    if (this.extendedAt === null && !declining) {
+      this.risen = level === "below";
+      if (this.risen || moving(samples, movingShare)) this.extendedAt = at;
+    }
     return this.extendedAt !== null;
   }
 
-  /** An extended phase ran a few seconds more and its measured mean holds. */
+  /** An extended phase's measured mean holds (after a few seconds, for a rise). */
   get settled(): boolean {
     const samples = this.samples();
-    const last = samples.at(-1);
+    const since =
+      (samples.at(-1)?.endedAtMs ?? -Infinity) - (this.extendedAt ?? Infinity);
     return (
       this.extendedAt !== null &&
-      last !== undefined &&
-      last.endedAtMs - this.extendedAt >= SETTLE_MS &&
+      (!this.risen || since >= SETTLE_MS) &&
       !moving(samples, movingShare)
     );
   }

@@ -1,5 +1,5 @@
 import type { NormalizedSpeedTestConfig } from "../config";
-import { automaticByteFloor } from "../config/defaults";
+import { absolutePhaseLimitMs, automaticByteFloor } from "../config/defaults";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
   LatencyResult,
@@ -16,7 +16,6 @@ import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
-import { phaseLimitMs } from "./budget";
 import { downloadWave } from "./downloadWave";
 import { nowMs } from "./lifecycle";
 import {
@@ -265,10 +264,7 @@ export async function runWorkerPhase(
     // Retries share the phase deadlines and the whole-test budget.
     const ceiling =
       progress.startedAt +
-      Math.min(
-        phaseLimitMs(options.idleRttMs),
-        throughputConfig.maxDurationMs ?? Infinity,
-      );
+      Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
     const extensionDeadline = Math.min(
       options.extendDeadline ?? -Infinity,
       progress.startedAt + (throughputConfig.maxDurationMs ?? Infinity),
