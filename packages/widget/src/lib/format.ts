@@ -9,6 +9,11 @@ export interface SpeedParts {
   unit: "Mbps" | "Gbps";
 }
 
+function decimalPlaces(value: number): number {
+  const abs = Math.abs(value);
+  return abs < 10 ? 2 : abs < 100 ? 1 : 0;
+}
+
 /**
  * Always three significant digits, padded with trailing zeros: `368`, `36.0`,
  * `8.00`, `1.60`. The decimal places shrink as the integer part grows, so the
@@ -19,9 +24,9 @@ function threeDigits(value: number): string {
   if (!Number.isFinite(value)) {
     return value.toFixed(0);
   }
-  const abs = Math.abs(value);
-  const integerDigits = abs < 1 ? 1 : Math.floor(Math.log10(abs)) + 1;
-  return value.toFixed(Math.max(0, 3 - integerDigits));
+  // Choose the precision after rounding. For example, 9.999 becomes 10.0.
+  const rounded = Number(value.toFixed(decimalPlaces(value)));
+  return rounded.toFixed(decimalPlaces(rounded));
 }
 
 /** Mbps under 1000, Gbps at gigabit scale, each to three significant digits. */
@@ -30,10 +35,11 @@ export function speedParts(bitsPerSecond: number | null): SpeedParts | null {
   if (value === null) {
     return null;
   }
-  if (value >= 1000) {
+  const megabits = threeDigits(value);
+  if (Number(megabits) >= 1000) {
     return { value: threeDigits(value / 1000), unit: "Gbps" };
   }
-  return { value: threeDigits(value), unit: "Mbps" };
+  return { value: megabits, unit: "Mbps" };
 }
 
 /**
