@@ -6,6 +6,7 @@ import type {
 } from "../results/resultTypes";
 import type { MeasurementRun } from "../sampling/measurementRun";
 import { bitsPerSecond } from "../sampling/sampleCollector";
+import { BLOCK_BYTES } from "../sampling/variation";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 
 // The proxy check (docs/library/core.md, "TCP proxies and download counting"):
@@ -295,11 +296,16 @@ export class Receipts {
     const message = `Couldn't measure your ${this.phase} speed reliably on this connection. Please try again.`;
     const reason = () => this.fallback().reason;
     if (this.phase === "upload") {
-      return this.run.keepReceipts()
-        ? null
-        : new UncountedUploadError(message, {
-            cause: `The server's counts of received bytes stopped (${reason()}), and browser counts include bytes still waiting to be sent.`,
-          });
+      if (!this.run.keepReceipts()) {
+        return new UncountedUploadError(message, {
+          cause: `The server's counts of received bytes stopped (${reason()}), and browser counts include bytes still waiting to be sent.`,
+        });
+      }
+      return this.run.thinUpload
+        ? new UncountedUploadError(message, {
+            cause: `The server counted under ${BLOCK_BYTES} bytes across the upload, too few for a reliable rate on a line this slow.`,
+          })
+        : null;
     }
     return this.run.slowBrowserDownload
       ? new Error(message, {

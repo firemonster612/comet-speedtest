@@ -62,6 +62,12 @@ export class ArrivalRate {
     return this.rate(true);
   }
 
+  /** Bytes counted from the first reading to the last. */
+  get countedBytes(): number {
+    const first = this.readings[0];
+    return first ? this.readings.at(-1)!.bytes - first.bytes : 0;
+  }
+
   /** The rate from the first reading, measured or not, to the last, no edge moved. */
   get plainBitsPerSecond(): number | null {
     const first = this.readings[0];

@@ -28,7 +28,7 @@ async function measure({
   registered = 2,
   freezeAfter,
   transport = "xhr-chunked",
-  scale = 1,
+  scale = phase === "upload" ? 100 : 1,
   browserBytes = phase === "download" ? 200_000 : 500,
   uncountedAt,
   resent,
@@ -52,7 +52,10 @@ async function measure({
   /** From this poll on, the server repeats this poll's reading while time moves on. */
   freezeAfter?: number;
   transport?: "xhr-chunked" | "fetch-stream";
-  /** Multiplies receipt bytes: 1 is 10 kbit/s, 1000 is 10 Mbit/s. */
+  /**
+   * Multiplies receipt bytes: 1 is 10 kbit/s, 1000 is 10 Mbit/s. Uploads default to
+   * 100: under about 30, an upload's receipts carry under one block.
+   */
   scale?: number;
   /** Bytes each worker reports every 500 ms: downloads default to 6.4 Mbit/s. */
   browserBytes?: number;
@@ -199,7 +202,7 @@ it("uses the server clock across ports and resets the error streak on success", 
   expect(await measure({ errors: [3, 4, 6, 7] })).toMatchObject({
     ok: true,
     result: {
-      upload: { bitsPerSecond: 10000 },
+      upload: { bitsPerSecond: 1_000_000 },
       diagnostics: {
         stopReason: { download: null, upload: "stable" },
         variability: { download: null, upload: { variable: false } },
@@ -303,7 +306,7 @@ it("allows the warmup plus eight idle RTTs for the first receipt on long paths",
 });
 
 it("keeps server counting when each receipt takes two seconds on a satellite link", async () => {
-  expect(await measure({ delayMs: 2000, idleRttMs: 600 })).toMatchObject({
+  expect(await measure({ delayMs: 2000, idleRttMs: 600, scale: 1000 })).toMatchObject({
     ok: true,
     result: {
       diagnostics: {
@@ -415,11 +418,24 @@ it("counts downloads from receipts, and only in-order counts move the window end
   expect(held.ok && held.result.download?.bitsPerSecond).toBeGreaterThan(10000);
 });
 
+it("reports no upload rate when its receipts carry under one block", async () => {
+  // At 10 kbit/s the whole upload counts a few kilobytes: lumps that size read 50% off.
+  expect(await measure({ scale: 1 })).toMatchObject({
+    ok: false,
+    error: {
+      code: "upload-failed",
+      message:
+        "Couldn't measure your upload speed reliably on this connection. Please try again.",
+      cause: { cause: expect.stringContaining("under 250000 bytes") },
+    },
+  });
+});
+
 it("counts a slow upload from its first receipt, moving no edge to a lump", async () => {
-  // At 10 kbit/s a bin holds far less than one block: the rate runs from the
+  // At 1 Mbit/s a bin holds far less than one block: the rate runs from the
   // phase's first receipt, not from the short read at the measured start.
   const slow = await measure({ holdAt: 13 });
-  expect(slow.ok && slow.result.upload?.bitsPerSecond).toBe(10000);
+  expect(slow.ok && slow.result.upload?.bitsPerSecond).toBe(1_000_000);
 });
 
 it("reports the download's retransmitted share after warmup from receipts that carry it", async () => {

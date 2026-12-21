@@ -201,6 +201,20 @@ export class MeasurementRun {
     return this.server;
   }
 
+  /**
+   * A server-counted upload whose receipts carried under one block in all: its
+   * server counts move in lumps (42 kB in one poll on a 0.1 Mbit/s line, faster
+   * than the line), so a rate across a few of them can read 50% high.
+   */
+  get thinUpload(): boolean {
+    return (
+      this.phase === "upload" &&
+      this.server &&
+      this.sparse(this.serverRate.plainBitsPerSecond) &&
+      this.serverRate.countedBytes < BLOCK_BYTES
+    );
+  }
+
   /** A download counted in the browser at under one block a bin. */
   get slowBrowserDownload(): boolean {
     return (
