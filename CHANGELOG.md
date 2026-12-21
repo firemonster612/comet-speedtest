@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keep result readings at three digits when rounding crosses a boundary, including the switch from Mbps to Gbps.
+
 ## 0.7.0 - 2026-12-21
 
 ### What changed for users
