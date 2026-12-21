@@ -291,18 +291,20 @@ export class Receipts {
    */
   uncounted(limitReached: boolean): Error | null {
     if (limitReached) return null;
+    // The message is for people; the reason stays in `cause` for diagnostics.
+    const message = `Couldn't measure your ${this.phase} speed reliably on this connection. Please try again.`;
     const reason = () => this.fallback().reason;
     if (this.phase === "upload") {
       return this.run.keepReceipts()
         ? null
-        : new UncountedUploadError(
-            `Couldn't measure the upload: the server's counts of received bytes stopped (${reason()}), and browser counts include bytes still waiting to be sent.`,
-          );
+        : new UncountedUploadError(message, {
+            cause: `The server's counts of received bytes stopped (${reason()}), and browser counts include bytes still waiting to be sent.`,
+          });
     }
     return this.run.slowBrowserDownload
-      ? new Error(
-          `Couldn't measure the download: the server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
-        )
+      ? new Error(message, {
+          cause: `The server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
+        })
       : null;
   }
 

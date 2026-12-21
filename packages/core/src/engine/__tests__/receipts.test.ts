@@ -265,7 +265,9 @@ it("reports no upload rather than browser counts when its receipts never arrive"
     ok: false,
     error: {
       code: "upload-failed",
-      message: expect.stringContaining("(no-first-receipt)"),
+      message:
+        "Couldn't measure your upload speed reliably on this connection. Please try again.",
+      cause: { cause: expect.stringContaining("(no-first-receipt)") },
     },
   });
 });
@@ -278,7 +280,9 @@ it("doesn't retry a streaming upload over XHR when only its receipts failed", as
     puts: 0,
     error: {
       code: "upload-failed",
-      message: expect.stringContaining("(no-first-receipt)"),
+      message:
+        "Couldn't measure your upload speed reliably on this connection. Please try again.",
+      cause: { cause: expect.stringContaining("(no-first-receipt)") },
     },
   });
 });
@@ -481,9 +485,12 @@ it("reports no download rate when receipts never came on a slow line", async () 
     browserBytes: 500,
   });
   expect(slow.ok).toBe(false);
-  expect(!slow.ok && slow.error.message).toMatch(
-    /Couldn't measure the download.*no-first-receipt/,
-  );
+  expect(!slow.ok && slow.error).toMatchObject({
+    code: "download-failed",
+    message:
+      "Couldn't measure your download speed reliably on this connection. Please try again.",
+    cause: { cause: expect.stringContaining("no-first-receipt") },
+  });
 });
 
 it("falls back when the server registered fewer downloads than responded", async () => {
