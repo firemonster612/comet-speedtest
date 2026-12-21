@@ -80,26 +80,31 @@ BudgetHit(t) == RunBudgetMs > 0 /\ RunBudgetMs < Cap /\ t*Width >= RunBudgetMs
 StreamBin(t) == IF t*Width <= WarmMs THEN 100000 ELSE 250000
 RECURSIVE StreamSent(_)
 StreamSent(t) == IF t = 0 THEN 0 ELSE StreamSent(t-1) + StreamBin(t)
-\* At its normal end (cap or budget) a phase runs on while its measured mean
-\* moves, or when the line rose since warmup: warmup bins after the ramp,
-\* merged into blocks of at least 250 kB and 700 ms, include one below 3/4
-\* of the measured rate. The stream's measured bins carry equal bytes, so
-\* its mean never moves and only the rise extends it. A rise-triggered
-\* extension ends once the last bin ended three seconds after it began and
-\* the mean holds. The extension deadline (a 28 s test) lies beyond it.
-\* An upload at 100 ms idle RTT or more never extends: there its request
-\* cycles vary even on a steady line.
-BlockBins == CHOOSE k \in 1..10 : k*100000 >= 250000 /\ k*Width >= 700
-                                 /\ \A j \in 1..(k-1) : j*100000 < 250000 \/ j*Width < 700
+\* The line is changing when it rose since slow start: of its bins after the
+\* ramp, merged into blocks of at least 250 kB and 700 ms, one is 15% faster
+\* than an earlier one. Three warmup bins make the first block, so the first
+\* one with measured bins shows the rise. At its normal end (cap or budget)
+\* such a phase runs on for at least three seconds, until the running mean of
+\* every bin after the ramp moved by at most 2% in the last three. The
+\* extension deadline (a 28 s test) lies beyond it.
+\* An upload at 100 ms idle RTT or more never extends on its own bins: there
+\* its request cycles vary even on a steady line.
 VariationShows == ReceiptPhase = "download" \/ IdleRttMs < 100
-Risen == Stream = 1 /\ VariationShows
-         /\ ((WarmEnd - Ramp) \div Width) \div BlockBins >= 1 /\ 4*100000 < 3*250000
+RampBins == Ramp \div Width
+Risen == Stream = 1 /\ VariationShows /\ (WarmEnd \div Width) - RampBins >= 3
 NormalEnd(t) == t*Width >= TotalMs \/ BudgetHit(t)
 ExtendTick == CHOOSE t \in 1..((TotalMs+Width-1) \div Width) : NormalEnd(t) /\ \A j \in 1..(t-1) : ~NormalEnd(j)
+\* Bytes after the ramp, in units of 50 kB. The rate only rises, so the mean's
+\* movement is its rise across the last three seconds.
+LineSent(n) == (StreamSent(n) - StreamSent(RampBins)) \div 50000
+SettleBins == 3000 \div Width
+MeanHolds(n) ==
+  LET m == n - SettleBins
+  IN 100 * (LineSent(n) * (m - RampBins) - LineSent(m) * (n - RampBins)) <= 2 * LineSent(n) * (m - RampBins)
 \* The engine checks the mean before taking the tick's sample.
-Held(t) == (t-1)*Width - ExtendTick*Width >= 3000
+Held(t) == (t-1)*Width - ExtendTick*Width >= 3000 /\ MeanHolds(t-1)
 StreamReason(t) == StopReason(Limited, BudgetHit(t), NormalEnd(t), FALSE, FALSE, Risen /\ t >= ExtendTick, Held(t))
-StreamEnd == CHOOSE t \in 1..40 : StreamReason(t) # "" /\ \A j \in 1..(t-1) : StreamReason(j) = ""
+StreamEnd == CHOOSE t \in 1..60 : StreamReason(t) # "" /\ \A j \in 1..(t-1) : StreamReason(j) = ""
 
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE IF Stream = 1 THEN StreamEnd ELSE (TotalMs+Width-1) \div Width
 \* Trickle: after its startup byte the first worker sends one more byte at each

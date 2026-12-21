@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+<!-- 0.8.0 -->
+
+### What changed for users
+
+- Lines whose speed holds for a few seconds and then jumps (satellite, cellular) are recognised by a rise after slow start, or a fall while the line's queue is full. Comet then runs on, averages everything after slow start instead of only the last few seconds, and flags both directions, including the one that had already finished.
+- When both directions varied, the note shows the one with the wider range.
+
+<!-- /0.8.0 -->
+
 ### What changed for users
 
 - Speed-changing lines (satellite, cellular, Wi-Fi) run longer while their rate keeps moving, within a 28 s budget that includes the latency probes (measured: up to 28.8 s), and are flagged when the change shows within the test. A download that steps down reports its latest level instead of averaging across the step.

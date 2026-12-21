@@ -18,6 +18,7 @@
     "packages/core/src/upload/uploadMethod.ts",
     "packages/core/src/engine/budget.ts",
     "packages/core/src/engine/downloadWave.ts",
+    "packages/core/src/engine/loadedLatency.ts",
     "packages/core/src/sampling/variation.ts",
     "packages/core/src/sampling/windows.ts",
     "packages/core/src/engine/proxyRule.ts",

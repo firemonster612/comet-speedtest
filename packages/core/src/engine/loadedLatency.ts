@@ -32,11 +32,12 @@ export async function startLoadedLatency(
 
 /** What a phase's own bins and its latency under load can say about the line. */
 export function lineEvidence(
-  { phase, idleRttMs }: WorkerPhaseOptions,
+  { phase, idleRttMs, extendDeadline = -Infinity }: WorkerPhaseOptions,
   loadedMs: number | null,
 ) {
-  // Without an idle RTT, slow start on a long path can't be told from a change.
-  const measurable = idleRttMs > 0 && variationShows(phase, idleRttMs);
+  // Without an idle RTT (no extension deadline then), slow start on a long path
+  // can't be told from a change.
+  const measurable = extendDeadline > -Infinity && variationShows(phase, idleRttMs);
   // An upload held back by loss says nothing about the line.
   const lossLimited =
     phase === "upload" && loadedMs !== null && addsNoQueue(idleRttMs, loadedMs);

@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -257,7 +257,7 @@ export class MeasurementRun {
+@@ -340,7 +340,7 @@
      const throughput: ThroughputResult = {
        bitsPerSecond: Math.min(
          this.declined ? latestLevel(samples) : Infinity,
--        rate ??
-+        null ??
-           finalBitsPerSecond(
-             measuredFromWarmup
-               ? samples.map((s) => ({ ...s, warmup: false }))
+-        rate ?? (measuredFromWarmup ? mean(samples) : finalBitsPerSecond(samples)),
++        null ?? (measuredFromWarmup ? mean(samples) : finalBitsPerSecond(samples)),
+       ),
+       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
+       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),

@@ -62,7 +62,6 @@ export interface PhaseOptions {
 export interface WorkerPhaseOptions extends PhaseOptions {
   runId: string;
   latencyTarget: string;
-  /** 0 when idle latency was not measured. */
   idleRttMs: number;
   /** The phase before this one saw the line's rate change slowly. */
   lineChanging?: boolean;

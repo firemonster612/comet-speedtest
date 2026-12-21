@@ -598,7 +598,8 @@ range below the other notes: `content.variedDownloadNote` ("Download speed
 varied during the test, between {low} and {high}.") or
 `content.variedUploadNote` ("Upload speed varied during the test, between {low}
 and {high}."). The widget formats both percentiles with the same precision and
-units as the headline. If both directions varied, it shows the download note.
+units as the headline. If both directions varied, it shows the one with the wider
+range: a direction can be flagged because the other one showed the line changing.
 Set a note to `""` to hide it.
 
 If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
@@ -630,17 +631,26 @@ A stable stop also requires the population standard deviation of the
 measured bin rates to be at most 5% of their mean, and warmup after that
 first second within 10% of the measured rate.
 
-At its normal end (the cap or the time budget) a phase runs on while the
-running mean of its measured bins still moves by more than 2% (and more
-than bin-to-bin noise explains) over the last 3 seconds, and stops once it
-holds. A line that rose by a quarter since warmup runs on for at least
-3 seconds. A decline that began in warmup (slow start overshooting a lossy
-line, or a policer's burst) doesn't extend. Such a download reports no more
-than its latest level, the mean of the second half of its measured span, and
-is flagged `varied`: a satellite line's step down looks the same, and a mean
-across the step read 11% high. Uploads at 100 ms idle RTT or more never
-extend, since their variation can't be flagged. Extensions end within a 28 s
-test, or the normal budget where that is longer.
+A line is **changing** when its rate rises by 15% or more after slow start (the
+first second, or ten idle round trips), or falls by 15% or more while latency
+under load is at least 30 ms above idle. A steady line does neither: a policer's
+burst ends and loss slows a transfer, but neither fills a queue. Levels are
+compared over at least 700 ms and 250 kB. Uploads at 100 ms idle RTT or more, or
+under 4 Mbit/s, can't show it, since their bins vary on a steady line, and
+neither can an upload that loss holds back.
+
+A direction on a changing line never stops as stable, reports the mean of every
+bin after slow start (warmup included), and is flagged `varied`. If the download
+was changing, the upload counts as changing too; if only the upload was, the
+download that ended before it is flagged.
+
+At its normal end (the cap or the time budget) a phase runs on while its running
+mean still moves by more than 2% (and more than bin-to-bin noise explains) over
+the last 3 seconds, and stops once it holds. On a changing line that hasn't both
+risen and fallen yet, it runs on for at least 3 seconds. A decline without a
+queue doesn't extend. Such a download reports no more than its latest level, the
+mean of the second half of its measured span, and is flagged `varied`.
+Extensions end within a 28 s test, or the normal budget where that is longer.
 
 A downward slope more than 1.96 standard errors below zero with a fitted
 drop greater than 5% of the mean keeps the phase going to the cap.
