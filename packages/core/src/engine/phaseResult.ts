@@ -26,6 +26,8 @@ export interface ThroughputPhaseResult {
   httpProtocol?: string | null;
   /** The phase ran past its normal end because the rate changed slowly. */
   extended?: boolean;
+  /** The line's rate changed slowly during the phase, or during the one before. */
+  changing?: boolean;
   /** The download fell since warmup and reports its latest level. */
   declined?: boolean;
 }
@@ -52,9 +54,8 @@ export function buildThroughputPhaseResult(input: {
   loadedLatency: boolean;
   httpProtocol: string | null;
 }): ThroughputPhaseResult {
-  const { throughput, measuredFromWarmup, stopReason, counting } = input.run.finish(
-    input.budgetReached,
-  );
+  const { throughput, measuredFromWarmup, stopReason, changing, counting } =
+    input.run.finish(input.budgetReached);
   input.startup.finish(
     throughput.windows?.find((w) => !w.warmup)?.startedAtMs,
     nowMs(),
@@ -64,6 +65,7 @@ export function buildThroughputPhaseResult(input: {
   return {
     stopReason,
     counting,
+    changing,
     extended: input.run.extendedAt !== null,
     declined: input.run.declined,
     workersStarted: input.workersStarted,

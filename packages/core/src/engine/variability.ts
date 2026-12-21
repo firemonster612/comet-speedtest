@@ -4,10 +4,24 @@ import { rateVariability } from "../sampling/steadyState";
 import { blocks, variationShows } from "../sampling/variation";
 import type { ThroughputPhaseResult } from "./phaseResult";
 
+/** Each direction's variability. A line that changed in one may have in the other. */
 export function variability(
+  download: ThroughputPhaseResult | null,
+  upload: ThroughputPhaseResult | null,
+  idle: LatencyResult | null,
+) {
+  const changing = download?.changing === true || upload?.changing === true;
+  return {
+    download: phaseVariability(download, "download", idle, changing),
+    upload: phaseVariability(upload, "upload", idle, changing),
+  };
+}
+
+function phaseVariability(
   phase: ThroughputPhaseResult | null,
   direction: ThroughputPhase,
   idle: LatencyResult | null,
+  changing: boolean,
 ) {
   if (!phase) return null;
   const rates = blocks(
@@ -29,7 +43,8 @@ export function variability(
     low !== null && high !== null && median > 0 ? (high - low) / median : 0;
   // A fall the phase couldn't run past is a level change its bins may not show.
   const varied =
-    ((rates.length >= 3 && spread >= 0.15) || phase.declined === true) &&
-    variationShows(direction, idle?.medianMs ?? Infinity);
+    changing ||
+    (((rates.length >= 3 && spread >= 0.15) || phase.declined === true) &&
+      variationShows(direction, idle?.medianMs ?? Infinity));
   return { ...variation, low, high, varied };
 }

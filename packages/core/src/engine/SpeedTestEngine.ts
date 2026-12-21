@@ -183,6 +183,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
+          lineChanging: downloadResult?.changing === true,
           ...phaseDeadlines(deadlines, phase, downloadResult?.extended),
           progress: phaseProgress(diagnostics, phase, idleResult?.minMs),
         };

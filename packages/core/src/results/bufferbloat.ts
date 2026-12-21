@@ -57,13 +57,17 @@ export function gradeBufferbloat(latency: {
  * latency rises under load. An upload that added under 3% to idle latency
  * never got there: packet loss, not link capacity, set its speed.
  */
+export function addsNoQueue(idleMs: number, loadedMs: number): boolean {
+  return loadedMs - idleMs < 0.03 * idleMs;
+}
+
 export function uploadLossLimited(latency: {
   idle: LatencyResult | null;
   underUploadLoad: LatencyResult | null;
 }): boolean {
   const idle = latency.idle?.medianMs ?? null;
   const loaded = latency.underUploadLoad?.medianMs ?? null;
-  return idle !== null && loaded !== null && loaded - idle < 0.03 * idle;
+  return idle !== null && loaded !== null && addsNoQueue(idle, loaded);
 }
 
 function gradeDirection(

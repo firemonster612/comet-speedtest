@@ -8,7 +8,15 @@ import type {
 } from "../results/resultTypes";
 import { type ByteEvent, bitsPerSecond, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
-import { BLOCK_BYTES, latestLevel, moving, SETTLE_MS, warmupLevel } from "./variation";
+import {
+  BLOCK_BYTES,
+  latestLevel,
+  lineChange,
+  type LineEvidence,
+  moving,
+  SETTLE_MS,
+  warmupLevel,
+} from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 /**
@@ -29,12 +37,9 @@ export function holdbackSpanMs(idleRttMs: number): number {
 const steadySpanMs = 3500;
 /** Warmup this far from the measured rate rules out a stable stop. */
 const unstableGap = 0.1;
-// At the normal end, a phase runs on while its measured mean still moves more
-// than this share over the last few seconds, and stops once it holds. A line
-// that rose this much since warmup may fall back after the window, so it runs
-// on for at least a few seconds either way.
+// At the normal end, a phase runs on while its mean still moves more than this
+// share over the last few seconds, and stops once it holds.
 const movingShare = 0.02;
-const risenGap = 0.25;
 
 /**
  * A line is slow under one block a bin, for bins of at least this long: 4 Mbit/s
@@ -43,6 +48,10 @@ const risenGap = 0.25;
  * more lines slow.
  */
 const SLOW_BIN_MS = 500;
+
+/** The mean rate of the bins, warmup or not. */
+const mean = (bins: readonly SpeedSample[]) =>
+  finalBitsPerSecond(bins.map((bin) => ({ ...bin, warmup: false })));
 
 export class MeasurementRun {
   private readonly collector: SampleCollector;
@@ -59,12 +68,12 @@ export class MeasurementRun {
   /** Bytes of upload requests the server answered, and when the last one ended. */
   private uploadedBytes = 0;
   private uploadedAt = -Infinity;
-  /** The extension covers a rise since warmup, not a moving mean. */
-  private risen = false;
+  /** Kept current by the phase loop. */
+  line: LineEvidence = { shows: true, told: false, queueMs: 0 };
   /**
-   * A download fell since warmup and ended at its normal end. Its rate is no
-   * higher than its latest level: a satellite line's step down reads as a
-   * settling fall, and a mean across the step read 11% over the line's mean.
+   * A download fell since warmup and ended at its normal end, without a queue
+   * to show that the line slowed down. Its rate is no higher than its latest
+   * level.
    */
   declined = false;
   stopReason: StopReason | null = null;
@@ -150,11 +159,12 @@ export class MeasurementRun {
     let assessment =
       !this.falling && sample ? assessRates(this.samples(), this.sampling) : null;
     // A flat slice of a line whose rate steps is not a stable line: the
-    // transfer after the ramp must outlast such a step and agree with warmup.
+    // transfer after slow start must outlast such a step and agree with warmup.
     if (
       assessment === "stable" &&
-      (at - this.startedAt < this.rampMs + steadySpanMs ||
-        warmupLevel(this.samples(), this.rampMs, unstableGap))
+      (at - this.startedAt < this.slowStartMs + steadySpanMs ||
+        this.change ||
+        warmupLevel(this.lineSamples(), unstableGap))
     ) {
       assessment = null;
     }
@@ -165,40 +175,56 @@ export class MeasurementRun {
     return this.server ? sample : client;
   }
 
-  /** The transfer after slow start: two bins or a second, whichever is longer. */
-  private get rampMs(): number {
+  /** Two bins or a second, whichever is longer. */
+  private get slowStartMs(): number {
     return Math.max(1000, 2 * this.sampling.intervalMs);
+  }
+
+  /** Every bin after slow start (at least ten round trips), with all workers in. */
+  private lineSamples(): SpeedSample[] {
+    const rampMs = Math.max(this.slowStartMs, this.sampling.minMeasuredMs);
+    return this.samples()
+      .slice(Math.ceil(rampMs / this.sampling.intervalMs))
+      .filter((sample) => sample.startedAtMs >= this.workerStart);
+  }
+
+  /** Set when the line's rate changes slowly: a short slice of it isn't its rate. */
+  private get change() {
+    const samples = this.lineSamples();
+    // A slow upload's counts move in lumps.
+    const lumpy = this.phase === "upload" && this.slow(mean(samples));
+    return lineChange(samples, { ...this.line, shows: this.line.shows && !lumpy });
   }
 
   /**
    * At the normal end of the phase: run on if the rate changes more slowly
-   * than the window averages, unless it has fallen since warmup (slow start
-   * overshooting a lossy line, or a policer's burst: it settles on its own).
-   * Returns whether the phase is extended.
+   * than the window averages, unless it has fallen since warmup with no queue
+   * (slow start overshooting a lossy line, or a policer's burst: it settles on
+   * its own). Returns whether the phase is extended.
    */
   extend(at: number): boolean {
-    const samples = this.samples();
-    const level = warmupLevel(samples, this.rampMs, risenGap);
+    const { change } = this;
     const declining =
-      this.falling && warmupLevel(samples, this.rampMs, unstableGap) === "above";
-    if (this.extendedAt === null && !declining) {
-      this.risen = level === "below";
-      if (this.risen || moving(samples, movingShare)) this.extendedAt = at;
-    }
+      !change &&
+      this.falling &&
+      warmupLevel(this.lineSamples(), unstableGap) === "above";
+    if (!declining && (change === "changes" || this.moving)) this.extendedAt ??= at;
     this.declined = declining && this.extendedAt === null && this.phase === "download";
     return this.extendedAt !== null;
   }
 
-  /** An extended phase's measured mean holds (after a few seconds, for a rise). */
+  /** An extended phase's mean holds, and no step is likely still ahead. */
   get settled(): boolean {
-    const samples = this.samples();
-    const since =
-      (samples.at(-1)?.endedAtMs ?? -Infinity) - (this.extendedAt ?? Infinity);
-    return (
-      this.extendedAt !== null &&
-      (!this.risen || since >= SETTLE_MS) &&
-      !moving(samples, movingShare)
-    );
+    if (this.extendedAt === null || this.moving) return false;
+    const last = this.samples().at(-1)?.endedAtMs ?? -Infinity;
+    return this.change !== "changes" || last - this.extendedAt >= SETTLE_MS;
+  }
+
+  private get moving(): boolean {
+    const samples = this.change
+      ? this.lineSamples()
+      : this.samples().filter((sample) => !sample.warmup);
+    return moving(samples, movingShare);
   }
 
   /**
@@ -290,6 +316,8 @@ export class MeasurementRun {
       budget && this.server && this.receipts.some((sample) => !sample.warmup);
     const samples = this.samples();
     const windows: SpeedWindow[] = buildWindows(this.phase, samples);
+    const changing = this.change !== null;
+    const line = changing ? this.lineSamples() : [];
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
@@ -304,18 +332,15 @@ export class MeasurementRun {
         : null;
     const rate = this.sparse(plain)
       ? plain
-      : clipped
-        ? this.serverRate.clippedBitsPerSecond
-        : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+      : line.length > 0
+        ? mean(line)
+        : clipped
+          ? this.serverRate.clippedBitsPerSecond
+          : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond: Math.min(
         this.declined ? latestLevel(samples) : Infinity,
-        rate ??
-          finalBitsPerSecond(
-            measuredFromWarmup
-              ? samples.map((s) => ({ ...s, warmup: false }))
-              : samples,
-          ),
+        rate ?? (measuredFromWarmup ? mean(samples) : finalBitsPerSecond(samples)),
       ),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),
@@ -331,6 +356,7 @@ export class MeasurementRun {
       windows,
       measuredFromWarmup,
       stopReason: budget ? ("budget" as const) : this.stopReason,
+      changing,
       counting: this.server ? ("server" as const) : ("client" as const),
     };
   }

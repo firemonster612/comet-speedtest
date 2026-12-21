@@ -31,6 +31,12 @@ it("shows the download range once when both directions varied", () => {
   );
 });
 
+it("shows the upload range when only the upload's own bins varied", () => {
+  expect(render({ ...download, low: 238e6, high: 240e6 }, upload)).toContain(
+    "Upload speed varied",
+  );
+});
+
 it("formats the upload range in custom copy and respects an empty note", () => {
   expect(render(null, upload, "Peak {high}, low {low}")).toContain(
     "Peak 1.24 Gbps, low 960 Mbps",

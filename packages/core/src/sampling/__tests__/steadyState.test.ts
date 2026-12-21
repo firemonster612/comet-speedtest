@@ -134,3 +134,49 @@ it("reports a fall it doesn't run past at no more than the latest level", () => 
   expect(run.declined).toBe(true);
   expect(run.finish().throughput.bitsPerSecond).toBe(27_520_000);
 });
+
+// Feeds server-sized bins (100 is 16 Mbit/s) through the phase loop's order: run
+// on at the 8 s cap, stop once settled.
+function runLine(bins: number[], line: Partial<MeasurementRun["line"]> = {}) {
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  run.line = { ...run.line, ...line };
+  for (const count of bins) {
+    now += 500;
+    run.record({ workerId: "w", bytes: count * 10_000, at: now });
+    const ended = run.extendedAt === null && now >= 8000 && !run.extend(now);
+    run.sample(now, undefined, false, ended || run.settled);
+    if (run.stopReason) break;
+  }
+  const { throughput, changing } = run.finish();
+  return { changing, seconds: now / 1000, mbps: throughput.bitsPerSecond / 1e6 };
+}
+const seconds = (level: number, count: number) => Array<number>(2 * count).fill(level);
+
+it("runs on after a step down with a full queue and averages every bin after the ramp", () => {
+  // 250/120/180 Mbit/s satellite steps, scaled down, entered 2 s before the fall.
+  const bins = [20, ...seconds(250, 2), ...seconds(120, 5), ...seconds(180, 5)];
+  const { changing, seconds: ran, mbps } = runLine(bins, { queueMs: 55 });
+  expect(changing).toBe(true);
+  expect(ran).toBeGreaterThan(8);
+  // The latest level alone read 19.2 Mbit/s.
+  expect(mbps).toBeGreaterThan(21);
+});
+
+it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
+  const bins = [150, ...seconds(290, 2), ...seconds(96, 12)];
+  expect(runLine(bins, { queueMs: 1 })).toEqual({
+    changing: false,
+    seconds: 8,
+    mbps: 15.36,
+  });
+});
+
+it("runs a flat phase on when the other direction showed a change", () => {
+  const flat = [20, ...seconds(100, 14)];
+  expect(runLine(flat).seconds).toBe(4.5);
+  expect(runLine(flat, { told: true })).toMatchObject({
+    changing: true,
+    seconds: 11.5,
+  });
+});

@@ -125,10 +125,7 @@ export function buildSuccessResult(ctx: {
   upload: ThroughputPhaseResult | null;
   diagnostics: SpeedTestDiagnostics;
 }): SpeedTestResult {
-  ctx.diagnostics.variability = {
-    download: variability(ctx.download, "download", ctx.idle),
-    upload: variability(ctx.upload, "upload", ctx.idle),
-  };
+  ctx.diagnostics.variability = variability(ctx.download, ctx.upload, ctx.idle);
   const latency = {
     idle: ctx.idle,
     underDownloadLoad: ctx.download?.loadedLatency ?? null,
@@ -199,10 +196,7 @@ export function buildFailureOutcome(
     recoverable: speedError.recoverable,
     ...(speedError.phase ? { phase: speedError.phase } : {}),
   });
-  diagnostics.variability = {
-    download: variability(download, "download", ctx.idle),
-    upload: variability(upload, "upload", ctx.idle),
-  };
+  diagnostics.variability = variability(download, upload, ctx.idle);
   const partial: PartialResult = {
     runId: ctx.runId,
     startedAt: ctx.startedAt,
