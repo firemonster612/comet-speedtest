@@ -310,7 +310,10 @@ export class Receipts {
 }
 
 /** A server that can't count this test answers 409 `{"uncounted": reason}`. */
-async function uncounted(response: Response, startedAt: number): Promise<CountingFallback> {
+async function uncounted(
+  response: Response,
+  startedAt: number,
+): Promise<CountingFallback> {
   const body: unknown = await response.json().catch(() => null);
   const detail = (body as { uncounted?: unknown } | null)?.uncounted;
   return {

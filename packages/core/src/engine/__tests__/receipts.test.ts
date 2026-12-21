@@ -393,7 +393,12 @@ it("reports the download's retransmitted share after warmup from receipts that c
   const older = await measure({ phase: "download", idleRttMs: 40 });
   expect(older.ok && older.result.diagnostics.loss).toEqual({ download: null });
   // Browser counting reports none, even when receipts carried it before falling back.
-  const proxied = await measure({ phase: "download", idleRttMs: 40, resent: 10, registered: 1 });
+  const proxied = await measure({
+    phase: "download",
+    idleRttMs: 40,
+    resent: 10,
+    registered: 1,
+  });
   expect(proxied.ok && proxied.result.diagnostics.loss).toEqual({ download: null });
 });
 
