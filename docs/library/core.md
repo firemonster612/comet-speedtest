@@ -579,7 +579,8 @@ fetch-stream again.
   blocks of at least 250 kB: on a slow line a 500 ms bin holds a few dozen
   packets, and one held back for a resend swings it by half. With at least
   three blocks and a positive median, `varied` is true when
-  `(high - low) / median` reaches 15%. Upload also requires a measured idle
+  `(high - low) / median` reaches 15%. A download that fell since warmup and
+  couldn't run on is `varied` too, even if its measured bins hold still. Upload also requires a measured idle
   median below 100 ms because upload requests on long paths can produce
   uneven rates on a steady line. A slow line with fewer than three blocks
   reports no range.
@@ -609,7 +610,14 @@ fetch-stream again.
     configured, except when a byte limit ended it early: the browser counts
     bytes handed to socket buffers, many times what arrived on a slow line.
     It keeps two or more measured server bins, or the run fails with an
-    `upload-failed` error naming the reason.
+    `upload-failed` error. A slow upload (under one 250 kB block per bin)
+    counts from the phase's first receipt, and fails the same way when its
+    receipts carry under 250 kB in all, since a rate across a few lumpy
+    readings can read 50% high. A slow download whose receipts fail doesn't
+    fall back either (browser counts read 22% high at 0.25 Mbit/s) and fails
+    with `download-failed`. The error's `message` is plain ("Couldn't measure
+    your upload speed reliably on this connection. Please try again."); the
+    counting reason is in `error.cause.cause`.
   - `registration-mismatch` means a download receipt reported fewer
     registered requests than had responded, so the server missed a download.
   - `server-uncounted` means the server answered that it can't count this

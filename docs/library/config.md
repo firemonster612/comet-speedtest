@@ -631,7 +631,11 @@ running mean of its measured bins still moves by more than 2% (and more
 than bin-to-bin noise explains) over the last 3 seconds, and stops once it
 holds. A line that rose by a quarter since warmup runs on for at least
 3 seconds. A decline that began in warmup (slow start overshooting a lossy
-line, or a policer's burst) doesn't extend. Extensions end within a 28 s
+line, or a policer's burst) doesn't extend. Such a download reports no more
+than its latest level, the mean of the second half of its measured span, and
+is flagged `varied`: a satellite line's step down looks the same, and a mean
+across the step read 11% high. Uploads at 100 ms idle RTT or more never
+extend, since their variation can't be flagged. Extensions end within a 28 s
 test, or the normal budget where that is longer.
 
 A downward slope more than 1.96 standard errors below zero with a fitted
