@@ -29,7 +29,7 @@ async function runWithProbes(
   vi.stubGlobal("fetch", async (url: string, { signal }: RequestInit) => {
     if (new URL(url).pathname === "/receipts") {
       const serverMs = ++polls * 250;
-      return Response.json({ bytes: polls ** 2 * 100, serverMs, nowMs: serverMs });
+      return Response.json({ bytes: polls ** 2 * 100_000, serverMs, nowMs: serverMs });
     }
     const delay = probes.shift();
     if (delay === null) {
@@ -140,19 +140,17 @@ it("gives unused download time to upload without extending its own cap", async (
   expect(result.diagnostics.stopReason).toEqual({ download: "cap", upload: "cap" });
 });
 
-it("reads a budget-clipped upload to its last receipt", async () => {
-  const clipped = await measure(50, undefined, true);
-  expect(clipped.diagnostics).toMatchObject({
+it("runs a still-rising upload past its budget until the extended test length", async () => {
+  const rising = await measure(50, undefined, true);
+  expect(rising.diagnostics).toMatchObject({
     uploadCounting: "server",
-    stopReason: { upload: "budget" },
+    stopReason: { upload: "cap" },
   });
-  expect(clipped.diagnostics.variability.upload?.variable).toBe(true);
-  const bins = clipped.upload!.samples!.filter((bin) => !bin.warmup);
+  expect(rising.diagnostics.variability.upload?.varied).toBe(true);
+  expect(Date.parse(rising.completedAt) - Date.parse(rising.startedAt)).toBe(27450);
+  const bins = rising.upload!.samples!.filter((bin) => !bin.warmup);
   expect(bins[0]!.startedAtMs).toBe(6650 + 2750);
-  expect(bins.at(-1)!.endedAtMs).toBe(6650 + 7250);
-  // To the last receipt, 29. The start moves within the span from receipt 11
-  // to 10, the reading furthest ahead of the rising rate.
-  expect(clipped.upload!.bitsPerSecond).toBe(((29 ** 2 - 10 ** 2) * 100 * 8000) / 4750);
+  expect(bins.at(-1)!.endedAtMs).toBe(6650 + 20750);
   const ordinary = await measure(150, undefined, true);
   expect(ordinary.diagnostics.stopReason.upload).toBe("cap");
   expect(ordinary.upload!.samples!.filter((bin) => !bin.warmup)[0]!.startedAtMs).toBe(
@@ -171,8 +169,8 @@ it("allows each phase to receive data after two idle probes time out", async () 
       latency: { idle: { medianMs: 40 } },
       diagnostics: { stopReason: { download: "budget", upload: "budget" } },
       download: { bytesTransferred: 4000 },
-      // An upload uses all six HTTP/1.1 sockets of its origin.
-      upload: { bytesTransferred: 6000 },
+      // After a slow download, the upload keeps to the four-worker minimum.
+      upload: { bytesTransferred: 4000 },
     },
   });
 });

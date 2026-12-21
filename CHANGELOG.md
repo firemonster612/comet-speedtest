@@ -1,10 +1,45 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 - 2026-12-21
 
+### What changed for users
+
+- Speed-changing lines (satellite, cellular, Wi-Fi) run longer while their rate keeps moving, within a 28 s budget that includes the latency probes (measured: up to 28.8 s), and are flagged when the change shows within the test. A download that steps down reports its latest level instead of averaging across the step.
+- Long-path uploads (200 ms and more) send longer requests and measure longer, and uploads plan their socket count from the download's bandwidth-delay product, so slow uplinks no longer stall the receipt polls (upload-only tests still plan 24 sockets).
+- On slow lines (under about 4 Mbit/s) Comet no longer falls back to browser counts when the server's counts stop or can't be trusted (missing receipts, a suspected proxy, a server that can't count the test, a registration mismatch, stale receipts), because browser counts read far too high there (an upload's include bytes still waiting in socket buffers). It reports "Couldn't measure your upload speed reliably on this connection." (or download) instead, and **the whole test fails**, so a measured download is not shown either. Faster lines still fall back to browser counts, as in 0.7.0. A slow upload counts from its first server receipt.
+- With a NetPulse server that counts HTTP/2 downloads, HTTP/2 downloads are counted on the server too.
 - Keep result readings at three digits when rounding crosses a boundary, including the switch from Mbps to Gbps.
 - Added an optional `belowSpeeds` slot to `SpeedTestWidget` for host content between the speed readings and idle latency.
 - Added `indeterminateProgress` to `SpeedTestWidget` so hosts can hide the estimated percentage during variable-length tests.
+
+### Accuracy on the test farm (3 repeats per cell, plain HTTP/1.1 unless stated)
+
+- 72-cell suite: 46 of 50 steady directions within -3%/+1.5% on every run, and 4 of 4 speed-changing directions within 10% and flagged. Held-out set: 35 of 36 steady and 3 of 6 speed-changing.
+- Frozen confirmation sets, run once on the release candidate core (dcf98c6, before the review fixes, and not rerun since; every completed direction there counted on the server or as a short path without a fallback, which the fixes leave unchanged): steady lines 21 of 24 directions; lines under 1 Mbit/s 8 of 24 (14 gave no value); speed-changing lines 8 of 24. The same sets on 0.7.0 with the same server: 21, 9 (5 over-reads above +10%) and 3 (9 over-reads).
+- Over-reads above +10%: 5 on the confirmation sets, all on speed-changing lines whose steps last longer than the stop rule's 3.5 s span (a 5 s satellite step: +36.5%; a 6 s swing: up to +43%). None on the 72-cell suite; one held-out satellite download, whose steps last 3 s, read +27% unflagged in a later run on the review-fix core (b620030, 1 of 3): it stopped inside one step.
+- HTTPS/HTTP/2 held-out set: the same as 0.7.0's HTTP/2 row cell for cell.
+- Test time: steady lines with up to 50 ms of delay take at most about 15 s (policed lines up to about 16 s); above 50 ms, a median of 13.7 s, a 90th percentile of 24.8 s and at most 30.8 s on the 72-cell and held-out suites (a 0.15 Mbit/s line with 800 ms of delay took up to 40.8 s). Speed-changing lines take up to 28.8 s.
+
+### Known limits
+
+- Speed-changing lines whose steps last about 3 s or more can stop inside one step, unflagged, and read that step: a 3 s satellite step read +27%, a 5 s one +36.5% and a 6 s swing up to +43% (8 of 24 speed-changing confirmation directions pass). Sub-second Wi-Fi steps average out and can go unflagged while reading correctly.
+- Cellular-style lines read low: down to -44% on downloads and -28% on uploads in 2 of 3 runs.
+- Satellite-style downloads read up to about 34% low, usually flagged when they fall (the -34% run was not).
+- Lines at or under about 0.3 Mbit/s upload usually report no value, and the whole test fails with them, as does a slow download whose server counts never arrive. Very slow uploads (0.05 Mbit/s) can instead report a value about 38% low, when a single receipt reading slips past the thin-receipt rule. With HTTPS/HTTP/2 uploads, a server whose receipt service is down reports no upload value at any speed.
+- Uploads with 400 ms or more of delay read low (50 Mbit/s with 600 ms: about -55% to -60%), and lossy uploads read low as before.
+- Over HTTP/2, lossy uploads read 34% to 79% low (few TCP connections), the same as 0.7.0.
+- Lines over 50 ms use more data: steady lines +9.7% and speed-changing lines +51% on the same rig; 300 Mbit/s and 50 Mbit/s at 200 ms and 400 Mbit/s at 90 ms use 14% to 18% more without a measured accuracy gain.
+- A single connection that receives data in periodic bursts can extend a phase to 8 to 13 s.
+- Several slow-line tests at once behind one shared address can exceed the server's per-address counting limit and then fail rather than fall back.
+
+### API and behaviour changes
+
+- `SpeedTestDiagnostics.loss` is a new required field (`loss.download` is `{ retransmitRate, basis: "server" }` or `null`), so typed fixtures need it.
+- `CountingFallback.reason` gains `server-uncounted` with an optional `detail` (for example `shared-connection`), so exhaustive switches need the new case.
+- `variability.low`, `high`, `cv` and `varied` read consecutive measured bins merged into 250 kB blocks. `varied` fires at a 15% spread in both directions (uploads only below 100 ms of idle delay), and also for a download that fell since warmup.
+- `short-path` is judged on the median idle RTT (36 ms), and the TCP proxy check compares the server's RTT with the same median. A download then reports `proxy-suspected` only if the fastest probe took 36 ms or more, and otherwise counts in the browser with `short-path`. `proxy.browserMinRttMs` still reports the fastest probe.
+- On slow lines, a phase whose server counts stop no longer falls back to browser counts: the run fails with `upload-failed` or `download-failed`, a plain `message`, and the counting reason at `error.cause.cause`. `uploadCountingFallback` now reports why polling stopped even when the measured server bins were kept.
+- `comet-result-record/v1` records carry the new `diagnostics.loss` field.
 
 ## 0.7.0 - 2026-12-21
 

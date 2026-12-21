@@ -1,13 +1,12 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
-index 27c416e..cfaf9dd 100644
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -276,7 +276,7 @@ export async function runWorkerPhase(
+@@ -286,7 +286,7 @@ export async function runWorkerPhase(
          if (!dataLimit.reached) throw error;
        }
        const sampledAt = nowMs();
 -      budgetReached = sampledAt >= budgetDeadline && budgetDeadline < deadline();
 +      budgetReached = false;
-       const maxDurationReached = budgetReached || sampledAt >= deadline();
-       if (firstByteAt === undefined) {
-         if (
+       let maxDurationReached = budgetReached || sampledAt >= deadline();
+       if (
+         firstByteAt !== undefined &&

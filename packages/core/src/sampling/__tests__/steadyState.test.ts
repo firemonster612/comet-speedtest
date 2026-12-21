@@ -7,12 +7,16 @@ const { sampling } = normalizeConfig({
   targets: { download: "/d", upload: "/u" },
 }).test;
 
-function measure(bytes: number[]) {
+// Slow start fills the line within the first second of warmup.
+const ramp = [20, 60, 100, 100, 100, 100];
+
+function measure(bytes: number[], warmup = ramp) {
   let now = 0;
   const run = new MeasurementRun("download", sampling, true, () => now);
-  for (const count of [1, 2, 3, 4, 5, 6, ...bytes]) {
+  for (const count of [...warmup, ...bytes]) {
     now += 500;
-    run.record({ workerId: "w", bytes: count, at: now });
+    // Counts in kilobytes: 100 per 500 ms bin is 1.6 Mbit/s.
+    run.record({ workerId: "w", bytes: count * 1000, at: now });
     run.sample();
     if (run.stopReason) break;
   }
@@ -23,7 +27,7 @@ it("stops at 4.5 s after three stable estimates, excluding the ramp in warmup", 
   expect(measure([100, 100, 100, 500])).toMatchObject({
     reason: "stable",
     durationMs: 4500,
-    bitsPerSecond: 1600,
+    bitsPerSecond: 1_600_000,
   });
 });
 
@@ -31,7 +35,7 @@ it("keeps measuring a ramp until the cumulative estimates agree", () => {
   expect(measure([96, 98, 100, 100, 100, 100, 100, 100, 100, 100])).toMatchObject({
     reason: "stable",
     durationMs: 6000,
-    bitsPerSecond: 1584,
+    bitsPerSecond: 1_584_000,
   });
 });
 
@@ -39,7 +43,7 @@ it("latches a significant drop through a flat tail and reports the full interval
   expect(measure([120, 110, 100, 110, 110, 110, 110, 110, 110, 110])).toMatchObject({
     reason: "trend",
     durationMs: 8000,
-    bitsPerSecond: 1760,
+    bitsPerSecond: 1_760_000,
   });
 });
 
@@ -47,7 +51,7 @@ it("caps unstable rates without a significant decline", () => {
   expect(measure([10, 100, 10, 100, 10, 100, 10, 100, 10, 100, 10])).toMatchObject({
     reason: "cap",
     durationMs: 8000,
-    bitsPerSecond: 880,
+    bitsPerSecond: 880_000,
   });
 });
 
@@ -63,4 +67,70 @@ it("still accepts small variation around a steady rate", () => {
     reason: "stable",
     durationMs: 5000,
   });
+});
+
+it("does not stop on a flat step after warmup ran at another level", () => {
+  // A satellite line: 150 through warmup, then 100 for longer than the window.
+  const steps = [20, 150, 150, 150, 150, 150];
+  expect(
+    measure([100, 100, 100, 100, 100, 100, 100, 100, 100, 100], steps),
+  ).toMatchObject({
+    reason: "cap",
+    durationMs: 8000,
+  });
+});
+
+// Feeds 500 ms bins (tens of kilobytes each, 100 is 16 Mbit/s) without stopping
+// and asks, at the end, whether the phase would run past its normal end.
+function extendsAt(bins: number[]) {
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  for (const count of bins) {
+    now += 500;
+    run.record({ workerId: "w", bytes: count * 10_000, at: now });
+    run.sample(now, undefined, false, false);
+  }
+  return run.extend(now);
+}
+
+it("extends a phase whose line rose by a quarter since warmup", () => {
+  expect(
+    extendsAt([20, 100, 100, 100, 100, 100, 150, 150, 150, 150, 150, 150, 150]),
+  ).toBe(true);
+});
+
+it("extends a phase whose measured mean is still moving", () => {
+  expect(extendsAt([20, 100, 100, 100, 100, 100, 150, 150, 150, 70, 70, 70, 70])).toBe(
+    true,
+  );
+});
+
+it("leaves a steady line and a fast cycle at their normal end", () => {
+  expect(
+    extendsAt([20, 100, 100, 100, 100, 100, 100, 101, 99, 100, 100, 100, 100]),
+  ).toBe(false);
+  expect(extendsAt([20, 100, 120, 80, 120, 80, 120, 80, 120, 80, 120, 80, 120])).toBe(
+    false,
+  );
+});
+
+it("leaves a decline that began in warmup to settle on its own", () => {
+  expect(
+    extendsAt([200, 190, 180, 170, 160, 150, 140, 130, 120, 112, 106, 102, 100]),
+  ).toBe(false);
+});
+
+it("reports a fall it doesn't run past at no more than the latest level", () => {
+  // A satellite line steps from 210 to 172 inside the measured bins: the fall
+  // reads as one that settles on its own, so the phase ends on time.
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  for (const count of [20, 210, 210, 210, 210, 210, 211, 188, 172, 172, 172, 172]) {
+    now += 500;
+    run.record({ workerId: "w", bytes: count * 10_000, at: now });
+    run.sample(now, undefined, false, false);
+  }
+  expect(run.extend(now)).toBe(false);
+  expect(run.declined).toBe(true);
+  expect(run.finish().throughput.bitsPerSecond).toBe(27_520_000);
 });

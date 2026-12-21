@@ -1,6 +1,7 @@
 import type { LatencyResult, ThroughputPhase } from "../results/resultTypes";
 import { percentileFromSorted, sortNumbersInPlace } from "../sampling/percentile";
 import { rateVariability } from "../sampling/steadyState";
+import { blocks, variationShows } from "../sampling/variation";
 import type { ThroughputPhaseResult } from "./phaseResult";
 
 export function variability(
@@ -9,9 +10,15 @@ export function variability(
   idle: LatencyResult | null,
 ) {
   if (!phase) return null;
-  const rates = (phase.throughput.windows ?? [])
-    .filter((w) => !w.warmup)
-    .map((w) => w.averageBitsPerSecond);
+  const rates = blocks(
+    (phase.throughput.windows ?? [])
+      .filter((w) => !w.warmup)
+      .map(({ startedAtMs, endedAtMs, averageBitsPerSecond }) => {
+        const durationMs = endedAtMs - startedAtMs;
+        const bytes = (averageBitsPerSecond * durationMs) / 8000;
+        return { startedAtMs, endedAtMs, durationMs, bytes };
+      }),
+  ).map((block) => (block.bytes * 8000) / block.durationMs);
   const variation = rateVariability(rates);
   sortNumbersInPlace(rates);
   // No measured bins leave no range: null, which analytics cannot read as 0.
@@ -20,11 +27,9 @@ export function variability(
   const median = percentileFromSorted(rates, 50);
   const spread =
     low !== null && high !== null && median > 0 ? (high - low) / median : 0;
-  // On long paths, upload request cycles can vary even on a steady line.
+  // A fall the phase couldn't run past is a level change its bins may not show.
   const varied =
-    rates.length >= 3 &&
-    (direction === "download"
-      ? spread >= 0.15
-      : spread >= 0.2 && idle?.medianMs != null && idle.medianMs < 100);
+    ((rates.length >= 3 && spread >= 0.15) || phase.declined === true) &&
+    variationShows(direction, idle?.medianMs ?? Infinity);
   return { ...variation, low, high, varied };
 }

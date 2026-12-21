@@ -1,8 +1,12 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -263,3 +263,3 @@
+@@ -271,7 +271,7 @@ export async function runWorkerPhase(
+     );
      const deadline = () =>
--      Math.min(ceiling, (progress.firstByteAt ?? Infinity) + sampling.capMs);
-+      Math.min(ceiling, progress.startedAt + sampling.capMs);
+       run.extendedAt === null
+-        ? Math.min(ceiling, (progress.firstByteAt ?? Infinity) + sampling.capMs)
++        ? Math.min(ceiling, progress.startedAt + sampling.capMs)
+         : extensionDeadline;
      const nextBin = () =>
+       firstByteAt === undefined

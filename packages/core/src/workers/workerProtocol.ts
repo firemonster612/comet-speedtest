@@ -57,4 +57,6 @@ export type WorkerEvent =
   | { type: "protocol"; workerId: string; protocol: string }
   /** A download request got its response, so the server has registered it. */
   | { type: "response"; workerId: string }
+  /** An upload request got its response, so the server read all its bytes. */
+  | { type: "uploaded"; workerId: string; bytes: number }
   | { type: "error"; workerId: string; error: { message: string; name?: string } };

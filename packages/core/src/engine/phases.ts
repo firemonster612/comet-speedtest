@@ -12,10 +12,12 @@ import type {
 } from "../results/resultTypes";
 import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
+import { variationShows } from "../sampling/variation";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
+import { downloadWave } from "./downloadWave";
 import { nowMs } from "./lifecycle";
 import {
   buildThroughputPhaseResult,
@@ -23,7 +25,8 @@ import {
   type ThroughputPhaseResult,
 } from "./phaseResult";
 import { countOrigins, pageProtocol } from "./phaseTargets";
-import { Receipts, SHORT_PATH_MS, withTestId } from "./receipts";
+import { SHORT_PATH_MS } from "./proxyRule";
+import { Receipts, withTestId } from "./receipts";
 import { startWorkers } from "./throughputWorkers";
 import { WorkerStartup } from "./workerStartup";
 
@@ -62,6 +65,8 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   latencyTarget: string;
   idleRttMs: number;
   budgetDeadline?: number;
+  /** How long a phase whose rate changes slowly may run past its normal end. */
+  extendDeadline?: number;
   uploadTransport: "fetch-stream" | "xhr-chunked";
   /** XHR uploads send POST unless the engine's PUT check passed. */
   uploadMethod?: UploadMethod;
@@ -97,9 +102,11 @@ export async function runWorkerPhase(
   );
   // Server counting is used only where the proxy guard can verify it; an
   // unmeasured idle RTT cannot be verified (docs/library/core.md, Counting).
+  // The median decides: jitter drags the minimum of a 45 ms path below 36 ms.
   const minimum = progress.proxy?.browserMinRttMs;
   const shortPath =
-    options.phase === "download" && (minimum == null || minimum < SHORT_PATH_MS);
+    options.phase === "download" &&
+    (minimum == null || options.idleRttMs < SHORT_PATH_MS);
   const receipts =
     endpoint && !shortPath
       ? new Receipts(
@@ -126,6 +133,8 @@ export async function runWorkerPhase(
   const loadedLatency = new WorkerPool((event) => {
     handleWorkerEvent(event, "latency");
   });
+  const wave = downloadWave(options, sampling.intervalMs);
+  let started = wave?.first ?? workerTargets.length;
 
   function handleWorkerEvent(
     event: WorkerEvent,
@@ -140,6 +149,7 @@ export async function runWorkerPhase(
       workerProtocol ??= event.protocol;
     }
     if (event.type === "response") receipts?.responded();
+    if (event.type === "uploaded") run.uploaded(nowMs(), event.bytes);
     if (event.type === "bytes" && event.phase === options.phase) {
       // Each worker has its own time origin. Timestamp arrivals on the main clock.
       const at = nowMs();
@@ -156,6 +166,7 @@ export async function runWorkerPhase(
         if (receipts) void receipts.poll(wait.signal, options.idleRttMs);
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
+      wave?.record(at, event.bytes);
       progress.bytesReported += event.bytes;
       // Fast links can reach the initial limit before the first sampler tick.
       if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
@@ -223,11 +234,10 @@ export async function runWorkerPhase(
           throughputConfig.firstByteTimeoutMs,
           Math.ceil(20 * options.idleRttMs),
         );
-  const allWorkersFailed = (): boolean =>
-    throughputErrors.length >= workerTargets.length;
+  const allWorkersFailed = (): boolean => throughputErrors.length >= started;
   let thrown: unknown = null;
   try {
-    await startWorkers(options, workers, startup, workerTargets.length);
+    await startWorkers(options, workers, startup, 0, started);
 
     if (
       !dataLimit.reached &&
@@ -258,8 +268,17 @@ export async function runWorkerPhase(
     const ceiling =
       progress.startedAt +
       Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
+    // Only a phase whose variation can show runs past its normal end.
+    const extensionDeadline = Math.min(
+      variationShows(options.phase, options.idleRttMs)
+        ? (options.extendDeadline ?? -Infinity)
+        : -Infinity,
+      progress.startedAt + (throughputConfig.maxDurationMs ?? Infinity),
+    );
     const deadline = () =>
-      Math.min(ceiling, (progress.firstByteAt ?? Infinity) + sampling.capMs);
+      run.extendedAt === null
+        ? Math.min(ceiling, (progress.firstByteAt ?? Infinity) + sampling.capMs)
+        : extensionDeadline;
     const nextBin = () =>
       firstByteAt === undefined
         ? nowMs() + Math.min(sampling.intervalMs, sampling.capMs)
@@ -274,7 +293,18 @@ export async function runWorkerPhase(
       }
       const sampledAt = nowMs();
       budgetReached = sampledAt >= budgetDeadline && budgetDeadline < deadline();
-      const maxDurationReached = budgetReached || sampledAt >= deadline();
+      let maxDurationReached = budgetReached || sampledAt >= deadline();
+      if (
+        firstByteAt !== undefined &&
+        maxDurationReached &&
+        !dataLimit.reached &&
+        sampledAt < extensionDeadline &&
+        run.extend(sampledAt)
+      ) {
+        budgetDeadline = extensionDeadline;
+        budgetReached = maxDurationReached = false;
+      }
+      if (run.settled) maxDurationReached = true;
       if (firstByteAt === undefined) {
         if (
           firstByteTimeoutMs > 0 &&
@@ -291,6 +321,11 @@ export async function runWorkerPhase(
       // A byte arriving during the watchdog wait starts a fresh, full bin.
       if (!dataLimit.reached && !maxDurationReached && sampledAt < nextBin()) continue;
       if (scaling && !dataLimit.reached) checkLimit(sampledAt);
+      const more = wave?.more(sampledAt) ?? 0;
+      if (more > 0 && !maxDurationReached) {
+        await startWorkers(options, workers, startup, started, started + more);
+        started += more;
+      }
       const sample = run.sample(
         sampledAt,
         receipts && !receipts.failed ? (warmup) => receipts.sample(warmup) : undefined,
@@ -342,18 +377,18 @@ export async function runWorkerPhase(
       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,
     );
   }
+  // Only a transfer that otherwise worked can be uncounted: a failed one keeps
+  // its own error, and a failed stream its XHR retry.
+  const uncounted = receipts?.uncounted(dataLimit.reached);
+  if (uncounted) throw uncounted;
 
   const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
-  if (receipts && result.counting === "client") {
-    result.countingFallback = receipts.fallback();
-  } else if (!receipts && options.phase === "download") {
+  if (receipts) receipts.annotate(result, progress.startedAt);
+  else if (options.phase === "download") {
     result.countingFallback = {
       reason: shortPath ? "short-path" : "no-receipts",
       atMs: 0,
     };
-  }
-  if (receipts?.firstReceiptAt != null) {
-    result.receiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
   }
   for (const window of result.throughput.windows ?? []) {
     options.emit.window(window);

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -115,7 +115,7 @@ export class Receipts {
+       // Under a 36 ms fastest probe, HTTP time alone can open the same gap on a
+       // direct path (a busy phone, Wi-Fi power save): count in the browser, as
+       // on a short path, without calling it a proxy.
+-      proxy.detected = beside && proxy.browserMinRttMs! >= SHORT_PATH_MS;
++      proxy.detected = beside;
+       if (beside && !proxy.detected && this.phase === "download") {
+         this.failure = {
+           reason: "short-path",

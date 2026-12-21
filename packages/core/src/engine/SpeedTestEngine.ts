@@ -22,6 +22,7 @@ import type {
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
 import { withUploadMethod } from "../upload/uploadMethod";
+import { budgetDeadlines, phaseDeadlines } from "./budget";
 import { resolveEngineConfig } from "./engineConfig";
 import { EngineEventBus } from "./eventBus";
 import {
@@ -44,11 +45,11 @@ import {
   runWorkerPhase,
 } from "./phases";
 import { countOrigins, planPhases, planWorkers, probeOrigins } from "./phaseTargets";
+import { UncountedUploadError } from "./receipts";
 import {
   applyUploadProtocol,
   buildFailureOutcome,
   buildSuccessResult,
-  budgetDeadlines,
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
@@ -182,7 +183,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
-          budgetDeadline: deadlines[phase],
+          ...phaseDeadlines(deadlines, phase, downloadResult?.extended),
           progress: phaseProgress(diagnostics, phase, idleResult?.minMs),
         };
       };
@@ -344,8 +345,10 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     try {
       return await run(request);
     } catch (error) {
+      // Receipts that didn't arrive don't come back over XHR.
       if (
         request.signal.aborted ||
+        error instanceof UncountedUploadError ||
         request.progress.dataLimit.reached ||
         request.uploadTransport !== "fetch-stream" ||
         !this.config.test.upload.allowFallback ||
@@ -362,10 +365,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.fallbackReasons.push(reason);
       this.state = updateProgress(this.state, { latestSample, latestLatencySample });
       this.emitEvent({ type: "phase-reset", phase: "upload", reason });
-      const upload = await run({
-        ...request,
-        uploadTransport: "xhr-chunked",
-      });
+      const upload = await run({ ...request, uploadTransport: "xhr-chunked" });
       this.fetchUploadFailure = failure;
       return upload;
     }

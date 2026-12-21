@@ -40,6 +40,8 @@ export async function recordTraces(repoRoot, recorder, srcRoot, outDir) {
       join(core, "vitest.trace.config.ts"),
       "--root",
       srcRoot,
+      // The default reporter puts a failing scenario's reason in the output.
+      "--reporter=default",
       "--reporter=json",
       `--outputFile=${report}`,
     ],

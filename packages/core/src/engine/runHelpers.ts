@@ -22,27 +22,6 @@ import { nowMs, toSpeedTestError } from "./lifecycle";
 import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phaseResult";
 import { variability } from "./variability";
 
-// Absolute deadlines include reachability, idle probes, worker startup and retries.
-export function budgetDeadlines(
-  start: number,
-  now: number,
-  idle: number | null | undefined,
-  phaseCount: number,
-) {
-  if (idle == null) return { download: Infinity, upload: Infinity };
-  const extra =
-    150 * Math.min(30, Math.max(0, idle - 50)) + 40 * Math.max(0, idle - 80);
-  // Reserve 500 ms for the result UI and 50 ms for dispatch jitter.
-  const remaining = Math.floor(start + 14_600 + extra - 550 - now);
-  const upload = now + remaining;
-  // Upload starts later and needs receipt polls. It inherits unused download time.
-  const download =
-    phaseCount === 2
-      ? now + Math.floor((remaining - Math.max(1000, 3 * idle)) / 2)
-      : upload;
-  return { download, upload };
-}
-
 export function phaseProgress(
   diagnostics: SpeedTestDiagnostics,
   phase: ThroughputPhase,
@@ -79,6 +58,7 @@ export function createRunDiagnostics(input: {
     downloadCounting: "client",
     downloadCountingFallback: null,
     downloadReceiptsStartMs: null,
+    loss: { download: null },
     uploadCounting: "client",
     uploadCountingFallback: null,
     uploadReceiptsStartMs: null,
@@ -297,6 +277,10 @@ export function recordPhase(
     diagnostics.downloadCounting = counting;
     diagnostics.downloadCountingFallback = fallback;
     diagnostics.downloadReceiptsStartMs = startMs;
+    // Only a phase the receipts counted has a server loss reading.
+    const rate = counting === "server" ? result.retransmitRate : null;
+    diagnostics.loss.download =
+      rate == null ? null : { retransmitRate: rate, basis: "server" };
   } else {
     diagnostics.uploadCounting = counting;
     diagnostics.uploadCountingFallback = fallback;

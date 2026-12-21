@@ -34,6 +34,7 @@ function result(overrides: Partial<SpeedTestResult> = {}): SpeedTestResult {
       actualTransports: { download: "fetch-stream", upload: "xhr-chunked" },
       downloadCounting: "client",
       downloadReceiptsStartMs: null,
+      loss: { download: null },
       uploadCounting: "client",
       uploadReceiptsStartMs: null,
       uploadMethod: null,

@@ -575,10 +575,15 @@ fetch-stream again.
   positive mean, `cv` is `null` and `variable` is false.
   `low` and `high` give the 10th and 90th percentiles in bits per second,
   or `null` with no measured bins.
-  With at least three measured bins and a positive median, `varied` is true
-  when `(high - low) / median` reaches 15% for download or 20% for upload.
-  Upload also requires a measured idle median below 100 ms because upload
-  requests on long paths can produce uneven rates on a steady line.
+  The percentiles and `varied` read consecutive measured bins merged into
+  blocks of at least 250 kB: on a slow line a 500 ms bin holds a few dozen
+  packets, and one held back for a resend swings it by half. With at least
+  three blocks and a positive median, `varied` is true when
+  `(high - low) / median` reaches 15%. A download that fell since warmup and
+  couldn't run on is `varied` too, even if its measured bins hold still. Upload also requires a measured idle
+  median below 100 ms because upload requests on long paths can produce
+  uneven rates on a steady line. A slow line with fewer than three blocks
+  reports no range.
 - `downloadCounting` and `uploadCounting` are `server` for
   [download receipts](config.md#download-receipts) and
   [upload receipts](config.md#upload-receipts), and `client` otherwise.
@@ -588,8 +593,12 @@ fetch-stream again.
   `{ reason: "http-429", status: 429, atMs: 4250 }` means the server
   rate-limited the poll that triggered fallback 4.25 seconds after the phase
   started.
-  - `short-path` skips download polls below 36 ms minimum idle RTT, or when
+  - `short-path` skips download polls below 36 ms median idle RTT, or when
     idle latency was not measured, because the proxy check cannot verify those paths.
+    The median decides because jitter drags a 45 ms path's minimum below 36 ms.
+    A download also switches to `short-path` after its first receipt when the
+    server's RTT is far below the median but the fastest probe took under 36 ms
+    (see the [proxy check](#tcp-proxies-and-download-counting)).
   - `no-receipts` means no download counter was configured on a longer or unknown path.
   - `proxy-suspected` switches the download to browser counts when the
     [proxy check](#tcp-proxies-and-download-counting) fires.
@@ -599,12 +608,41 @@ fetch-stream again.
     Other failures give `network`, `timeout` or `invalid-receipt`.
   - `insufficient-receipts` means a byte or time limit ended the phase before
     Comet had a usable pair of readings for the final measurement.
+  - On a slow line, under one 250 kB block per 500 ms (4 Mbit/s; less on
+    long paths, whose bins are wider), browser counts read high: an upload's
+    include bytes still in socket buffers, and a slow download's read 22%
+    high at 0.25 Mbit/s. So with receipts configured, a slow upload whose
+    polling stops keeps two or more measured server bins or the run fails
+    with `upload-failed`, and a slow download whose polling stops fails with
+    `download-failed`. Faster lines fall back to browser counts with the
+    reason, as before. An upload's speed for this comes from what the server
+    confirmed: the receipts' rate once they carried 250 kB, else the bodies of
+    XHR requests the server answered. With neither, the line counts as slow,
+    so an HTTPS/HTTP/2 (streaming) upload whose receipt service never answers
+    reports no value. A byte limit that ended the phase early still falls
+    back. A slow upload counts from the phase's first receipt, and fails when
+    its receipts carry under 250 kB in all, since a rate across a few lumpy
+    readings can read 50% high. The whole run fails in these cases. The
+    error's `message` is plain ("Couldn't measure your upload speed reliably
+    on this connection."), and the counting reason is in `error.cause.cause`.
+  - When polling stops but the phase keeps its measured server bins,
+    `uploadCountingFallback` still gives the reason.
   - `registration-mismatch` means a download receipt reported fewer
     registered requests than had responded, so the server missed a download.
+  - `server-uncounted` means the server answered that it can't count this
+    test. `detail` gives its reason, for example `shared-connection` when
+    another test downloaded on the same HTTP/2 connection.
   - `stale-receipts` means three download receipts in a row repeated the
     server's last reading, so its count had stopped advancing.
 - `downloadReceiptsStartMs` and `uploadReceiptsStartMs` measure time from
   phase start to the first successful receipt, or `null` if none arrived.
+- `loss.download` is `{ retransmitRate, basis: "server" }` when download
+  receipts counted the phase and reported TCP segment counters: the share of
+  segments the server resent after warmup, less resends the receiver already
+  had. It is loss while the download filled the line, and on a shaped test
+  rig it tracked the bottleneck's drops within 10%. Most of it is the
+  bottleneck queue overflowing under the test's own load, which happens on a
+  healthy line too, so it is not the idle line's loss. `null` otherwise.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
@@ -637,18 +675,30 @@ and escape detection.
 Comet records `diagnostics.proxy` for throughput runs. `browserMinRttMs` is
 the fastest successful idle HTTP probe. The first phase with receipts supplies
 `serverRttMs` from the first valid `minRttMs`. Missing times are `null`.
-Comet sets `detected` when the server RTT is below 0.3 times the browser
-minimum and the gap is at least 25 ms. A download then uses the full worker
-timeline and reports `proxy-suspected`. Uploads keep server counting.
+Comet compares the server RTT with the browser's median idle RTT, the same
+value the short-path gate reads, because jitter drags a path's minimum low.
+When the server RTT is below 0.3 times the median and at least 25 ms shorter,
+a download uses the full worker timeline. If even the fastest probe took
+36 ms or more, Comet sets `detected` and reports `proxy-suspected`. Below
+that, HTTP time alone can open the same gap on a direct path (a busy phone,
+Wi-Fi power save, a slow latency endpoint), so the download counts in the
+browser as on a short path, reports `short-path`, and keeps its result on a
+slow line too. A proxy on a jittery path whose fastest probe is under 36 ms
+therefore also counts in the browser. Uploads keep server counting.
 
 Across 414 direct runs, the lowest ratio on paths with added delay was 0.428.
 At zero added delay, ratios fell nearly to zero because HTTP processing took
 longer than the TCP round trip. Even with sixfold CPU throttling, the gap on
 those paths stayed below 25 ms. Neither threshold alone was reliable. Together
-they flagged none of the 414 runs.
+they flagged none of the 414 runs. That evidence used the fastest probe,
+which is why `proxy-suspected` also needs the fastest probe at 36 ms or more.
+On 1,358 recorded farm runs, including jittery satellite and cellular lines,
+the median rule fired only on the 6 runs with a TCP proxy beside the server,
+whose fastest probes took 37.8 to 46 ms. It fired on none of the 1,352 direct
+runs.
 
-At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below 36 ms
-Comet skips download polls. Browser counts stayed within 1% on every short
+At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below a
+36 ms median idle RTT Comet skips download polls. Browser counts stayed within 1% on every short
 path in the original test grid except wifi300, which also missed with server
 counts. If idle probes were skipped or all failed, the path cannot be
 verified, so Comet counts the download in the browser with the same reason.
@@ -656,7 +706,7 @@ verified, so Comet counts the download in the browser with the same reason.
 For older counters without `minRttMs`, Comet checks each download receipt
 after warmup. It flags a lead over ten times the bandwidth-delay product
 plus 8 MB per connection. It uses the last two browser bins for the rate
-and the minimum idle RTT for the delay. Direct runs reached 9.2 times the
+and the median idle RTT for the delay. Direct runs reached 9.2 times the
 bandwidth-delay product. This check catches only large proxy buffers.
 
 ## Result Records

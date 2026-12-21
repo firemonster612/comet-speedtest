@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -107,7 +107,7 @@ export class Receipts {
+   private checkProxy(receipt: Receipt, warmedUp: boolean, idleRttMs: number): void {
+     const proxy = this.proxy;
+     if (!proxy || proxy.serverRttMs !== null) return;
+-    const browserRttMs = proxy.browserMinRttMs === null ? null : idleRttMs;
++    const browserRttMs = proxy.browserMinRttMs;
+     const { minRttMs } = receipt;
+     if (minRttMs !== undefined && Number.isFinite(minRttMs) && minRttMs >= 0) {
+       proxy.serverRttMs = minRttMs;

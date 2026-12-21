@@ -17,11 +17,17 @@ export interface ThroughputPhaseResult {
   counting?: "client" | "server";
   receiptsStartMs?: number | null;
   countingFallback?: SpeedTestDiagnostics["uploadCountingFallback"];
+  /** Download receipts' retransmitted share after warmup, when they report it. */
+  retransmitRate?: number | null;
   loadedLatency: LatencyResult | null;
   workersStarted: number;
   workerErrors: SpeedTestError[];
   /** HTTP protocol the phase's requests used, when known. */
   httpProtocol?: string | null;
+  /** The phase ran past its normal end because the rate changed slowly. */
+  extended?: boolean;
+  /** The download fell since warmup and reports its latest level. */
+  declined?: boolean;
 }
 
 export class PartialThroughputPhaseError extends Error {
@@ -58,6 +64,8 @@ export function buildThroughputPhaseResult(input: {
   return {
     stopReason,
     counting,
+    extended: input.run.extendedAt !== null,
+    declined: input.run.declined,
     workersStarted: input.workersStarted,
     httpProtocol: input.httpProtocol,
     loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,

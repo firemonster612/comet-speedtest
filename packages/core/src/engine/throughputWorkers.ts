@@ -6,11 +6,13 @@ import type { WorkerPhaseOptions } from "./phases";
 import { withTestId } from "./receipts";
 import type { WorkerStartup } from "./workerStartup";
 
+/** Starts workers `from` up to (not including) `to` on their planned targets. */
 export async function startWorkers(
   options: WorkerPhaseOptions,
   workers: WorkerPool,
   startup: WorkerStartup,
-  count: number,
+  from: number,
+  to: number,
 ): Promise<void> {
   const { dataLimit } = options.progress;
   const reportIntervalMs = 25;
@@ -18,7 +20,7 @@ export async function startWorkers(
     options.phase === "upload" && options.uploadTransport === "xhr-chunked"
       ? makeUploadBodies(options.config.test.upload.fallbackChunkSizeBytes)
       : undefined;
-  for (let worker = 0; worker < count; worker++) {
+  for (let worker = from; worker < to; worker++) {
     const target = options.workerTargets[worker]!;
     if (dataLimit.reached) break;
     const workerId = `${options.phase}-${worker}`;

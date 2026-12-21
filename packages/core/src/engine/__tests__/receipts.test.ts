@@ -27,6 +27,12 @@ async function measure({
   endpoint = true,
   registered = 2,
   freezeAfter,
+  transport = "xhr-chunked",
+  scale = phase === "upload" ? 100 : 1,
+  browserBytes = phase === "download" ? 200_000 : 500,
+  answered = 0,
+  uncountedAt,
+  resent,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -46,6 +52,24 @@ async function measure({
   registered?: number;
   /** From this poll on, the server repeats this poll's reading while time moves on. */
   freezeAfter?: number;
+  transport?: "xhr-chunked" | "fetch-stream";
+  /**
+   * Multiplies receipt bytes: 1 is 10 kbit/s, 1000 is 10 Mbit/s. Uploads default to
+   * 100: under about 30, an upload's receipts carry under one block.
+   */
+  scale?: number;
+  /** Bytes each worker reports every 500 ms: downloads default to 6.4 Mbit/s. */
+  browserBytes?: number;
+  /** Body bytes of an upload request each worker gets answered every 500 ms. */
+  answered?: number;
+  /** From this poll on, the server can't count the test: another test shares its connection. */
+  uncountedAt?: number;
+  /**
+   * Each reading also reports 1,000 segments sent per poll and this many lost,
+   * plus 2 resent needlessly (D-SACK) and a burst of 5,000 resent at the
+   * second poll, in warmup.
+   */
+  resent?: number;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -55,10 +79,14 @@ async function measure({
   let polls = 0;
   const pollTimes: number[] = [];
   let pending = 0;
+  let puts = 0;
   let peak = 0;
   vi.stubGlobal("fetch", async (url: string, { signal, method }: RequestInit) => {
     // The upload endpoint accepts the PUT check.
-    if (method === "PUT") return new Response(null, { status: 204 });
+    if (method === "PUT") {
+      puts++;
+      return new Response(null, { status: 204 });
+    }
     if (new URL(url).pathname === "/idle") {
       const delay = idleSamples?.shift() ?? idleRttMs;
       await new Promise((resolve) => setTimeout(resolve, Math.floor(delay)));
@@ -86,15 +114,23 @@ async function measure({
       if (failure === "invalid") return Response.json({ bytes: -1 });
       return new Response(null, { status: failure });
     }
+    if (uncountedAt !== undefined && polls >= uncountedAt) {
+      return Response.json({ uncounted: "shared-connection" }, { status: 409 });
+    }
     const reading = Math.min(polls, freezeAfter ?? Infinity);
     const serverMs = 50_000 + reading * 240;
-    const bytes = reading * 300 - (reading === holdAt ? 250 : 0);
+    const bytes = (reading * 300 - (reading === holdAt ? 250 : 0)) * scale;
     return Response.json({
       bytes: bytes + lead,
       minRttMs,
       serverMs,
       nowMs: 50_000 + polls * 240 + 1,
       requests: registered,
+      ...(resent !== undefined && {
+        segsOut: reading * 1000,
+        segsRetrans: reading * (resent + 2) + (reading >= 2 ? 5000 : 0),
+        dsackDups: reading * 2,
+      }),
     });
   });
   vi.stubGlobal(
@@ -115,10 +151,18 @@ async function measure({
           setTimeout(
             () =>
               this.onmessage?.({
-                data: { type: "bytes", phase, workerId, bytes: 500, at },
+                data: { type: "bytes", phase, workerId, bytes: browserBytes, at },
               } as MessageEvent<WorkerEvent>),
             at,
           );
+          if (answered)
+            setTimeout(
+              () =>
+                this.onmessage?.({
+                  data: { type: "uploaded", workerId, bytes: answered },
+                } as MessageEvent<WorkerEvent>),
+              at,
+            );
         }
       }
       terminate() {}
@@ -138,7 +182,7 @@ async function measure({
           loadedLatency: false,
         },
         download: { workers: 2, maxBytes: maxBytes ?? null },
-        upload: { workers: 2, transport: "xhr-chunked", maxBytes: maxBytes ?? null },
+        upload: { workers: 2, transport, maxBytes: maxBytes ?? null },
         latency: { idleRequests: idleSamples?.length ?? 1, reachabilityCheck: false },
       },
       result: { includeRawSamples: true },
@@ -147,7 +191,7 @@ async function measure({
       capabilities: {
         xhrUpload: true,
         workers: true,
-        fetchRequestStreaming: false,
+        fetchRequestStreaming: transport === "fetch-stream",
         fetchResponseStreaming: true,
         abortController: true,
       },
@@ -162,17 +206,17 @@ async function measure({
   expect(ids.size).toBe(1);
   expect([...ids][0]).toMatch(/^[\w-]{21}[AQgw]$/);
   expect(times).toEqual([...times].sort((a, b) => a - b));
-  return { polls, pollTimes, ...result };
+  return { polls, pollTimes, puts, ...result };
 }
 
 it("uses the server clock across ports and resets the error streak on success", async () => {
   expect(await measure({ errors: [3, 4, 6, 7] })).toMatchObject({
     ok: true,
     result: {
-      upload: { bitsPerSecond: 10000 },
+      upload: { bitsPerSecond: 1_000_000 },
       diagnostics: {
         stopReason: { download: null, upload: "stable" },
-        variability: { download: null, upload: { cv: 0, variable: false } },
+        variability: { download: null, upload: { variable: false } },
         uploadCounting: "server",
         uploadCountingFallback: null,
       },
@@ -181,15 +225,16 @@ it("uses the server clock across ports and resets the error streak on success", 
 });
 
 it("switches the whole measurement to worker counts after three consecutive 404s", async () => {
-  expect(await measure({ errors: [14, 15, 16] })).toMatchObject({
+  expect(
+    await measure({ phase: "download", errors: [14, 15, 16], idleRttMs: 40 }),
+  ).toMatchObject({
     ok: true,
     polls: 16,
     result: {
-      upload: { bitsPerSecond: 16000, bytesTransferred: 10000 },
       diagnostics: {
-        uploadCounting: "client",
-        uploadCountingFallback: { reason: "http-error", status: 404, atMs: 4001 },
-        stopReason: { upload: "stable" },
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "http-error", status: 404, atMs: 4001 },
+        stopReason: { download: "stable" },
       },
     },
   });
@@ -211,29 +256,112 @@ it("waits for worker progress and tolerates startup 404s until the sink reads it
   });
 });
 
-it("falls back after 3000 ms without a first receipt", async () => {
-  expect(await measure({ progressMs: 900, sinkMs: 5000 })).toMatchObject({
-    pollTimes: [1150, 1400, 1650, 1900, 2150, 2400, 2650, 2900, 3150, 3400, 3650],
+it("falls back after the warmup plus eight RTTs without a first receipt", async () => {
+  expect(
+    await measure({ phase: "download", progressMs: 900, sinkMs: 5000, idleRttMs: 40 }),
+  ).toMatchObject({
+    pollTimes: [
+      1150, 1400, 1650, 1900, 2150, 2400, 2650, 2900, 3150, 3400, 3650, 3900, 4150,
+    ],
     ok: true,
     result: {
       diagnostics: {
-        uploadCounting: "client",
-        uploadReceiptsStartMs: null,
-        uploadCountingFallback: { reason: "no-first-receipt", atMs: 3900 },
+        downloadCounting: "client",
+        downloadReceiptsStartMs: null,
+        downloadCountingFallback: { reason: "no-first-receipt", atMs: 4220 },
       },
     },
   });
 });
 
-it("allows eight idle RTTs for the first receipt on long paths", async () => {
-  expect(await measure({ sinkMs: 4700, idleRttMs: 600 })).toMatchObject({
+// Whether an upload whose receipts gave out is slow comes from what the server
+// confirmed: receipts across two readings, else answered requests' bodies.
+it.each([
+  ["receipts at 1 Gbit/s", { errors: [3, 4, 5], scale: 100_000 }],
+  ["answered requests at 16 Mbit/s", { sinkMs: 5000, answered: 1_000_000 }],
+] satisfies [string, Parameters<typeof measure>[0]][])(
+  "falls back to browser counts on a fast upload: %s",
+  async (_, options) => {
+    expect(await measure({ progressMs: 900, ...options })).toMatchObject({
+      ok: true,
+      result: {
+        diagnostics: {
+          uploadCounting: "client",
+          uploadCountingFallback: { reason: expect.any(String) },
+        },
+      },
+    });
+  },
+);
+
+it.each([
+  ["receipts at 10 kbit/s", { errors: [3, 4, 5], scale: 1 }],
+  ["answered requests at 16 kbit/s", { sinkMs: 5000, answered: 1000 }],
+] satisfies [string, Parameters<typeof measure>[0]][])(
+  "reports no rate for a slow upload: %s",
+  async (_, options) => {
+    expect(await measure({ progressMs: 900, ...options })).toMatchObject({
+      ok: false,
+      error: { code: "upload-failed" },
+    });
+  },
+);
+
+it("trusts receipts as evidence only once they carried a block", async () => {
+  // Two readings at 5 Mbit/s, 150 kB apart: too few to outrank answered bodies
+  // at 16 kbit/s, so the upload counts as slow.
+  expect(
+    await measure({ progressMs: 900, errors: [3, 4, 5], scale: 500, answered: 1000 }),
+  ).toMatchObject({ ok: false, error: { code: "upload-failed" } });
+});
+
+it("reports no upload rather than browser counts when its receipts never arrive", async () => {
+  expect(await measure({ progressMs: 900, sinkMs: 5000 })).toMatchObject({
+    ok: false,
+    error: {
+      code: "upload-failed",
+      message: "Couldn't measure your upload speed reliably on this connection.",
+      cause: { cause: expect.stringContaining("(no-first-receipt)") },
+    },
+  });
+});
+
+it("doesn't retry a streaming upload over XHR when only its receipts failed", async () => {
+  expect(
+    await measure({ progressMs: 900, sinkMs: 5000, transport: "fetch-stream" }),
+  ).toMatchObject({
+    ok: false,
+    puts: 0,
+    error: {
+      code: "upload-failed",
+      message: "Couldn't measure your upload speed reliably on this connection.",
+      cause: { cause: expect.stringContaining("(no-first-receipt)") },
+    },
+  });
+});
+
+it("keeps an upload's measured server bins when its receipts stop, and says why", async () => {
+  expect(await measure({ errors: [15, 16, 17] })).toMatchObject({
     ok: true,
-    result: { diagnostics: { uploadCounting: "server", uploadReceiptsStartMs: 4751 } },
+    polls: 17,
+    result: {
+      diagnostics: {
+        uploadCounting: "server",
+        uploadCountingFallback: { reason: "http-error", status: 404 },
+      },
+    },
+  });
+});
+
+it("allows the warmup plus eight idle RTTs for the first receipt on long paths", async () => {
+  expect(await measure({ sinkMs: 7700, idleRttMs: 600 })).toMatchObject({
+    ok: true,
+    result: { diagnostics: { uploadCounting: "server", uploadReceiptsStartMs: 7751 } },
   });
 });
 
 it("keeps server counting when each receipt takes two seconds on a satellite link", async () => {
-  expect(await measure({ delayMs: 2000, idleRttMs: 600 })).toMatchObject({
+  expect(await measure({ delayMs: 2000, idleRttMs: 600, scale: 1000 })).toMatchObject({
     ok: true,
     result: {
       diagnostics: {
@@ -247,47 +375,63 @@ it("keeps server counting when each receipt takes two seconds on a satellite lin
 
 it("reports a dead endpoint at the first receipt deadline", async () => {
   expect(
-    await measure({ errors: [1, 2], failure: "timeout", idleRttMs: 600 }),
+    await measure({
+      phase: "download",
+      errors: [1, 2, 3],
+      failure: "timeout",
+      idleRttMs: 600,
+    }),
   ).toMatchObject({
     ok: true,
     result: {
       diagnostics: {
-        uploadCounting: "client",
-        uploadCountingFallback: { reason: "no-first-receipt", atMs: 4801 },
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "no-first-receipt", atMs: 7801 },
       },
     },
   });
 });
 
-it("allows six idle round trips for each poll after the first success", async () => {
+it("lets one late poll run for three six-RTT timeouts before failing", async () => {
   expect(
-    await measure({ errors: [2, 3, 4], failure: "timeout", idleRttMs: 400 }),
+    await measure({
+      phase: "download",
+      errors: [2, 3, 4],
+      failure: "timeout",
+      idleRttMs: 400,
+    }),
   ).toMatchObject({
     ok: true,
-    polls: 4,
+    polls: 2,
     result: {
       diagnostics: {
-        uploadCounting: "client",
-        uploadCountingFallback: { reason: "timeout", atMs: 7701 },
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "timeout", atMs: 7701 },
       },
     },
   });
 });
 
 it.each([
-  [429, { reason: "http-429", status: 429, atMs: 1001 }],
-  ["network", { reason: "network", atMs: 1001 }],
-  ["invalid", { reason: "invalid-receipt", atMs: 1001 }],
-  ["timeout", { reason: "timeout", atMs: 6501 }],
+  [429, { reason: "http-429", status: 429, atMs: 1001 }, 4],
+  ["network", { reason: "network", atMs: 1001 }, 4],
+  ["invalid", { reason: "invalid-receipt", atMs: 1001 }, 4],
+  // One poll that outlasts three timeouts fails as three would.
+  ["timeout", { reason: "timeout", atMs: 6501 }, 2],
 ] as const)(
   "reports the third consecutive %s failure after a receipt",
-  async (failure, fallback) => {
-    const outcome = await measure({ errors: [2, 3, 4], failure });
+  async (failure, fallback, polls) => {
+    const outcome = await measure({
+      phase: "download",
+      errors: [2, 3, 4],
+      failure,
+      idleRttMs: 40,
+    });
     expect(outcome).toMatchObject({
       ok: true,
-      polls: 4,
+      polls,
       result: {
-        diagnostics: { uploadCounting: "client", uploadCountingFallback: fallback },
+        diagnostics: { downloadCounting: "client", downloadCountingFallback: fallback },
       },
     });
   },
@@ -323,10 +467,66 @@ it("counts downloads from receipts, and only in-order counts move the window end
   // A short read as the window opens: upload receipts count in-order bytes,
   // so the window start moves past it. Download receipts include SACKed data,
   // so a short read is real and the window keeps its first reading.
-  const upload = await measure({ holdAt: 13 });
+  const upload = await measure({ holdAt: 13, scale: 1000 });
   const held = await measure({ phase: "download", idleRttMs: 40, holdAt: 13 });
-  expect(upload.ok && upload.result.upload?.bitsPerSecond).toBe(10000);
+  expect(upload.ok && upload.result.upload?.bitsPerSecond).toBe(10_000_000);
   expect(held.ok && held.result.download?.bitsPerSecond).toBeGreaterThan(10000);
+});
+
+it("reports no upload rate when its receipts carry under one block", async () => {
+  // At 10 kbit/s the whole upload counts a few kilobytes: lumps that size read 50% off.
+  expect(await measure({ scale: 1 })).toMatchObject({
+    ok: false,
+    error: {
+      code: "upload-failed",
+      message: "Couldn't measure your upload speed reliably on this connection.",
+      cause: { cause: expect.stringContaining("under 250000 bytes") },
+    },
+  });
+});
+
+it("counts a slow upload from its first receipt, moving no edge to a lump", async () => {
+  // At 1 Mbit/s a bin holds far less than one block: the rate runs from the
+  // phase's first receipt, not from the short read at the measured start.
+  const slow = await measure({ holdAt: 13 });
+  expect(slow.ok && slow.result.upload?.bitsPerSecond).toBe(1_000_000);
+});
+
+it("reports the download's retransmitted share after warmup from receipts that carry it", async () => {
+  // The warmup burst is left out.
+  const lossy = await measure({ phase: "download", idleRttMs: 40, resent: 10 });
+  expect(lossy.ok && lossy.result.diagnostics.loss).toEqual({
+    download: { retransmitRate: 0.01, basis: "server" },
+  });
+  const older = await measure({ phase: "download", idleRttMs: 40 });
+  expect(older.ok && older.result.diagnostics.loss).toEqual({ download: null });
+  // Browser counting reports none, even when receipts carried it before falling back.
+  const proxied = await measure({
+    phase: "download",
+    idleRttMs: 40,
+    resent: 10,
+    registered: 1,
+  });
+  expect(proxied.ok && proxied.result.diagnostics.loss).toEqual({ download: null });
+});
+
+it("falls back at once with the server's reason when it can't count the test", async () => {
+  expect(
+    await measure({ phase: "download", idleRttMs: 40, uncountedAt: 3 }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: {
+          reason: "server-uncounted",
+          detail: "shared-connection",
+          atMs: 751,
+        },
+        loss: { download: null },
+      },
+    },
+  });
 });
 
 it("falls back to browser download counts with a reason", async () => {
@@ -338,10 +538,27 @@ it("falls back to browser download counts with a reason", async () => {
       diagnostics: {
         downloadCounting: "client",
         downloadReceiptsStartMs: null,
-        downloadCountingFallback: { reason: "no-first-receipt", atMs: 3900 },
+        downloadCountingFallback: { reason: "no-first-receipt", atMs: 4220 },
         measurementBasis: { download: expect.not.stringContaining("receipts") },
       },
     },
+  });
+});
+
+it("reports no download rate when receipts never came on a slow line", async () => {
+  // Browser counts read 22% high on a 0.25 Mbit/s download: no fallback to them.
+  const slow = await measure({
+    phase: "download",
+    idleRttMs: 40,
+    progressMs: 900,
+    sinkMs: 5000,
+    browserBytes: 500,
+  });
+  expect(slow.ok).toBe(false);
+  expect(!slow.ok && slow.error).toMatchObject({
+    code: "download-failed",
+    message: "Couldn't measure your download speed reliably on this connection.",
+    cause: { cause: expect.stringContaining("no-first-receipt") },
   });
 });
 
@@ -415,28 +632,120 @@ it("falls back when download receipts stop bringing new readings", async () => {
   });
 });
 
-it.each([20, 35.9])(
-  "skips download polls for a minimum of %f ms despite a higher median",
-  async (min) => {
-    expect(
-      await measure({ phase: "download", idleSamples: [60, min, 70] }),
-    ).toMatchObject({
+it.each([
+  [[20, 25, 30], 25],
+  [[30, 35.9, 33], 33],
+])(
+  "skips download polls on a short path (idle %j ms, median %f)",
+  async (idle, median) => {
+    expect(await measure({ phase: "download", idleSamples: idle })).toMatchObject({
       ok: true,
       polls: 0,
       result: {
+        latency: { idle: { medianMs: expect.closeTo(median) } },
         diagnostics: {
           downloadCounting: "client",
           downloadCountingFallback: { reason: "short-path", atMs: 0 },
-          proxy: {
-            browserMinRttMs: expect.closeTo(min),
-            serverRttMs: null,
-            detected: false,
-          },
         },
       },
     });
   },
 );
+
+it("counts on the server when jitter drags only the minimum under 36 ms", async () => {
+  expect(await measure({ phase: "download", idleSamples: [60, 35, 45] })).toMatchObject(
+    {
+      ok: true,
+      result: {
+        diagnostics: {
+          downloadCounting: "server",
+          downloadCountingFallback: null,
+          proxy: { browserMinRttMs: 35, detected: false },
+        },
+      },
+    },
+  );
+});
+
+// The proxy check reads the median idle RTT, as the short-path gate does, but
+// only calls it a proxy when even the fastest probe took 36 ms: below that,
+// HTTP time alone can open the gap on a direct path, so it counts in the
+// browser as on a short path.
+it.each([
+  [
+    "a direct path whose HTTP probes are slow (fast line)",
+    [12, 38, 40, 41, 44],
+    3,
+    200_000,
+  ],
+  [
+    "a direct path whose HTTP probes are slow (slow line)",
+    [12, 38, 40, 41, 44],
+    3,
+    10_000,
+  ],
+  [
+    "a proxy on a jittery path whose fastest probe is under 36 ms",
+    [30, 48, 60],
+    10,
+    200_000,
+  ],
+] satisfies [string, number[], number, number][])(
+  "counts %s in the browser as a short path",
+  async (_, idleSamples, minRttMs, browserBytes) => {
+    const result = await measure({
+      phase: "download",
+      idleSamples,
+      minRttMs,
+      browserBytes,
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      result: {
+        diagnostics: {
+          downloadCounting: "client",
+          downloadCountingFallback: { reason: "short-path" },
+          proxy: { serverRttMs: minRttMs, detected: false },
+        },
+      },
+    });
+    expect(result.ok && result.result.download?.bitsPerSecond).toBeGreaterThan(0);
+  },
+);
+
+it("suspects a proxy on a jittery path whose fastest probe took 36 ms or more", async () => {
+  expect(
+    await measure({ phase: "download", idleSamples: [37, 48, 60], minRttMs: 0.2 }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "proxy-suspected" },
+        proxy: { browserMinRttMs: 37, serverRttMs: 0.2, detected: true },
+      },
+    },
+  });
+});
+
+it("keeps server counting on a satellite-like path whose server RTT matches", async () => {
+  expect(
+    await measure({
+      phase: "download",
+      idleSamples: [39, 46, 47, 48, 53],
+      minRttMs: 36,
+    }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "server",
+        downloadCountingFallback: null,
+        proxy: { serverRttMs: 36, detected: false },
+      },
+    },
+  });
+});
 
 it("counts downloads in the browser when idle latency was not measured", async () => {
   expect(await measure({ phase: "download" })).toMatchObject({
@@ -490,7 +799,7 @@ it("switches a proxied download to worker counts on the first receipt", async ()
   ).toMatchObject({
     polls: 1,
     result: {
-      download: { bitsPerSecond: 16000 },
+      download: { bitsPerSecond: 6_400_000 },
       diagnostics: {
         downloadCounting: "client",
         downloadCountingFallback: { reason: "proxy-suspected", atMs: 251 },
@@ -519,11 +828,11 @@ it.each([
 
 it.each([
   [3468, false],
-  [16_003_900, false],
-  [16_003_901, true],
+  [19_116_100, false],
+  [19_116_101, true],
 ] as const)("checks old sink lead of %i bytes after warmup", async (lead, detected) => {
-  // At the first warm receipt, workers have 7000 bytes and the server has 3900 plus lead.
-  // At 2000 B/s and 40 ms, 4.6 BDP is 368 bytes and the limit is 16,000,800.
+  // At the first warm receipt, workers have 2,800,000 bytes and the server has 3900
+  // plus lead. At 800 B/ms and 40 ms, 10 BDP is 320,000 bytes and the limit is 16,320,000.
   const result = await measure({ phase: "download", idleRttMs: 40, lead });
   expect(result).toMatchObject({
     result: {
