@@ -5,6 +5,6 @@
     "packages/core/src/sampling/windows.ts": "c47bf71eee0741957a5c1e409cd0d57e1826c68d121678667add74a9ba9e323e",
     "packages/core/src/sampling/sampleCollector.ts": "d7ce63304597546adae909107f3ce12f01703fadd7c4885b2af0fb351808d959",
     "packages/core/src/latency/latencyProbe.ts": "254308618991a7c19ae62cabe6c42450eefce7de6335d6de1c6b950eecd785de",
-    "packages/core/src/results/bufferbloat.ts": "98516ff0bc3f97497878bb1310589e07d7aed7d25413705f46027961c12658df"
+    "packages/core/src/results/bufferbloat.ts": "7f8954864267f5f8df63a4cb0ab63fa32e0a91b3f6e420f67587827fd9e0da95"
   }
 }
