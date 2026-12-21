@@ -1,6 +1,37 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-21
+
+### What changed for users
+
+- Test length: on lines with up to 50 ms of delay the median test takes 10.5 s and at most about 15 s; longer-delay lines take a median of 13 to 15 s and at most about 27 s.
+- The production server defaults to plain HTTP/1.1, with HTTP/2 over HTTPS supported.
+- Downloads and uploads are counted at the server where it can be verified, so receiver holdback after loss no longer skews long, lossy paths. Short paths and suspected TCP proxies use the browser's count.
+- Uploads use PUT, with POST for the whole test when a server refuses PUT.
+- Tab memory on slow devices fell: on a slowed desktop client, ordinary lines peak at about 110 to 135 MB above the idle page, down from 130 to 680 MB in 0.6.0.
+
+### Accuracy on the test farm (final build, 3 repeats per cell)
+
+- Plain HTTP/1.1: 64 of 72 cells within 5% of the line, plus 2 loss-limited cells within the matched-iperf3 rule.
+- Held-out set (24 lines not used for tuning): 42 of 44 within 5%, plus 1 loss-limited; 1 failing (500 Mbit/s, 300 ms upload: -46.6%, -15.5% and -23.5%). Cellular- and satellite-style lines are reported separately as variable-rate lines.
+- HTTPS/HTTP/2: 59 of 72 within 5%, plus 6 loss-limited.
+- Test time on lines with up to 50 ms of delay: median 10.5 s, maximum 15.1 s; above 50 ms: median 13.4 s, maximum 26.8 s (HTTP/1.1 and held-out). HTTP/2: median 10.5 s and 15.3 s, maximum 14.7 s and 25.7 s.
+
+### Known limits
+
+- Uploads on long fast paths and satellite-style paths read low: 1000/200 about 5% to 7% low, and 50 Mbit/s with 600 ms of delay about 59% low (iperf3 with the same 24 streams reads 35% low).
+- Uploads with delay at 5 and 10 Gbit/s read low over HTTP/1.1: about 6% at 5 Gbit/s and 24% at 10 Gbit/s with 20 ms. Chromium's HTTP/2 uploads top out near 4.5 Gbit/s.
+- Variable-rate lines (Wi-Fi, cellular, satellite) are phase-dependent: a window shorter than the line's rate cycle reads the part of the cycle it lands on. The varied note shows the range when the measured bins vary, but a repeat that under-reads can come without the note.
+- In HTTPS/HTTP/2 mode downloads are counted by the browser; on lines with long delay and loss recovery a result can read high by up to about 10%. Plain HTTP/1.1 mode counts on the server and doesn't have this. Server counting over TLS is planned for the next version.
+- Long-delay gigabit-class downloads still use more memory: a 300 Mbit/s download at 200 ms adds about 240 MB on a slowed desktop client, mostly download buffering in the renderer.
+- Many users behind one shared public IPv4 address (carrier-grade NAT) share the server's per-address download-counting limits: about 6 tests starting at once, or about 25 tests within two minutes (closed connections stay counted until the test expires). Tests past that fall back to browser counting; they never get a wrong number.
+- The widget's animations repaint every frame. On a throttled client the GPU process spends about 28% of a core on them. Reduced motion turns them off.
+- Firefox uploads read 20% to 36% low at 1 Gbit/s on a slow three-core CPU.
+- Real Safari (CFNetwork) and real phones are untested. WebKit was tested only as WPE and WebKitGTK on Linux; slow devices were emulated.
+- A comparison against other speed tests is not published for this release.
+- This release fixes a 0.6.0 measurement bug: download workers were not all ready when measurement started, so early readings missed some connections.
+
+### Changes
 
 - Downloads skip receipt polls below 36 ms minimum idle latency and switch to browser counts when a TCP proxy is suspected. See `diagnostics.downloadCountingFallback` and `diagnostics.proxy` for the reason and both RTTs. Upload counting stays unchanged.
 
@@ -17,20 +48,6 @@
 - `SpeedTestWidget` now accepts [`beforeStart`](docs/library/README.md#check-a-session-before-starting) to approve or decline each run. The check times out after 10 seconds by default. Set `beforeStartTimeoutMs` to change the limit.
 - XHR uploads use PUT instead of POST when one PUT succeeds before the workers start. WebKit on Linux (WPE and WebKitGTK) opens a new connection for every XHR POST, which read uploads 19.6%, 66.5% and 73.5% low on three long paths; with PUT the same paths read 0.1%, 2.0% and 5.7% low. If that first PUT fails in any way, the whole test uses POST, so POST-only servers keep working, one request slower to start. Upload endpoints should accept PUT and POST with the same body and list PUT in `Access-Control-Allow-Methods`. Diagnostics report `uploadMethod` and `uploadMethodFallback`. Real Safari (CFNetwork) is untested.
 - Set `targets.downloadReceipts` to count downloads at the server, SACKed data included, so data the receiver holds back after a loss no longer skews long, lossy paths. Diagnostics report `downloadCounting`, `downloadCountingFallback` and `downloadReceiptsStartMs`. Download requests carry `cometTest` in place of `cometRun`, and `UploadCountingFallback` is now `CountingFallback`.
-
-### Known limits
-
-- At 50 Mbit/s with 600 ms RTT, uploads read about 59% low. iperf3 with the same 24 streams reads 35% low there.
-- Over HTTP/1.1, uploads with 20 ms of delay read low at multi-gigabit rates: about 6% at 5 Gbit/s and 24% at 10 Gbit/s.
-- Chromium's HTTP/2 uploads top out near 4.5 Gbit/s. On the test farm, HTTP/2 read 32% low at 5 Gbit/s and 50% to 65% low at 10 Gbit/s.
-- Server download counting covers plain-HTTP pages only, so HTTPS and HTTP/2 pages count downloads in the browser. On long, lossy or variable paths these can read high: one 50 Mbit/s, 200 ms run read 11% high. The varied note shows the range when the rate varied.
-- On a slowed desktop client, ordinary lines stay under 150 MB of tab memory. A 300 Mbit/s, 200 ms download still adds about 240 MB, mostly download buffering in the renderer. Carrying several connections per worker is not in this release.
-- The widget's animations repaint every frame. On a throttled client the GPU process spends about 28% of a core on them. Reduced motion turns them off.
-- Firefox uploads read 20% to 36% low at 1 Gbit/s on a slow three-core CPU. A fetch-based Blob upload transport for such clients is not in this release.
-- Clients behind one carrier-grade NAT address share the server's per-address download registration limit. Downloads past it go uncounted, and the test falls back to browser counting.
-- Variable-rate lines (Wi-Fi, cellular, satellite) are phase-dependent: a measured window shorter than the line's rate cycle reads the part of the cycle it lands on. The varied note shows the range when the measured bins vary.
-- Real Safari (CFNetwork) is untested. WebKit was tested only as WPE and WebKitGTK on Linux.
-- A comparison against other speed tests is not published for this release yet.
 
 ## 0.6.0 - 2026-12-20
 

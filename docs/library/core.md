@@ -973,6 +973,10 @@ own measurement flow. Most apps never need them.
 
 ## Known limits
 
+- In HTTPS/HTTP/2 mode downloads are counted by the browser; on lines with long delay
+  and loss recovery a result can read high by up to about 10%. Plain HTTP/1.1 mode
+  counts on the server and doesn't have this. Server counting over TLS is planned for
+  the next version.
 - With the server's default 8 bulk ports, the first upload reading was about
   55% low on two lossy paths. Comet 0.6.0 reported 21.9 Mbit/s on a
   50 Mbit/s link with 80 ms RTT and 1% loss, and 122 Mbit/s on a
