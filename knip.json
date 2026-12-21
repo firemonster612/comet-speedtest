@@ -10,7 +10,7 @@
         "vitest-react-setup.ts",
         "workspace-vite-aliases.ts"
       ],
-      "ignoreBinaries": ["java"]
+      "ignoreBinaries": ["java", "openssl"]
     },
     "packages/core": {
       "entry": [
