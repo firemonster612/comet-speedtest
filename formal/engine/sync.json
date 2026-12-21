@@ -1,6 +1,6 @@
 {
   "coveredFiles": {
-    "packages/core/src/engine/SpeedTestEngine.ts": "169fb24d9b24b0282ee766e02809790fa7125a5a57daecc974340f0cf6d636ab",
+    "packages/core/src/engine/SpeedTestEngine.ts": "c6bcfee89d875cb29c357471844e7139b2ad6e41221bbda0952e41de61a2e4cb",
     "packages/core/src/engine/lifecycle.ts": "00890d43084f212f5543252e14213d28dd30e62c38b7f3fec79fff06a778b01e",
     "packages/core/src/engine/runHelpers.ts": "b1824eae5d86e57c2362f211db19eab8c5f4f1b60ec5b4b2836836b8e2fd28e4",
     "packages/core/src/engine/phases.ts": "0f242921b84355cfec2da86edf9ab3942e0f92327fbb58ecb61846d0411cfde7",
@@ -15,7 +15,7 @@
     "packages/core/src/sampling/steadyState.ts": "ac399d1c53a93a13879bfb46acddccc1eb9e94df7a0775884f762efb5cf78195",
     "packages/core/src/engine/workerStartup.ts": "baf7fc6d4a7baa56a0a765046c7a7f5bd578449c85b83d37425d86159dc12001",
     "packages/core/src/upload/uploadMethod.ts": "8be594a652e674ec40a0a1d2749283b13ef79dc3539eb1b23fbac7beb8437017",
-    "packages/core/src/engine/budget.ts": "b12299126207b535ade0c8c8620b5514656c20072193dae048830d2b8716f927",
+    "packages/core/src/engine/budget.ts": "4b8aecc959ad2ff86b21ffcbfbcec89b1f67dd35af3b0a9a43b588e0fc3c28bb",
     "packages/core/src/engine/downloadWave.ts": "d8e2c3f45bf79753fc8e5b2837aea874e2f8d26b4fd583ba461ab42d520632ad",
     "packages/core/src/engine/loadedLatency.ts": "f569235767158be8096177bd7b8b336ae0918124faf9b1983420ec6b4427a59b",
     "packages/core/src/sampling/variation.ts": "fc7201c728f4b2d553f47b748dde02fc8f1e3dd692b76f603feb4be55652ea6e",
