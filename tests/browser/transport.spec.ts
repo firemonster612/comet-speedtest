@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { uploadFixtureOrigin } from "./uploadFixture";
+import { tlsUploadFixtureOrigin, uploadFixtureOrigin } from "./uploadFixture";
 
 test("a blocked port leaves a completed, data-limited result with both notices", async ({
   page,
@@ -38,7 +38,11 @@ async function runUpload(
   page: Page,
   receiptBytes: (serverMs: number) => number,
   content: Record<string, string | undefined>,
-  { transport = "xhr-chunked", receiptsFailAfterMs = Infinity } = {},
+  {
+    transport = "xhr-chunked",
+    receiptsFailAfterMs = Infinity,
+    uploadOrigin = uploadFixtureOrigin,
+  } = {},
 ) {
   await page.route("**/comet.config.json", (route) =>
     route.fulfill({
@@ -46,7 +50,7 @@ async function runUpload(
         content,
         targets: {
           download: "/unused",
-          upload: uploadFixtureOrigin + "/speedtest/upload",
+          upload: uploadOrigin + "/speedtest/upload",
           uploadReceipts: "/receipts",
         },
         test: {
@@ -118,14 +122,28 @@ test("a fast upload whose sink stops mid-upload completes on browser counts", as
   );
 });
 
-test("a streaming upload that fails on HTTP/1.1 retries over XHR with receipts", async ({
-  page,
-  browserName,
-}) => {
-  test.skip(browserName !== "chromium", "only Chromium streams upload bodies");
-  await runUpload(page, () => 500_000, {}, { transport: "fetch-stream" });
-  await expect(page.locator('[data-comet="widget"]')).toHaveAttribute(
-    "data-status",
-    "complete",
-  );
+test.describe("HTTPS without HTTP/2", () => {
+  test.use({ ignoreHTTPSErrors: true });
+
+  test("a streaming upload that fails on HTTP/1.1 retries over XHR with receipts", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium streams upload bodies");
+    // Without Timing-Allow-Origin an HTTPS origin's protocol is unknown, so Comet
+    // plans HTTP/2 and streams; Chromium refuses a streaming body on HTTP/1.1.
+    await runUpload(
+      page,
+      () => 500_000,
+      {},
+      {
+        transport: "fetch-stream",
+        uploadOrigin: tlsUploadFixtureOrigin + "/no-tao",
+      },
+    );
+    await expect(page.locator('[data-comet="widget"]')).toHaveAttribute(
+      "data-status",
+      "complete",
+    );
+  });
 });
