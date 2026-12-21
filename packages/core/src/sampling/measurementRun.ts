@@ -103,6 +103,14 @@ export class MeasurementRun {
     return this.server ? sample : client;
   }
 
+  /**
+   * Server counts gave out after the last bin. The stop reason stays: it says
+   * why the phase ended, and the server bins decided that.
+   */
+  useClientCounts(): void {
+    this.server = false;
+  }
+
   private samples(): SpeedSample[] {
     return this.server ? this.receipts : this.collector.getSamples();
   }

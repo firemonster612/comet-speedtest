@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 
+import { normalizeConfig } from "../../config";
+import { MeasurementRun } from "../../sampling/measurementRun";
 import { createTestSpeedTest } from "../../testing";
 import type { WorkerCommand, WorkerEvent } from "../../workers/workerProtocol";
+import { Receipts } from "../receipts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -19,6 +22,7 @@ async function measure({
   sinkMs = 0,
   idleRttMs = 0,
   registered = 2,
+  freezeAfter,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -32,6 +36,8 @@ async function measure({
   idleRttMs?: number;
   /** Download requests the server reports registered; each worker makes one. */
   registered?: number;
+  /** From this poll on, the server repeats this poll's reading while time moves on. */
+  freezeAfter?: number;
 }) {
   vi.useFakeTimers();
   const ids = new Set<string | null>();
@@ -67,12 +73,13 @@ async function measure({
       if (failure === "invalid") return Response.json({ bytes: -1 });
       return new Response(null, { status: failure });
     }
-    const serverMs = 50_000 + polls * 240;
-    const bytes = polls * 300 - (polls === holdAt ? 250 : 0);
+    const reading = Math.min(polls, freezeAfter ?? Infinity);
+    const serverMs = 50_000 + reading * 240;
+    const bytes = reading * 300 - (reading === holdAt ? 250 : 0);
     return Response.json({
       bytes,
       serverMs,
-      nowMs: serverMs + 1,
+      nowMs: 50_000 + polls * 240 + 1,
       requests: registered,
     });
   });
@@ -331,6 +338,52 @@ it("falls back when the server registered fewer downloads than responded", async
       diagnostics: {
         downloadCounting: "client",
         downloadCountingFallback: { reason: "registration-mismatch", atMs: 251 },
+      },
+    },
+  });
+});
+
+it.each([
+  [2, "server"],
+  [1, "client"],
+])(
+  "checks at the end that a response after the last poll was registered (%i registered)",
+  async (registered, counting) => {
+    vi.useFakeTimers();
+    let requests = 1;
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(Response.json({ bytes: 100, serverMs: 10, nowMs: 11, requests })),
+    );
+    const { sampling } = normalizeConfig({
+      targets: { download: "/d", upload: "/u" },
+    }).test;
+    const run = new MeasurementRun("download", sampling, false, () => 0);
+    const receipts = new Receipts(run, "download", "https://probe.test/r", 0, 0);
+    const stop = new AbortController();
+    receipts.responded();
+    const polling = receipts.poll(stop.signal, 0);
+    await vi.advanceTimersByTimeAsync(300);
+    stop.abort();
+    await polling;
+    run.sample(0, (warmup) => receipts.sample(warmup));
+    // The second request responded after the last poll left.
+    receipts.responded();
+    requests = registered;
+    await receipts.confirm(new AbortController().signal, 0);
+    expect(run.finish().counting).toBe(counting);
+    if (counting === "client") {
+      expect(receipts.fallback()).toMatchObject({ reason: "registration-mismatch" });
+    }
+  },
+);
+
+it("falls back when download receipts stop bringing new readings", async () => {
+  expect(await measure({ phase: "download", freezeAfter: 4 })).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "stale-receipts" },
       },
     },
   });

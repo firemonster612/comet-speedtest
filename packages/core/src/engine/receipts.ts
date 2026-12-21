@@ -38,6 +38,10 @@ export class Receipts {
   // differences between the original server timestamps.
   private clockOffset = 0;
   private responses = 0;
+  /** Responses the latest accepted receipt covered. */
+  private checked = 0;
+  /** Download receipts in a row that repeated the last reading. */
+  private stale = 0;
 
   constructor(
     private readonly run: MeasurementRun,
@@ -126,6 +130,15 @@ export class Receipts {
           return;
         }
         this.errors = 0;
+        this.checked = responded;
+        // The server repeats its last reading when it can't take a new one
+        // (a starved CPU). Readings that stop arriving can't be trusted.
+        this.stale = previous?.serverMs === serverMs ? this.stale + 1 : 0;
+        if (this.phase === "download" && this.stale >= 3) {
+          const atMs = performance.now() - this.startedAt;
+          this.failure = { reason: "stale-receipts", atMs };
+          return;
+        }
         if (!this.baseline) {
           this.firstReceiptAt = performance.now();
           this.clockOffset = this.firstReceiptAt - nowMs;
@@ -153,6 +166,39 @@ export class Receipts {
         request.dispose();
       }
     }
+  }
+
+  /**
+   * At the end of a download phase. A response that arrived after the last
+   * poll left may belong to a request the server never registered, which
+   * would leave the last reading low, so one more receipt must cover every
+   * response. If it can't, or polling failed after the last bin, the phase
+   * counts in the browser.
+   */
+  async confirm(signal: AbortSignal, idleRttMs: number): Promise<void> {
+    if (this.phase !== "download" || !this.latest || signal.aborted) return;
+    const responded = this.responses;
+    if (!this.failed && responded > this.checked) {
+      const timeoutMs = Math.max(2000, Math.ceil(6 * idleRttMs));
+      const request = composeAbortSignal({ signal, timeoutMs });
+      let response: Response | undefined;
+      try {
+        response = await fetch(this.url, { signal: request.signal, cache: "no-store" });
+        const { requests } = (await response.json()) as Receipt;
+        if (!response.ok || !Number.isSafeInteger(requests))
+          throw new Error("Invalid receipt");
+        if (requests! < responded) {
+          const atMs = performance.now() - this.startedAt;
+          this.failure = { reason: "registration-mismatch", atMs };
+        }
+      } catch {
+        const atMs = performance.now() - this.startedAt;
+        this.failure = pollFailure(response, request.signal.aborted, atMs);
+      } finally {
+        request.dispose();
+      }
+    }
+    if (this.failed) this.run.useClientCounts();
   }
 
   // A missed poll extends the next bin. Never invent a zero-duration rate
