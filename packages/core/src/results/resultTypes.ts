@@ -117,8 +117,12 @@ export interface CountingFallback {
     /** The server registered fewer download requests than had responded. */
     | "registration-mismatch"
     /** Three download receipts in a row brought no new reading. */
-    | "stale-receipts";
+    | "stale-receipts"
+    /** The server said it can't count this test; `detail` gives its reason. */
+    | "server-uncounted";
   status?: number;
+  /** The server's reason, such as `shared-connection`, with `server-uncounted`. */
+  detail?: string;
   /** Elapsed from phase start to the switch to browser counting. */
   atMs: number;
 }
@@ -148,6 +152,16 @@ export interface SpeedTestDiagnostics {
   downloadCountingFallback?: CountingFallback | null;
   /** Elapsed from download phase start to the first successful receipt. */
   downloadReceiptsStartMs: number | null;
+  /**
+   * Loss while the download filled the line: the share of segments the
+   * server resent after warmup, less resends the receiver already had, from
+   * download receipts. A full bottleneck queue drops packets even on a healthy
+   * line, so this is not the idle line's loss. `null` without server
+   * counting or a server that reports it.
+   */
+  loss: {
+    download: { retransmitRate: number; basis: "server" } | null;
+  };
   uploadCounting: "server" | "client";
   /** Null unless a configured receipt endpoint gave way to browser counts. */
   uploadCountingFallback?: CountingFallback | null;

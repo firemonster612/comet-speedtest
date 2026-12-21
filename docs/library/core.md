@@ -612,10 +612,20 @@ fetch-stream again.
     `upload-failed` error naming the reason.
   - `registration-mismatch` means a download receipt reported fewer
     registered requests than had responded, so the server missed a download.
+  - `server-uncounted` means the server answered that it can't count this
+    test. `detail` gives its reason, for example `shared-connection` when
+    another test downloaded on the same HTTP/2 connection.
   - `stale-receipts` means three download receipts in a row repeated the
     server's last reading, so its count had stopped advancing.
 - `downloadReceiptsStartMs` and `uploadReceiptsStartMs` measure time from
   phase start to the first successful receipt, or `null` if none arrived.
+- `loss.download` is `{ retransmitRate, basis: "server" }` when download
+  receipts counted the phase and reported TCP segment counters: the share of
+  segments the server resent after warmup, less resends the receiver already
+  had. It is loss while the download filled the line, and on a shaped test
+  rig it tracked the bottleneck's drops within 10%. Most of it is the
+  bottleneck queue overflowing under the test's own load, which happens on a
+  healthy line too, so it is not the idle line's loss. `null` otherwise.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.

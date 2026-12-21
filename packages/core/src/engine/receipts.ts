@@ -33,6 +33,22 @@ interface Receipt {
   minRttMs?: number;
   /** Download receipts: requests the server registered for this test. */
   requests?: number;
+  /**
+   * Download receipts: TCP segments the server sent, resent, and resent
+   * although the receiver already had them (D-SACK).
+   */
+  segsOut?: number;
+  segsRetrans?: number;
+  dsackDups?: number;
+}
+
+/** A receipt whose TCP segment counters can be compared. */
+function lossCounters(receipt: Receipt | undefined) {
+  if (!receipt) return undefined;
+  const { segsOut, segsRetrans, dsackDups } = receipt;
+  return [segsOut, segsRetrans, dsackDups].every(Number.isSafeInteger)
+    ? { sent: segsOut!, lost: segsRetrans! - dsackDups! }
+    : undefined;
 }
 
 const pollMs = 250;
@@ -57,6 +73,8 @@ export class Receipts {
   private checked = 0;
   /** Download receipts in a row that repeated the last reading. */
   private stale = 0;
+  /** The first receipt after warmup: where the retransmit rate starts. */
+  private warmReceipt?: Receipt;
 
   constructor(
     private readonly run: MeasurementRun,
@@ -152,6 +170,10 @@ export class Receipts {
           signal: request.signal,
           cache: "no-store",
         });
+        if (response.status === 409) {
+          this.failure = await uncounted(response, this.startedAt);
+          return;
+        }
         if (!response.ok) throw new Error("Receipt unavailable");
         const receipt: Receipt = await response.json();
         if (this.failed || request.signal.aborted) return;
@@ -196,6 +218,7 @@ export class Receipts {
         const at = serverMs + this.clockOffset;
         const warm = this.warmAt;
         this.latest = receipt;
+        if (at >= warm) this.warmReceipt ??= receipt;
         this.checkProxy(receipt, at >= warm);
         if (this.failure) return;
         if (at >= this.run.workerStart) {
@@ -235,6 +258,10 @@ export class Receipts {
       let response: Response | undefined;
       try {
         response = await fetch(this.url, { signal: request.signal, cache: "no-store" });
+        if (response.status === 409) {
+          this.failure = await uncounted(response, this.startedAt);
+          return this.run.useClientCounts();
+        }
         const receipt: Receipt = await response.json();
         const { requests } = receipt;
         if (!response.ok || !Number.isSafeInteger(requests))
@@ -279,6 +306,19 @@ export class Receipts {
       : null;
   }
 
+  /**
+   * Share of the download's segments lost after warmup: segments the server
+   * resent, less those the receiver reported it already had, over segments
+   * sent. A full bottleneck queue drops packets too, so this is loss while
+   * the download filled the line, not the idle line's loss.
+   */
+  retransmitRate(): number | null {
+    const start = lossCounters(this.warmReceipt);
+    const end = lossCounters(this.latest);
+    if (!start || !end || end.sent <= start.sent) return null;
+    return Math.max(0, end.lost - start.lost) / (end.sent - start.sent);
+  }
+
   // A missed poll extends the next bin. Never invent a zero-duration rate
   // or subtract a browser counter from a server counter.
   sample(warmup: boolean): SpeedSample | null {
@@ -299,6 +339,20 @@ export class Receipts {
       workerBreakdown: [],
     };
   }
+}
+
+/** A server that can't count this test answers 409 `{"uncounted": reason}`. */
+async function uncounted(
+  response: Response,
+  startedAt: number,
+): Promise<CountingFallback> {
+  const body: unknown = await response.json().catch(() => null);
+  const detail = (body as { uncounted?: unknown } | null)?.uncounted;
+  return {
+    reason: "server-uncounted",
+    ...(typeof detail === "string" && /^[a-z-]{1,32}$/.test(detail) && { detail }),
+    atMs: performance.now() - startedAt,
+  };
 }
 
 function pollFailure(

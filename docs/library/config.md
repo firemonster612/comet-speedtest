@@ -340,7 +340,16 @@ Register a request before sending its response. If a receipt reports fewer
 requests than had responded before Comet sent the poll, the server missed a
 download and would count low, so Comet switches to browser counts with
 `registration-mismatch`. When responses arrived after the last poll, Comet
-polls once more as the phase ends, so every response is checked.
+polls once more as the phase ends, so every response is checked. A server
+that can't count a test answers 409 with `{"uncounted": REASON}`, where
+REASON is up to 32 lowercase letters and hyphens. Comet switches to browser
+counts at once and reports the reason.
+
+Download receipts can also carry `segsOut`, `segsRetrans` and `dsackDups`:
+the TCP segments the server sent and resent on the test's connections, and
+the resends the receiver reported it already had (D-SACK). Comet reports
+(`segsRetrans` − `dsackDups`) ÷ `segsOut` after warmup as
+`diagnostics.loss.download`.
 
 Count what reached the client's sockets on every download origin: bytes the
 client acknowledged in order plus data it acknowledged selectively (SACK).
@@ -350,6 +359,11 @@ wire, then catch up in a burst. On long, lossy paths that burst can land
 inside the measured window. A server count that includes SACKed data does
 not wait for the gap, so Comet uses fixed window ends for it. Browser counts
 keep the window-edge shift that moves each end past held-back data.
+
+Over HTTPS, report payload bytes: remove TLS record and HTTP/2 frame
+overhead, and keep receipt polls and latency probes off the connections the
+count reads. Count no test whose HTTP/2 connection also carried another
+test's downloads.
 
 NetPulse reads these counters from the kernel's `tcp_info` for each
 registered connection. Without the endpoint, or when it falls back,

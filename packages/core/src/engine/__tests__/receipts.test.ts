@@ -30,6 +30,8 @@ async function measure({
   transport = "xhr-chunked",
   scale = 1,
   browserBytes = phase === "download" ? 200_000 : 500,
+  uncountedAt,
+  resent,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -54,6 +56,14 @@ async function measure({
   scale?: number;
   /** Bytes each worker reports every 500 ms: downloads default to 6.4 Mbit/s. */
   browserBytes?: number;
+  /** From this poll on, the server can't count the test: another test shares its connection. */
+  uncountedAt?: number;
+  /**
+   * Each reading also reports 1,000 segments sent per poll and this many lost,
+   * plus 2 resent needlessly (D-SACK) and a burst of 5,000 resent at the
+   * second poll, in warmup.
+   */
+  resent?: number;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -98,6 +108,9 @@ async function measure({
       if (failure === "invalid") return Response.json({ bytes: -1 });
       return new Response(null, { status: failure });
     }
+    if (uncountedAt !== undefined && polls >= uncountedAt) {
+      return Response.json({ uncounted: "shared-connection" }, { status: 409 });
+    }
     const reading = Math.min(polls, freezeAfter ?? Infinity);
     const serverMs = 50_000 + reading * 240;
     const bytes = (reading * 300 - (reading === holdAt ? 250 : 0)) * scale;
@@ -107,6 +120,11 @@ async function measure({
       serverMs,
       nowMs: 50_000 + polls * 240 + 1,
       requests: registered,
+      ...(resent !== undefined && {
+        segsOut: reading * 1000,
+        segsRetrans: reading * (resent + 2) + (reading >= 2 ? 5000 : 0),
+        dsackDups: reading * 2,
+      }),
     });
   });
   vi.stubGlobal(
@@ -398,6 +416,43 @@ it("counts a slow upload from its first receipt, moving no edge to a lump", asyn
   // phase's first receipt, not from the short read at the measured start.
   const slow = await measure({ holdAt: 13 });
   expect(slow.ok && slow.result.upload?.bitsPerSecond).toBe(10000);
+});
+
+it("reports the download's retransmitted share after warmup from receipts that carry it", async () => {
+  // The warmup burst is left out.
+  const lossy = await measure({ phase: "download", idleRttMs: 40, resent: 10 });
+  expect(lossy.ok && lossy.result.diagnostics.loss).toEqual({
+    download: { retransmitRate: 0.01, basis: "server" },
+  });
+  const older = await measure({ phase: "download", idleRttMs: 40 });
+  expect(older.ok && older.result.diagnostics.loss).toEqual({ download: null });
+  // Browser counting reports none, even when receipts carried it before falling back.
+  const proxied = await measure({
+    phase: "download",
+    idleRttMs: 40,
+    resent: 10,
+    registered: 1,
+  });
+  expect(proxied.ok && proxied.result.diagnostics.loss).toEqual({ download: null });
+});
+
+it("falls back at once with the server's reason when it can't count the test", async () => {
+  expect(
+    await measure({ phase: "download", idleRttMs: 40, uncountedAt: 3 }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: {
+          reason: "server-uncounted",
+          detail: "shared-connection",
+          atMs: 751,
+        },
+        loss: { download: null },
+      },
+    },
+  });
 });
 
 it("falls back to browser download counts with a reason", async () => {

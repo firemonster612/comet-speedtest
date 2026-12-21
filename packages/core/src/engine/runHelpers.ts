@@ -58,6 +58,7 @@ export function createRunDiagnostics(input: {
     downloadCounting: "client",
     downloadCountingFallback: null,
     downloadReceiptsStartMs: null,
+    loss: { download: null },
     uploadCounting: "client",
     uploadCountingFallback: null,
     uploadReceiptsStartMs: null,
@@ -276,6 +277,10 @@ export function recordPhase(
     diagnostics.downloadCounting = counting;
     diagnostics.downloadCountingFallback = fallback;
     diagnostics.downloadReceiptsStartMs = startMs;
+    // Only a phase the receipts counted has a server loss reading.
+    const rate = counting === "server" ? result.retransmitRate : null;
+    diagnostics.loss.download =
+      rate == null ? null : { retransmitRate: rate, basis: "server" };
   } else {
     diagnostics.uploadCounting = counting;
     diagnostics.uploadCountingFallback = fallback;
