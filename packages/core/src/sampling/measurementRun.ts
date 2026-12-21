@@ -21,6 +21,9 @@ export function holdbackSpanMs(idleRttMs: number): number {
   return Math.max(500, Math.ceil(3 * idleRttMs));
 }
 
+/** Satellite lines hold one rate for a few seconds at a time. */
+const steadySpanMs = 4000;
+
 export class MeasurementRun {
   private readonly collector: SampleCollector;
   private readonly clientRate: ArrivalRate;
@@ -104,7 +107,8 @@ export class MeasurementRun {
       this.receipts.push(sample);
     }
     const cap =
-      capped || (this.extendedAt === null && at - this.startedAt >= this.sampling.capMs);
+      capped ||
+      (this.extendedAt === null && at - this.startedAt >= this.sampling.capMs);
     // A very short byte-limited transfer may end before two polls.
     if (
       (cap || limitReached) &&
@@ -114,8 +118,13 @@ export class MeasurementRun {
     }
     let assessment =
       !this.falling && sample ? assessRates(this.samples(), this.sampling) : null;
-    // A flat slice of a line whose rate steps is not a stable line.
-    if (assessment === "stable" && warmupLevel(this.samples(), this.rampMs)) {
+    // A flat slice of a line whose rate steps is not a stable line: the
+    // transfer after the ramp must outlast such a step and agree with warmup.
+    if (
+      assessment === "stable" &&
+      (at - this.startedAt < this.rampMs + steadySpanMs ||
+        warmupLevel(this.samples(), this.rampMs))
+    ) {
       assessment = null;
     }
     if (assessment === "trend") this.falling = true;

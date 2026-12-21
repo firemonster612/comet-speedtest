@@ -1,6 +1,7 @@
 import type { LatencyResult, ThroughputPhase } from "../results/resultTypes";
 import { percentileFromSorted, sortNumbersInPlace } from "../sampling/percentile";
 import { rateVariability } from "../sampling/steadyState";
+import { blocks } from "../sampling/variation";
 import type { ThroughputPhaseResult } from "./phaseResult";
 
 export function variability(
@@ -9,9 +10,15 @@ export function variability(
   idle: LatencyResult | null,
 ) {
   if (!phase) return null;
-  const rates = (phase.throughput.windows ?? [])
-    .filter((w) => !w.warmup)
-    .map((w) => w.averageBitsPerSecond);
+  const rates = blocks(
+    (phase.throughput.windows ?? [])
+      .filter((w) => !w.warmup)
+      .map(({ startedAtMs, endedAtMs, averageBitsPerSecond }) => {
+        const durationMs = endedAtMs - startedAtMs;
+        const bytes = (averageBitsPerSecond * durationMs) / 8000;
+        return { startedAtMs, endedAtMs, durationMs, bytes };
+      }),
+  ).map((block) => block.bitsPerSecond);
   const variation = rateVariability(rates);
   sortNumbersInPlace(rates);
   // No measured bins leave no range: null, which analytics cannot read as 0.

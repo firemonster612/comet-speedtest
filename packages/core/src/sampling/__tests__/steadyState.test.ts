@@ -15,18 +15,19 @@ function measure(bytes: number[], warmup = ramp) {
   const run = new MeasurementRun("download", sampling, true, () => now);
   for (const count of [...warmup, ...bytes]) {
     now += 500;
-    run.record({ workerId: "w", bytes: count, at: now });
+    // Counts in kilobytes: 100 per 500 ms bin is 1.6 Mbit/s.
+    run.record({ workerId: "w", bytes: count * 1000, at: now });
     run.sample();
     if (run.stopReason) break;
   }
   return { reason: run.stopReason, ...run.finish().throughput };
 }
 
-it("stops at 4.5 s after three stable estimates, excluding the ramp in warmup", () => {
-  expect(measure([100, 100, 100, 500])).toMatchObject({
+it("stops 4 s after the ramp once three estimates agree, excluding the ramp in warmup", () => {
+  expect(measure([100, 100, 100, 100, 500])).toMatchObject({
     reason: "stable",
-    durationMs: 4500,
-    bitsPerSecond: 1600,
+    durationMs: 5000,
+    bitsPerSecond: 1_600_000,
   });
 });
 
@@ -34,7 +35,7 @@ it("keeps measuring a ramp until the cumulative estimates agree", () => {
   expect(measure([96, 98, 100, 100, 100, 100, 100, 100, 100, 100])).toMatchObject({
     reason: "stable",
     durationMs: 6000,
-    bitsPerSecond: 1584,
+    bitsPerSecond: 1_584_000,
   });
 });
 
@@ -42,7 +43,7 @@ it("latches a significant drop through a flat tail and reports the full interval
   expect(measure([120, 110, 100, 110, 110, 110, 110, 110, 110, 110])).toMatchObject({
     reason: "trend",
     durationMs: 8000,
-    bitsPerSecond: 1760,
+    bitsPerSecond: 1_760_000,
   });
 });
 
@@ -50,7 +51,7 @@ it("caps unstable rates without a significant decline", () => {
   expect(measure([10, 100, 10, 100, 10, 100, 10, 100, 10, 100, 10])).toMatchObject({
     reason: "cap",
     durationMs: 8000,
-    bitsPerSecond: 880,
+    bitsPerSecond: 880_000,
   });
 });
 
@@ -71,7 +72,9 @@ it("still accepts small variation around a steady rate", () => {
 it("does not stop on a flat step after warmup ran at another level", () => {
   // A satellite line: 150 through warmup, then 100 for longer than the window.
   const steps = [20, 150, 150, 150, 150, 150];
-  expect(measure([100, 100, 100, 100, 100, 100, 100, 100, 100, 100], steps)).toMatchObject({
+  expect(
+    measure([100, 100, 100, 100, 100, 100, 100, 100, 100, 100], steps),
+  ).toMatchObject({
     reason: "cap",
     durationMs: 8000,
   });

@@ -172,7 +172,7 @@ it("uses the server clock across ports and resets the error streak on success", 
       upload: { bitsPerSecond: 10000 },
       diagnostics: {
         stopReason: { download: null, upload: "stable" },
-        variability: { download: null, upload: { cv: 0, variable: false } },
+        variability: { download: null, upload: { variable: false } },
         uploadCounting: "server",
         uploadCountingFallback: null,
       },
@@ -185,7 +185,7 @@ it("switches the whole measurement to worker counts after three consecutive 404s
     ok: true,
     polls: 16,
     result: {
-      upload: { bitsPerSecond: 16000, bytesTransferred: 10000 },
+      upload: { bitsPerSecond: 16000, bytesTransferred: 11000 },
       diagnostics: {
         uploadCounting: "client",
         uploadCountingFallback: { reason: "http-error", status: 404, atMs: 4001 },

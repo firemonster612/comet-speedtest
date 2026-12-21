@@ -29,7 +29,7 @@ async function runWithProbes(
   vi.stubGlobal("fetch", async (url: string, { signal }: RequestInit) => {
     if (new URL(url).pathname === "/receipts") {
       const serverMs = ++polls * 250;
-      return Response.json({ bytes: polls ** 2 * 100, serverMs, nowMs: serverMs });
+      return Response.json({ bytes: polls ** 2 * 100_000, serverMs, nowMs: serverMs });
     }
     const delay = probes.shift();
     if (delay === null) {

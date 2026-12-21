@@ -16,6 +16,7 @@ import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
+import { downloadWave } from "./downloadWave";
 import { nowMs } from "./lifecycle";
 import {
   buildThroughputPhaseResult,
@@ -128,6 +129,8 @@ export async function runWorkerPhase(
   const loadedLatency = new WorkerPool((event) => {
     handleWorkerEvent(event, "latency");
   });
+  const wave = downloadWave(options, sampling.intervalMs);
+  let started = wave?.first ?? workerTargets.length;
 
   function handleWorkerEvent(
     event: WorkerEvent,
@@ -158,6 +161,7 @@ export async function runWorkerPhase(
         if (receipts) void receipts.poll(wait.signal, options.idleRttMs);
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
+      wave?.record(at, event.bytes);
       progress.bytesReported += event.bytes;
       // Fast links can reach the initial limit before the first sampler tick.
       if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
@@ -225,11 +229,10 @@ export async function runWorkerPhase(
           throughputConfig.firstByteTimeoutMs,
           Math.ceil(20 * options.idleRttMs),
         );
-  const allWorkersFailed = (): boolean =>
-    throughputErrors.length >= workerTargets.length;
+  const allWorkersFailed = (): boolean => throughputErrors.length >= started;
   let thrown: unknown = null;
   try {
-    await startWorkers(options, workers, startup, workerTargets.length);
+    await startWorkers(options, workers, startup, 0, started);
 
     if (
       !dataLimit.reached &&
@@ -310,6 +313,11 @@ export async function runWorkerPhase(
       // A byte arriving during the watchdog wait starts a fresh, full bin.
       if (!dataLimit.reached && !maxDurationReached && sampledAt < nextBin()) continue;
       if (scaling && !dataLimit.reached) checkLimit(sampledAt);
+      const more = wave?.more(sampledAt) ?? 0;
+      if (more > 0 && !maxDurationReached) {
+        await startWorkers(options, workers, startup, started, started + more);
+        started += more;
+      }
       const sample = run.sample(
         sampledAt,
         receipts && !receipts.failed ? (warmup) => receipts.sample(warmup) : undefined,

@@ -22,6 +22,7 @@ import type {
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
 import { withUploadMethod } from "../upload/uploadMethod";
+import { budgetDeadlines, phaseDeadline } from "./budget";
 import { resolveEngineConfig } from "./engineConfig";
 import { EngineEventBus } from "./eventBus";
 import {
@@ -43,7 +44,6 @@ import {
   type WorkerPhaseOptions,
   runWorkerPhase,
 } from "./phases";
-import { budgetDeadlines, phaseDeadline } from "./budget";
 import { countOrigins, planPhases, planWorkers, probeOrigins } from "./phaseTargets";
 import {
   applyUploadProtocol,
@@ -182,7 +182,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
-          budgetDeadline: phaseDeadline(deadlines, phase, downloadResult?.extended, nowMs()),
+          budgetDeadline: phaseDeadline(
+            deadlines,
+            phase,
+            downloadResult?.extended,
+            nowMs(),
+          ),
           extendDeadline: deadlines.extended[phase],
           progress: phaseProgress(diagnostics, phase, idleResult?.minMs),
         };
