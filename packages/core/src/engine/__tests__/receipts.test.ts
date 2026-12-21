@@ -225,10 +225,10 @@ it("falls back after 3000 ms without a first receipt", async () => {
   });
 });
 
-it("allows eight idle RTTs for the first receipt on long paths", async () => {
-  expect(await measure({ sinkMs: 4700, idleRttMs: 600 })).toMatchObject({
+it("allows the warmup plus eight idle RTTs for the first receipt on long paths", async () => {
+  expect(await measure({ sinkMs: 7700, idleRttMs: 600 })).toMatchObject({
     ok: true,
-    result: { diagnostics: { uploadCounting: "server", uploadReceiptsStartMs: 4751 } },
+    result: { diagnostics: { uploadCounting: "server", uploadReceiptsStartMs: 7751 } },
   });
 });
 
@@ -247,13 +247,13 @@ it("keeps server counting when each receipt takes two seconds on a satellite lin
 
 it("reports a dead endpoint at the first receipt deadline", async () => {
   expect(
-    await measure({ errors: [1, 2], failure: "timeout", idleRttMs: 600 }),
+    await measure({ errors: [1, 2, 3], failure: "timeout", idleRttMs: 600 }),
   ).toMatchObject({
     ok: true,
     result: {
       diagnostics: {
         uploadCounting: "client",
-        uploadCountingFallback: { reason: "no-first-receipt", atMs: 4801 },
+        uploadCountingFallback: { reason: "no-first-receipt", atMs: 7801 },
       },
     },
   });
@@ -338,7 +338,7 @@ it("falls back to browser download counts with a reason", async () => {
       diagnostics: {
         downloadCounting: "client",
         downloadReceiptsStartMs: null,
-        downloadCountingFallback: { reason: "no-first-receipt", atMs: 3900 },
+        downloadCountingFallback: { reason: "no-first-receipt", atMs: 4220 },
         measurementBasis: { download: expect.not.stringContaining("receipts") },
       },
     },

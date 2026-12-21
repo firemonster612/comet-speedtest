@@ -43,12 +43,12 @@ import {
   type WorkerPhaseOptions,
   runWorkerPhase,
 } from "./phases";
+import { budgetDeadlines, phaseDeadline } from "./budget";
 import { countOrigins, planPhases, planWorkers, probeOrigins } from "./phaseTargets";
 import {
   applyUploadProtocol,
   buildFailureOutcome,
   buildSuccessResult,
-  budgetDeadlines,
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
@@ -182,7 +182,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
-          budgetDeadline: deadlines[phase],
+          budgetDeadline: phaseDeadline(deadlines, phase, downloadResult?.extended, nowMs()),
+          extendDeadline: deadlines.extended[phase],
           progress: phaseProgress(diagnostics, phase, idleResult?.minMs),
         };
       };

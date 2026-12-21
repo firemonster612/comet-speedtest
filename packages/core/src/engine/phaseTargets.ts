@@ -70,6 +70,10 @@ export async function probeOrigins(
 const multiGigabitBps = 2e9;
 // Linux sends at most 4 MiB unacknowledged per socket by default; plan on half.
 const socketWindowBytes = 2 * 1024 * 1024;
+// Below that, each upload socket gets about eight full packets of the path's
+// bandwidth-delay product. On a 1 Mbit/s uplink, 24 sockets starting at ten
+// packets each overflowed the queue for seconds and stalled receipt polls.
+const minSocketWindowBytes = 8 * 1500;
 
 // HTTP/1.1 browsers open at most six sockets per origin. Others multiplex one.
 function sockets(protocol: Connection["protocol"]): number {
@@ -160,10 +164,11 @@ export function planPhases(
  * Assigns a phase's workers to its reachable URLs. Uploads use up to 24
  * sockets of the origins' budget: the browser's send buffer and loss-based
  * congestion control cap each upload socket, and an XHR socket idles while the
- * server answers. More overran shallow queues in the farm. After a
- * multi-gigabit download, the browser's network thread limits upload instead,
- * and every extra socket costs it time, so uploads only add sockets to cover
- * the path's bandwidth-delay product at the download rate. Downloads
+ * server answers. More overran shallow queues in the farm. Uploads only add
+ * sockets to cover the path's bandwidth-delay product at the download rate, an
+ * upper bound on most lines' upload rate: a few packets each, or a large
+ * window each after a multi-gigabit download, where the browser's network
+ * thread limits upload and every extra socket costs it time. Downloads
  * add one socket per 10 ms of idle RTT, since the server fills a short path
  * with a few flows.
  */
@@ -177,14 +182,16 @@ export function planWorkers(
 ): string[] {
   const plans = diagnostics.connections[phase];
   const budget = plans.reduce((sum, plan) => sum + sockets(plan.protocol), 0);
+  const window =
+    downloadBitsPerSecond >= multiGigabitBps ? socketWindowBytes : minSocketWindowBytes;
   const forPath =
     phase === "download"
       ? Math.min(budget, Math.ceil(idleRttMs / 10))
       : Math.min(
           budget,
           24,
-          downloadBitsPerSecond >= multiGigabitBps
-            ? Math.ceil((downloadBitsPerSecond * idleRttMs) / 8000 / socketWindowBytes)
+          downloadBitsPerSecond > 0 && idleRttMs > 0
+            ? Math.ceil((downloadBitsPerSecond * idleRttMs) / 8000 / window)
             : Infinity,
         );
   const count =

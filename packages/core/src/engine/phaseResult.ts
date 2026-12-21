@@ -22,6 +22,8 @@ export interface ThroughputPhaseResult {
   workerErrors: SpeedTestError[];
   /** HTTP protocol the phase's requests used, when known. */
   httpProtocol?: string | null;
+  /** The phase ran past its normal end because the rate changed slowly. */
+  extended?: boolean;
 }
 
 export class PartialThroughputPhaseError extends Error {
@@ -58,6 +60,7 @@ export function buildThroughputPhaseResult(input: {
   return {
     stopReason,
     counting,
+    extended: input.run.extendedAt !== null,
     workersStarted: input.workersStarted,
     httpProtocol: input.httpProtocol,
     loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,

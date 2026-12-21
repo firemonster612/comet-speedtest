@@ -62,6 +62,8 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   latencyTarget: string;
   idleRttMs: number;
   budgetDeadline?: number;
+  /** How long a phase whose rate changes slowly may run past its normal end. */
+  extendDeadline?: number;
   uploadTransport: "fetch-stream" | "xhr-chunked";
   /** XHR uploads send POST unless the engine's PUT check passed. */
   uploadMethod?: UploadMethod;
@@ -258,8 +260,14 @@ export async function runWorkerPhase(
     const ceiling =
       progress.startedAt +
       Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
+    const extensionDeadline = Math.min(
+      options.extendDeadline ?? -Infinity,
+      progress.startedAt + (throughputConfig.maxDurationMs ?? Infinity),
+    );
     const deadline = () =>
-      Math.min(ceiling, (progress.firstByteAt ?? Infinity) + sampling.capMs);
+      run.extendedAt === null
+        ? Math.min(ceiling, (progress.firstByteAt ?? Infinity) + sampling.capMs)
+        : extensionDeadline;
     const nextBin = () =>
       firstByteAt === undefined
         ? nowMs() + Math.min(sampling.intervalMs, sampling.capMs)
@@ -274,7 +282,18 @@ export async function runWorkerPhase(
       }
       const sampledAt = nowMs();
       budgetReached = sampledAt >= budgetDeadline && budgetDeadline < deadline();
-      const maxDurationReached = budgetReached || sampledAt >= deadline();
+      let maxDurationReached = budgetReached || sampledAt >= deadline();
+      if (
+        firstByteAt !== undefined &&
+        maxDurationReached &&
+        !dataLimit.reached &&
+        sampledAt < extensionDeadline &&
+        run.extend(sampledAt)
+      ) {
+        budgetDeadline = extensionDeadline;
+        budgetReached = maxDurationReached = false;
+      }
+      if (run.settled) maxDurationReached = true;
       if (firstByteAt === undefined) {
         if (
           firstByteTimeoutMs > 0 &&

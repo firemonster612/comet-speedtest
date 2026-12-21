@@ -118,7 +118,9 @@ export class Receipts {
     // Receipt requests share the saturated link. Allow for queueing
     // without extending the phase or the overall test budget.
     const pollTimeout = Math.max(2000, Math.ceil(6 * idleRttMs));
-    this.deadline = progressAt + Math.max(3000, 8 * idleRttMs);
+    // On a slow line the queue holds seconds of data, so the first receipt
+    // may lag the warmup by several round trips. Browser counts run alongside.
+    this.deadline = progressAt + Math.max(3000, this.warmupMs + 8 * idleRttMs);
     let next = progressAt + pollMs;
     while (!signal.aborted && !this.failed) {
       try {

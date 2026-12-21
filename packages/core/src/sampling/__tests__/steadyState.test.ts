@@ -7,10 +7,13 @@ const { sampling } = normalizeConfig({
   targets: { download: "/d", upload: "/u" },
 }).test;
 
-function measure(bytes: number[]) {
+// Slow start fills the line within the first second of warmup.
+const ramp = [20, 60, 100, 100, 100, 100];
+
+function measure(bytes: number[], warmup = ramp) {
   let now = 0;
   const run = new MeasurementRun("download", sampling, true, () => now);
-  for (const count of [1, 2, 3, 4, 5, 6, ...bytes]) {
+  for (const count of [...warmup, ...bytes]) {
     now += 500;
     run.record({ workerId: "w", bytes: count, at: now });
     run.sample();
@@ -62,5 +65,14 @@ it("still accepts small variation around a steady rate", () => {
   expect(measure([104, 96, 100, 100])).toMatchObject({
     reason: "stable",
     durationMs: 5000,
+  });
+});
+
+it("does not stop on a flat step after warmup ran at another level", () => {
+  // A satellite line: 150 through warmup, then 100 for longer than the window.
+  const steps = [20, 150, 150, 150, 150, 150];
+  expect(measure([100, 100, 100, 100, 100, 100, 100, 100, 100, 100], steps)).toMatchObject({
+    reason: "cap",
+    durationMs: 8000,
   });
 });

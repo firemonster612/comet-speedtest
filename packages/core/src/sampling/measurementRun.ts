@@ -8,6 +8,7 @@ import type {
 } from "../results/resultTypes";
 import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
+import { settled, slowVariation, warmupLevel } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 /**
@@ -30,6 +31,8 @@ export class MeasurementRun {
   private startedAt: number;
   private falling = false;
   private server = false;
+  /** When the phase ran past its normal end to cover a slow rate change. */
+  extendedAt: number | null = null;
   stopReason: StopReason | null = null;
 
   constructor(
@@ -100,7 +103,8 @@ export class MeasurementRun {
       if (sample.startedAtMs < this.workerStart) sample.warmup = true;
       this.receipts.push(sample);
     }
-    const cap = capped || at - this.startedAt >= this.sampling.capMs;
+    const cap =
+      capped || (this.extendedAt === null && at - this.startedAt >= this.sampling.capMs);
     // A very short byte-limited transfer may end before two polls.
     if (
       (cap || limitReached) &&
@@ -108,13 +112,44 @@ export class MeasurementRun {
     ) {
       this.server = false;
     }
-    const assessment =
+    let assessment =
       !this.falling && sample ? assessRates(this.samples(), this.sampling) : null;
+    // A flat slice of a line whose rate steps is not a stable line.
+    if (assessment === "stable" && warmupLevel(this.samples(), this.rampMs)) {
+      assessment = null;
+    }
     if (assessment === "trend") this.falling = true;
     if (limitReached) this.stopReason = "dataLimit";
     else if (cap) this.stopReason = this.falling ? "trend" : "cap";
     else if (assessment === "stable") this.stopReason = "stable";
     return this.server ? sample : client;
+  }
+
+  /** The transfer after slow start: two bins or a second, whichever is longer. */
+  private get rampMs(): number {
+    return Math.max(1000, 2 * this.sampling.intervalMs);
+  }
+
+  /**
+   * At the normal end of the phase: run on if the rate changed more slowly
+   * than the measured window can average. Returns whether the phase extended.
+   */
+  extend(at: number): boolean {
+    const samples = this.samples();
+    // A line that rose since warmup changed; one that fell may be a policer
+    // ending its burst, which the measured bins already exclude.
+    if (
+      this.extendedAt === null &&
+      (warmupLevel(samples, this.rampMs) === "below" ||
+        slowVariation(samples, this.rampMs))
+    )
+      this.extendedAt = at;
+    return this.extendedAt !== null;
+  }
+
+  /** An extended phase may end: its mean stopped moving. */
+  get settled(): boolean {
+    return this.extendedAt !== null && settled(this.samples(), this.extendedAt);
   }
 
   /**
