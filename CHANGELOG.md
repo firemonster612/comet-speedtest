@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- When the connection varies during a test, the widget shows the measured speed range in `content.variedNote`. Each direction in `diagnostics.variability` now reports `low`, `high` and `varied`.
+- When the connection varies during a test, the widget shows the measured speed range in `content.variedDownloadNote` or `content.variedUploadNote`. Each direction in `diagnostics.variability` now reports `low`, `high` and `varied`.
 - Comet plans up to six connections per HTTP/1.1 origin and one per HTTP/2 or HTTP/3 origin. Automatic HTTP/1.1 uploads start with XHR and use up to 24 connections. After a download of 2 Gbit/s or more, uploads open only enough connections to cover the bandwidth-delay product, because each extra connection costs the browser network thread time. Diagnostics include the connection plan and upload counting basis.
 - Automatic byte limits now scale to six seconds at the warmup rate, from 1 GB to 10 GB per phase by default. Set `autoMaxBytes` to change the ceiling. Save-Data and cellular keep the 250 MB limit. Explicit `maxBytes` settings still take precedence.
 

@@ -86,3 +86,7 @@ it("includes the 15% download and 20% upload thresholds", () => {
   expect(upload?.varied).toBe(false);
   expect(measure([90, 100, 115]).upload?.varied).toBe(true);
 });
+
+it("stores no range without measured bins", () => {
+  expect(measure([]).download).toMatchObject({ low: null, high: null, varied: false });
+});

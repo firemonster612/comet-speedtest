@@ -2,15 +2,20 @@ import type { SpeedTestDiagnostics } from "@comet-speedtest/core";
 
 import { speed } from "../lib/format";
 
+/** The varied direction's measured range; download when both varied. */
 export function VariedNote({
   variability: { download, upload },
-  text,
+  downloadText,
+  uploadText,
 }: {
   variability: SpeedTestDiagnostics["variability"];
-  text: string;
+  downloadText: string;
+  uploadText: string;
 }) {
-  const range = download?.varied ? download : upload;
-  if (!text || !range?.varied) return null;
+  const [range, text] = download?.varied
+    ? [download, downloadText]
+    : [upload, uploadText];
+  if (!text || !range?.varied || range.low === null || range.high === null) return null;
   return (
     <p className="ls-subtitle">
       {text

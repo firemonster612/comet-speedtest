@@ -89,8 +89,14 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
   },
   {
     section: "content",
-    key: "variedNote",
-    label: "Connection variation note",
+    key: "variedDownloadNote",
+    label: "Download variation note",
+    kind: "string",
+  },
+  {
+    section: "content",
+    key: "variedUploadNote",
+    label: "Upload variation note",
     kind: "string",
   },
   {

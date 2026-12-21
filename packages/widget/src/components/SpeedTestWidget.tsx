@@ -286,7 +286,8 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           {status === "complete" && result ? (
             <VariedNote
               variability={result.diagnostics.variability}
-              text={content.variedNote}
+              downloadText={content.variedDownloadNote}
+              uploadText={content.variedUploadNote}
             />
           ) : null}
           {result?.diagnostics.restricted ? (

@@ -14,10 +14,12 @@ export function variability(
     .map((w) => w.averageBitsPerSecond);
   const variation = rateVariability(rates);
   sortNumbersInPlace(rates);
-  const low = percentileFromSorted(rates, 10);
+  // No measured bins leave no range: null, which analytics cannot read as 0.
+  const low = rates.length > 0 ? percentileFromSorted(rates, 10) : null;
+  const high = rates.length > 0 ? percentileFromSorted(rates, 90) : null;
   const median = percentileFromSorted(rates, 50);
-  const high = percentileFromSorted(rates, 90);
-  const spread = median > 0 ? (high - low) / median : 0;
+  const spread =
+    low !== null && high !== null && median > 0 ? (high - low) / median : 0;
   // On long paths, upload request cycles can vary even on a steady line.
   const varied =
     rates.length >= 3 &&

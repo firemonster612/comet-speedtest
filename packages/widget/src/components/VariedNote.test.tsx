@@ -10,23 +10,24 @@ const upload = { ...download, low: 960e6, high: 1.24e9 };
 function render(
   down: typeof download | null,
   up: typeof upload | null,
-  variedNote?: string,
+  variedUploadNote?: string,
 ) {
   const { content } = normalizeConfig({
     targets: { download: "/d", upload: "/u" },
-    content: variedNote === undefined ? {} : { variedNote },
+    content: variedUploadNote === undefined ? {} : { variedUploadNote },
   });
   return renderToString(
     <VariedNote
       variability={{ download: down, upload: up }}
-      text={content.variedNote}
+      downloadText={content.variedDownloadNote}
+      uploadText={content.variedUploadNote}
     />,
   );
 }
 
 it("shows the download range once when both directions varied", () => {
   expect(render(download, upload)).toBe(
-    '<p class="ls-subtitle">Your connection varied during the test, between 80.0 Mbps and 114 Mbps.</p>',
+    '<p class="ls-subtitle">Download speed varied during the test, between 80.0 Mbps and 114 Mbps.</p>',
   );
 });
 
@@ -39,5 +40,7 @@ it("formats the upload range in custom copy and respects an empty note", () => {
 
 it("stays quiet when only the engine variability flag is set", () => {
   expect(render({ ...download, varied: false }, null)).toBe("");
-  expect(render({ ...download, varied: false }, upload)).toContain("960 Mbps");
+  expect(render({ ...download, varied: false }, upload)).toBe(
+    '<p class="ls-subtitle">Upload speed varied during the test, between 960 Mbps and 1.24 Gbps.</p>',
+  );
 });

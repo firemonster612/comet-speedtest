@@ -186,8 +186,8 @@ export interface SpeedTestDiagnostics {
     {
       cv: number | null;
       variable: boolean;
-      low: number;
-      high: number;
+      low: number | null;
+      high: number | null;
       varied: boolean;
     } | null
   >;
