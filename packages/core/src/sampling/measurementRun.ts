@@ -49,6 +49,8 @@ const movingShare = 0.02;
  */
 const SLOW_BIN_MS = 500;
 
+const middle = (bin: SpeedSample) => (bin.startedAtMs + bin.endedAtMs) / 2;
+
 /** The mean rate of the bins, warmup or not. */
 const mean = (bins: readonly SpeedSample[]) =>
   finalBitsPerSecond(bins.map((bin) => ({ ...bin, warmup: false })));
@@ -180,15 +182,20 @@ export class MeasurementRun {
     return Math.max(1000, 2 * this.sampling.intervalMs);
   }
 
-  /** Whether most of a bin lies after slow start, at least ten round trips. */
-  private readonly pastRamp = (sample: SpeedSample): boolean =>
-    (sample.startedAtMs + sample.endedAtMs) / 2 - this.startedAt >=
-    Math.max(this.slowStartMs, this.sampling.minMeasuredMs);
+  /**
+   * When slow start is over: ten round trips from the first bin. An upload's
+   * receipts start up to a second after its first byte, and so does its climb.
+   */
+  private get rampEndMs(): number {
+    const first = this.samples()[0]?.startedAtMs ?? Infinity;
+    return first + Math.max(this.slowStartMs, this.sampling.minMeasuredMs);
+  }
 
-  /** Every bin after slow start, with all workers in. */
+  /** Every bin mostly after slow start, with all workers in. */
   private lineSamples(): SpeedSample[] {
+    const end = this.rampEndMs;
     return this.samples().filter(
-      (sample) => this.pastRamp(sample) && sample.startedAtMs >= this.workerStart,
+      (sample) => middle(sample) >= end && sample.startedAtMs >= this.workerStart,
     );
   }
 
@@ -197,7 +204,8 @@ export class MeasurementRun {
     const samples = this.lineSamples();
     // A slow upload's counts move in lumps.
     const lumpy = this.phase === "upload" && this.slow(mean(samples));
-    const ramp = this.samples().filter((sample) => !this.pastRamp(sample));
+    const end = this.rampEndMs;
+    const ramp = this.samples().filter((sample) => middle(sample) < end);
     const shows = this.line.shows && !lumpy;
     return lineChange(this.phase, ramp, samples, { ...this.line, shows });
   }

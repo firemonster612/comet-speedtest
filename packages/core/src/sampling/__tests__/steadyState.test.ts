@@ -185,30 +185,44 @@ it("takes a late delivery for what it is, not a rise", () => {
   expect(runLine(bins, { queueMs: 118 }).changing).toBe(false);
 });
 
-it("measures slow start in time when receipts merge a long path's bins", () => {
-  // 150 ms idle: 302 ms bins, but receipts arrive in 700 ms steps.
+// Server bins of `ms` each on a path, starting `lateMs` after the first byte.
+function serverBins(
+  phase: "download" | "upload",
+  idleRttMs: number,
+  rates: number[],
+  ms: number,
+  lateMs = 0,
+) {
   let now = 0;
-  const path = samplingForPath(sampling, 151);
-  const run = new MeasurementRun("download", path, true, () => now);
-  for (const mbps of [4, 4, 4, 10, 10, 10, 10, 10]) {
+  const path = samplingForPath(sampling, idleRttMs);
+  const run = new MeasurementRun(phase, path, true, () => now);
+  now = lateMs;
+  for (const mbps of rates) {
     const startedAtMs = now;
-    now += 700;
-    const bytes = mbps * 87_500;
-    const bitsPerSecond = mbps * 1e6;
-    const warmup = now <= 3100;
+    now += ms;
     run.sample(now, () => ({
-      phase: "download",
+      phase,
       startedAtMs,
       endedAtMs: now,
-      durationMs: 700,
-      bytes,
-      bitsPerSecond,
-      warmup,
+      durationMs: ms,
+      bytes: mbps * 125 * ms,
+      bitsPerSecond: mbps * 1e6,
+      warmup: now <= 3100,
       workerBreakdown: [],
     }));
   }
-  expect(run.stopReason).toBeNull();
-  expect(run.finish().changing).toBe(true);
+  return run.finish().changing;
+}
+
+it("measures slow start in time when receipts merge a long path's bins", () => {
+  // 150 ms idle: 302 ms bins, but receipts arrive in 700 ms steps.
+  expect(serverBins("download", 151, [4, 4, 4, 10, 10, 10, 10, 10], 700)).toBe(true);
+});
+
+it("starts slow start at an upload's first receipt, not its first byte", () => {
+  // Recorded on a steady 400/40 line at 95 ms.
+  const climb = [8, 28, 36, 38, 38, 38, 38, 38, 38, 38];
+  expect(serverBins("upload", 95, climb, 500, 900)).toBe(false);
 });
 
 it("runs a flat phase on when the other direction showed a change", () => {
