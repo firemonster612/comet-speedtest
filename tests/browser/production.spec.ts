@@ -339,8 +339,9 @@ async function routeFixtureSpeedTest(
     targetSelection?: { strategy: "lowest-latency" | "forced"; targetId?: string };
   } = {},
 ): Promise<void> {
-  // Allow time for at least two successful XHR receipt polls.
-  const capMs = options.uploadTransport === "auto" ? 1800 : 900;
+  // Allow time for receipt polls that carry over one 250 kB block: an upload
+  // whose receipts count less reports no rate.
+  const capMs = 1800;
   const targets = options.targets ?? {
     download: "/fixture/download.bin",
     upload: `${uploadFixtureOrigin}/speedtest/upload`,
@@ -361,7 +362,7 @@ async function routeFixtureSpeedTest(
             workers: 1,
             transport: options.uploadTransport ?? "xhr-chunked",
             allowFallback: options.uploadTransport === "auto",
-            fallbackChunkSizeBytes: 1024,
+            fallbackChunkSizeBytes: 65536,
             maxDurationMs: capMs,
           },
           sampling: { intervalMs: 150, warmupMs: 0, capMs, minMeasuredMs: capMs },
