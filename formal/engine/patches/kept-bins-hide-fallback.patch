@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -318,7 +318,7 @@ export class Receipts {
+    * reported even when the phase kept its measured server bins.
+    */
+   annotate(result: ThroughputPhaseResult, phaseStartedAt: number): void {
+-    if (result.counting === "client" || this.failed) {
++    if (result.counting === "client") {
+       result.countingFallback = this.fallback();
+     }
+     if (this.firstReceiptAt === null) return;

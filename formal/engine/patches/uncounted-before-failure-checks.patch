@@ -1,0 +1,22 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -351,6 +351,7 @@ export async function runWorkerPhase(
+     loadedLatency.stop("phase complete");
+   }
+   if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
++  if (receipts) thrown ??= receipts.uncounted(dataLimit.reached);
+ 
+   const completed = {
+     phase: options.phase,
+@@ -377,10 +378,6 @@ export async function runWorkerPhase(
+       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,
+     );
+   }
+-  // Only a transfer that otherwise worked can be uncounted: a failed one keeps
+-  // its own error, and a failed stream its XHR retry.
+-  const uncounted = receipts?.uncounted(dataLimit.reached);
+-  if (uncounted) throw uncounted;
+ 
+   const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
+   if (receipts) receipts.annotate(result, progress.startedAt);

@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
+--- a/packages/core/src/sampling/measurementRun.ts
++++ b/packages/core/src/sampling/measurementRun.ts
+@@ -228,7 +228,7 @@ export class MeasurementRun {
+       this.uploadedAt > this.startedAt
+         ? bitsPerSecond(this.uploadedBytes, this.uploadedAt - this.startedAt)
+         : null;
+-    const confirmed = this.serverRate.plainBitsPerSecond ?? answered;
++    const confirmed = this.serverRate.plainBitsPerSecond ?? null;
+     return confirmed === null || this.slow(confirmed);
+   }
+ 

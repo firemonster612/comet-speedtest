@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -307,7 +307,7 @@ export class Receipts {
+@@ -293,7 +293,7 @@ export class Receipts {
+     const message = `Couldn't measure your ${this.phase} speed reliably on this connection.`;
+     const reason = () => this.fallback().reason;
+     if (this.phase === "download") {
+-      return this.run.slowBrowserDownload
++      return false
+         ? new Error(message, {
+             cause: `The server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
            })
-         : null;
-     }
--    return this.run.slowBrowserDownload
-+    return false
-       ? new Error(message, {
-           cause: `The server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
-         })

@@ -24,11 +24,14 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS ReceiptUnit, Trickle, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
+CONSTANTS IdleMinMs, StreamFailures, AnsweredMs, AnsweredBytes, ReceiptUnit, Trickle, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
 \* A download whose browser path is under 36 ms counts in the browser and polls no
 \* receipts. Receipts carry the server's TCP min RTT (tenths of a ms; huge when absent):
 \* far below the browser's and 25 ms shorter means a proxy acknowledged the data.
 \* An unmeasured browser RTT (no idle latency) cannot be verified either.
+\* IdleMinMs: three idle requests, the first faster than the median IdleRttMs.
+\* Every rule, the proxy check included, uses the median.
+IdleSamples == IF IdleMinMs > 0 THEN <<IdleMinMs, IdleRttMs, IdleRttMs>> ELSE <<IdleRttMs>>
 ShortPath == ReceiptPhase = "download" /\ (SkipIdle = 1 \/ IdleRttMs < 36)
 \* A short-path download keeps the receipt script's bins but polls nothing.
 NoPolls == ShortPath /\ ReceiptShape # 0
@@ -59,7 +62,9 @@ WarmEnd == ((WarmMs+Width-1) \div Width)*Width
 \* Thirty round trips after the last whole warmup bin, where the cap leaves room.
 Cap == IF WarmEnd < BaseCap /\ WarmEnd + 30*IdleRttMs > BaseCap
        THEN WarmEnd + 30*IdleRttMs ELSE BaseCap
-TotalMs == IF FirstByteMs+Cap > 12000 THEN 12000-FirstByteMs ELSE Cap
+\* A retry shares the phase's deadlines: it has what the first attempt left.
+TotalMs == (IF FirstByteMs+Cap > 12000 THEN 12000-FirstByteMs ELSE Cap)
+           - (IF StreamFailures = 1 THEN Width ELSE 0)
 \* The transfer after slow start: two bins or a second, whichever is longer.
 Ramp == IF 2*Width > 1000 THEN 2*Width ELSE 1000
 \* The environment fixes the time left after probes, independently of the
@@ -96,14 +101,25 @@ Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE IF Stream = 1 THEN Str
 \* Trickle: after its startup byte the first worker sends one more byte at each
 \* of these times, all before the phase ends.
 TrickleBy(ms) == Cardinality({m \in Trickle : m <= ms})
+\* StreamFailures: the streaming workers fail after their startup byte, and
+\* the engine notices at the first tick. Only then may the phase retry over
+\* XHR, where every worker again sends its startup byte. The retry script's
+\* receipts are flat, or all 409, and error-free: attempt 2 polls on from the
+\* first attempt's, so its polls are numbered from Retried.
+Retry == StreamFailures = 1
+Retried == IF Retry THEN (Width-1) \div 250 ELSE 0
+\* A first attempt whose server can't count it switched at its first poll,
+\* so it emits its browser bin before it fails.
+FirstSampled == IF Retry /\ ReceiptShape = 9 THEN StartBytes ELSE 0
 Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0) + Cardinality(Trickle)
+         + (IF Retry THEN StartBytes ELSE 0)
 
 \* The mixed script uploads over XHR. One PUT to the first upload origin goes
 \* out before any worker starts; status 0 drops the connection. Only that
 \* answer picks the method, and every XHR worker of the test uses it.
 PutOk == PutStatus >= 200 /\ PutStatus < 300
 Method == IF PutOk THEN "PUT" ELSE "POST"
-PutCheck == IF Mixed = 1 THEN <<Obs("put", PutStatus, Reachable[1])>> ELSE <<>>
+PutCheck == IF Mixed = 1 \/ Retry THEN <<Obs("put", PutStatus, Reachable[1])>> ELSE <<>>
 MethodReport ==
   [Obs("method", IF PutOk THEN 0 ELSE PutStatus, Method) EXCEPT
      !.ps = IF PutOk THEN {} ELSE {IF PutStatus = 0 THEN "network" ELSE "http-error"}]
@@ -113,6 +129,11 @@ Worker(i) ==
   LET w == Value("worker", IF Mixed = 1 /\ i >= 4 THEN "b"
                            ELSE Reachable[1 + ((i-1) % Len(Reachable))], i)
   IN IF Mixed = 1 THEN [w EXCEPT !.ps = {Method}] ELSE w
+\* The retry's XHR workers carry the method; their bytes follow the first attempt's.
+XhrTransfers(p) ==
+  [j \in 1..(2 * Started) |->
+    IF j % 2 = 1 THEN [Worker((j+1) \div 2) EXCEPT !.ps = {Method}]
+    ELSE Value("bytes", p, StartBytes + (j \div 2) * ReportSize)]
 Transfers(p) ==
   IF FirstByteMs = 0 THEN
     [j \in 1..(2 * Started-Silent) |->
@@ -141,7 +162,7 @@ Early == {i \in 1..(StartupMs \div 250) : i*250 < StartupMs /\ i \notin ReceiptE
 First == IF ReceiptShape \in {8, 9} \/ Proxied \/ NoPolls \/ Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
 \* A proxied server's first receipt still dates the receipts; a mismatch never does.
 StartMs == IF ReceiptShape = 0 \/ NoPolls THEN 0 ELSE IF Proxied THEN FirstByteMs + 250
-           ELSE IF First = 0 THEN 0 ELSE FirstByteMs + 250*First
+           ELSE IF First = 0 THEN 0 ELSE FirstByteMs + 250*First + (IF Retry THEN Width ELSE 0)
 Switched(i) ==
   IF NoPolls THEN TRUE
   ELSE IF ReceiptShape \in {8, 9} \/ Proxied THEN i >= 1
@@ -163,10 +184,12 @@ Received(i) ==
 \* Receipts count in units of ReceiptUnit bytes. The comparisons below use
 \* units, which keeps them within TLC's integer range.
 Scale == ReceiptUnit
-Poll(i) ==
-  IF i \in ReceiptErrors THEN Obs("404",i,ReceiptPhase)
-  ELSE IF ReceiptShape = 9 THEN Obs("409",i,ReceiptPhase)
-  ELSE [Obs("receipt",200*i,ReceiptPhase) EXCEPT !.a = Scale * Received(i)]
+\* The server numbers polls across both attempts of a retried phase.
+PollAt(g) ==
+  IF g \in ReceiptErrors THEN Obs("404",g,ReceiptPhase)
+  ELSE IF ReceiptShape = 9 THEN Obs("409",g,ReceiptPhase)
+  ELSE [Obs("receipt",200*g,ReceiptPhase) EXCEPT !.a = Scale * Received(g)]
+Poll(i) == PollAt(Retried + i)
 Polls(t) ==
   LET lo == IF t = 1 THEN 1 ELSE Through(t-1)+1
       count == Cardinality({i \in lo..Through(t) : ~Switched(i-1)})
@@ -215,11 +238,22 @@ Client == ReceiptShape = 0 \/ (SwitchedAt(EndTick) /\ ~Kept)
 SlowDownload == ReceiptPhase = "download" /\ Cardinality({m \in Trickle : m >= WarmMs}) >= 2
 \* A server-counted upload under one block a bin whose receipts carried under
 \* one block in all fails too: its server counts move in lumps.
+\* A line is slow under one block a bin of at least 500 ms.
 LastRead == LastGood(Seen(EndTick))
-PerBin == (((Scale*(Received(LastRead) - Received(First))) \div (LastRead-First)) * Width) \div 200
+SlowWidth == IF Width > 500 THEN Width ELSE 500
+PerBin == (((Scale*(Received(LastRead) - Received(First))) \div (LastRead-First)) * SlowWidth) \div 200
 Thin == ReceiptPhase = "upload" /\ ~Client
         /\ PerBin < 250000 /\ Scale*(Received(LastRead) - Received(First)) < 250000
-Uncounted == ~Limited /\ (((ReceiptPhase = "upload" \/ SlowDownload) /\ ReceiptShape # 0 /\ Client) \/ Thin)
+\* An upload whose receipts gave out fails only on a slow line: the rate
+\* across two or more receipts, else the bodies of answered requests since
+\* the first byte. With neither the line counts as slow. Elsewhere it counts
+\* in the browser.
+SlowUpload ==
+  IF First # 0 /\ LastRead > First THEN PerBin < 250000
+  ELSE AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
+Uncounted == ~Limited /\ ReceiptShape # 0
+  /\ \/ Client /\ (SlowDownload \/ (ReceiptPhase = "upload" /\ SlowUpload))
+     \/ Thin
 ResultBytes == IF Client THEN Bytes ELSE Scale * Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
 \* client clock, so receipt i (server time 200*i) arrives at At(i).
@@ -251,15 +285,19 @@ RateEvent ==
                   ELSE IF BudgetHit(EndTick) THEN (IF last > start THEN Rate(start, last) ELSE Rate(first, last))
                   ELSE IF end > start THEN Rate(start, end) ELSE Rate(first, last))>>
 \* A switch inside the first bin keeps that bin's worker bytes.
-Emitted(t) == TrickleBy(t*Width) +
+Emitted(t) == TrickleBy(t*Width) + FirstSampled +
   (IF SwitchedAt(1) THEN StartBytes ELSE IF First = 0 THEN 0 ELSE Scale * (Received(LastGood(SwitchPoll))-Received(First)))
 \* Trickled bytes of tick t, after its polls.
 Trickled(t) ==
   LET ms == {m \in Trickle : (t-1)*Width < m /\ m <= t*Width}
   IN [j \in 1..Cardinality(ms) |-> Value("bytes",ReceiptPhase,StartBytes + TrickleBy((t-1)*Width) + j)]
+\* The first worker's request answered at AnsweredMs, after its tick's polls.
+Answered(t) ==
+  IF AnsweredMs > 0 /\ (t-1)*Width < AnsweredMs /\ AnsweredMs <= t*Width
+  THEN <<Value("uploaded",ReceiptPhase,AnsweredBytes)>> ELSE <<>>
 Tick(t) ==
   IF t > EndTick THEN <<>>
-  ELSE Polls(t) \o Trickled(t) \o
+  ELSE Polls(t) \o Trickled(t) \o Answered(t) \o
        (IF SwitchedAt(t) THEN
           <<Value("duration",ReceiptPhase,Width), Value("sample",ReceiptPhase,Emitted(t))>>
         ELSE IF Fresh(t) THEN
@@ -284,16 +322,25 @@ ClientEvents(p) ==
                                     StartBytes + StreamSent((i+1) \div 2))]
   ELSE [i \in 1..Samples |-> Value("sample",p,Bytes)]
 
+\* The failed streaming attempt of a retried phase.
+FirstAttempt(p) ==
+  Transfers(p) \o [i \in 1..Retried |-> PollAt(i)]
+  \o (IF FirstSampled > 0 THEN <<Value("duration",p,Width), Value("sample",p,FirstSampled)>> ELSE <<>>)
+
 PhaseStart(e) ==
   IF Len(Reachable) = 0 THEN Unexpected
   ELSE CASE e.p = "idle-latency" ->
-              Probes \o <<e, Obs("idle", 1, IF "l" \in Blocked THEN Reachable[1] ELSE "l"),
-                          Value("latency-sample", e.p, IdleRttMs)>>
+              Probes \o <<e>> \o
+              [j \in 1..(2*Len(IdleSamples)) |->
+                IF j % 2 = 1 THEN Obs("idle", 1, IF "l" \in Blocked THEN Reachable[1] ELSE "l")
+                ELSE Value("latency-sample", e.p, IdleSamples[j \div 2])]
          [] e.p \in Throughput ->
               \* Without idle latency the data-origin probes precede the phase.
-              (IF SkipIdle = 1 THEN SubSeq(Probes, 1, 3) ELSE <<>>) \o <<e>> \o PutCheck \o Transfers(e.p)
+              (IF SkipIdle = 1 THEN SubSeq(Probes, 1, 3) ELSE <<>>) \o <<e>>
+              \o (IF Retry THEN FirstAttempt(e.p)
+                  ELSE PutCheck \o Transfers(e.p)
               \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE ClientEvents(e.p)
-              \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)])
+              \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)]))
          [] OTHER -> <<e>>
 
 \* Only the settlement implied by the network inputs can match. The
@@ -301,6 +348,7 @@ PhaseStart(e) ==
 PhaseEnd(o) ==
   LET e == o[1]
       expected == CASE e.p = "idle-latency" -> "ok"
+                    [] Retry /\ e.a = 1 -> "fail"
                     [] TimedOut -> "fail"
                     [] WorkerFailures = 1 -> "fail-at-limit"
                     [] Limited -> "limit"
@@ -308,12 +356,17 @@ PhaseEnd(o) ==
                     [] OTHER -> "ok"
   IN IF e.k # expected THEN Unexpected
      ELSE IF e.p = "idle-latency" THEN <<Value("ok", e.p, 0)>> \o Tail(o)
+     \* The failed stream: phase-reset, then the XHR retry instead of its adapter call.
+     ELSE IF Retry /\ e.a = 1 THEN
+       <<Value("fail", e.p, FirstSampled), Value("elapsed", e.p, Width), o[2]>>
+       \o PutCheck \o XhrTransfers(e.p) \o ReceiptEvents
      ELSE IF Failed THEN <<Value("fail", e.p, Bytes),
                            Value("elapsed", e.p, IF TimedOut THEN Deadline ELSE FirstByteMs)>>
                          \o Tail(o)
      ELSE IF Uncounted THEN
        <<Value("fail", e.p, SampledBytes),
-         Value("elapsed", e.p, FirstByteMs + (IF EndTick*Width > TotalMs THEN TotalMs ELSE EndTick*Width))>>
+         Value("elapsed", e.p, FirstByteMs + (IF Retry THEN Width ELSE 0)
+                               + (IF EndTick*Width > TotalMs THEN TotalMs ELSE EndTick*Width))>>
        \o Tail(o)
      ELSE <<Value(e.k, e.p, ResultBytes)>> \o Tail(o)
 
@@ -322,7 +375,10 @@ PhaseEnd(o) ==
 ReceiptFallbackEvent ==
   IF ReceiptPhase = "download" /\ (ReceiptShape = 0 \/ ShortPath) THEN
     <<Obs("receipt-fallback", 0, IF ShortPath THEN "short-path" ELSE "no-receipts")>>
-  ELSE IF ReceiptShape = 0 \/ ~Client THEN <<>>
+  \* Polling that stopped is reported even when the phase kept its server bins.
+  ELSE IF ReceiptShape = 0 \/ (~Client /\ ~SwitchedAt(EndTick)) THEN <<>>
+  ELSE IF ReceiptShape = 7 THEN
+    <<[Obs("receipt-fallback", 0, "timeout") EXCEPT !.a = FirstByteMs + StallEnd]>>
   ELSE IF Proxied THEN
     <<[Obs("receipt-fallback", 0, "proxy-suspected") EXCEPT !.a = FirstByteMs + 250]>>
   ELSE IF ReceiptShape = 8 THEN
