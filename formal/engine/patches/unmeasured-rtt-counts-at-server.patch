@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -99,7 +99,7 @@
+   // unmeasured idle RTT cannot be verified (docs/library/core.md, Counting).
+   const minimum = progress.proxy?.browserMinRttMs;
+   const shortPath =
+-    options.phase === "download" && (minimum == null || minimum < SHORT_PATH_MS);
++    options.phase === "download" && (minimum != null && minimum < SHORT_PATH_MS);
+   const receipts =
+     endpoint && !shortPath
+       ? new Receipts(

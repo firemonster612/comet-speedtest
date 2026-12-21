@@ -23,7 +23,7 @@ import {
   type ThroughputPhaseResult,
 } from "./phaseResult";
 import { countOrigins, pageProtocol } from "./phaseTargets";
-import { Receipts, withTestId } from "./receipts";
+import { Receipts, SHORT_PATH_MS, withTestId } from "./receipts";
 import { startWorkers } from "./throughputWorkers";
 import { WorkerStartup } from "./workerStartup";
 
@@ -95,8 +95,11 @@ export async function runWorkerPhase(
     holdbackSpanMs(options.idleRttMs),
     options.phase === "download" ? 0 : undefined,
   );
+  // Server counting is used only where the proxy guard can verify it; an
+  // unmeasured idle RTT cannot be verified (docs/library/core.md, Counting).
   const minimum = progress.proxy?.browserMinRttMs;
-  const shortPath = options.phase === "download" && minimum != null && minimum < 36;
+  const shortPath =
+    options.phase === "download" && (minimum == null || minimum < SHORT_PATH_MS);
   const receipts =
     endpoint && !shortPath
       ? new Receipts(

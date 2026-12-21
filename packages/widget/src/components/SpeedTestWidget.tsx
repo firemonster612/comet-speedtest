@@ -179,7 +179,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
     onClick: handlePrimary,
   };
   const primaryLabel = pending
-    ? "Checking…"
+    ? content.checkingLabel
     : active
       ? content.stopLabel
       : idle
@@ -279,9 +279,6 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           Date.parse(result.completedAt) - Date.parse(result.startedAt) > 15_000 &&
           content.longPathNote ? (
             <p className="ls-subtitle">{content.longPathNote}</p>
-          ) : null}
-          {result?.diagnostics.lossLimited && content.lossLimitedNote ? (
-            <p className="ls-subtitle">{content.lossLimitedNote}</p>
           ) : null}
           {status === "complete" && result ? (
             <VariedNote

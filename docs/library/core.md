@@ -566,8 +566,9 @@ fetch-stream again.
   `content.longPathNote` only if the run exceeded 15 seconds.
 - `lossLimited` is true when upload latency stayed within 3% of idle latency.
   A loss-based sender at link capacity fills the bottleneck queue, so a flat
-  latency means packet loss set the upload speed. The widget then shows
-  `content.lossLimitedNote`.
+  latency means packet loss set the upload speed. Experimental: validated
+  only on tail-drop queues, and flow-queuing AQM (fq_codel, CAKE) keeps
+  latency near idle at full rate. The widget does not show a note for it.
 - `variability.download` and `variability.upload` report the population
   coefficient of variation `cv` of the final measured bin rates. A value
   above 0.05 sets `variable`. An unmeasured direction is `null`. With no
@@ -587,7 +588,8 @@ fetch-stream again.
   `{ reason: "http-429", status: 429, atMs: 4250 }` means the server
   rate-limited the poll that triggered fallback 4.25 seconds after the phase
   started.
-  - `short-path` skips download polls below 36 ms minimum idle RTT.
+  - `short-path` skips download polls below 36 ms minimum idle RTT, or when
+    idle latency was not measured, because the proxy check cannot verify those paths.
   - `no-receipts` means no download counter was configured on a longer or unknown path.
   - `proxy-suspected` switches the download to browser counts when the
     [proxy check](#tcp-proxies-and-download-counting) fires.
@@ -648,8 +650,8 @@ they flagged none of the 414 runs.
 At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below 36 ms
 Comet skips download polls. Browser counts stayed within 1% on every short
 path in the original test grid except wifi300, which also missed with server
-counts. If idle probes were skipped or all failed, Comet keeps polling a
-configured counter without an RTT comparison.
+counts. If idle probes were skipped or all failed, the path cannot be
+verified, so Comet counts the download in the browser with the same reason.
 
 For older counters without `minRttMs`, Comet checks each download receipt
 after warmup. It flags a lead over ten times the bandwidth-delay product

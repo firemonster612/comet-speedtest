@@ -8,6 +8,15 @@ import type { MeasurementRun } from "../sampling/measurementRun";
 import { bitsPerSecond } from "../sampling/sampleCollector";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 
+// The proxy check (docs/library/core.md, "TCP proxies and download counting"):
+// a server RTT below PROXY_RTT_RATIO of the browser's minimum and at least
+// PROXY_RTT_GAP_MS shorter means a proxy acknowledged the bytes. Paths whose
+// browser minimum is under SHORT_PATH_MS cannot meet both, so they count in
+// the browser.
+const PROXY_RTT_RATIO = 0.3;
+const PROXY_RTT_GAP_MS = 25;
+export const SHORT_PATH_MS = 36;
+
 export function withTestId(target: string, runId: string): string {
   const url = new URL(target);
   url.searchParams.set("cometTest", runId);
@@ -87,8 +96,8 @@ export class Receipts {
       proxy.serverRttMs = minRttMs;
       proxy.detected =
         browserMinRttMs !== null &&
-        minRttMs < 0.3 * browserMinRttMs &&
-        browserMinRttMs - minRttMs >= 25;
+        minRttMs < PROXY_RTT_RATIO * browserMinRttMs &&
+        browserMinRttMs - minRttMs >= PROXY_RTT_GAP_MS;
     } else if (this.phase === "download" && warmedUp && browserMinRttMs !== null) {
       const estimate = this.run.downloadLead(receipt.bytes, browserMinRttMs);
       if (estimate)

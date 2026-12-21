@@ -18,7 +18,7 @@ export async function startWorkers(
     options.phase === "upload" && options.uploadTransport === "xhr-chunked"
       ? makeUploadBodies(options.config.test.upload.fallbackChunkSizeBytes)
       : undefined;
-  for (let worker = options.progress.workers.selected; worker < count; worker++) {
+  for (let worker = 0; worker < count; worker++) {
     const target = options.workerTargets[worker]!;
     if (dataLimit.reached) break;
     const workerId = `${options.phase}-${worker}`;

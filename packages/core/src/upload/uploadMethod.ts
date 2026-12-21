@@ -1,3 +1,4 @@
+import { withTestId } from "../engine/receipts";
 import type {
   SpeedTestDiagnostics,
   UploadMethod,
@@ -10,6 +11,7 @@ const CHECK_BYTES = 1024;
 interface UploadRequest {
   uploadTransport: "fetch-stream" | "xhr-chunked";
   workerTargets: string[];
+  runId: string;
   idleRttMs: number;
   signal: AbortSignal;
 }
@@ -34,7 +36,12 @@ export async function withUploadMethod<T extends UploadRequest>(
 }
 
 /** Any failure (an HTTP error, a CORS refusal, a reset or a timeout) means POST. */
-async function checkPut({ workerTargets, idleRttMs, signal }: UploadRequest): Promise<{
+async function checkPut({
+  workerTargets,
+  runId,
+  idleRttMs,
+  signal,
+}: UploadRequest): Promise<{
   method: UploadMethod;
   fallback: UploadMethodFallback | null;
 }> {
@@ -42,7 +49,7 @@ async function checkPut({ workerTargets, idleRttMs, signal }: UploadRequest): Pr
   const timeoutMs = Math.max(2500, Math.ceil(12 * idleRttMs));
   const request = composeAbortSignal({ signal, timeoutMs });
   try {
-    const response = await fetch(workerTargets[0]!, {
+    const response = await fetch(withTestId(workerTargets[0]!, runId), {
       method: "PUT",
       // The workers' Content-Type, so the CORS preflight asks the same question.
       body: new Blob([new Uint8Array(CHECK_BYTES)], {

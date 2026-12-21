@@ -325,8 +325,8 @@ before a usable pair arrives. When a configured endpoint falls back,
 Set `targets.downloadReceipts` to a download counter on the latency origin,
 for example `https://probe.example.com/speedtest/download/receipts`. Comet
 adds `cometTest=<runId>` to every download request. If the fastest successful
-idle probe took less than 36 ms, Comet counts in the browser and skips
-download polls. Otherwise it polls the counter as it polls [upload receipts](#upload-receipts), with the same
+idle probe took less than 36 ms, or no idle probe succeeded, Comet counts in
+the browser and skips download polls. Otherwise it polls the counter as it polls [upload receipts](#upload-receipts), with the same
 response, startup grace, error and fallback rules. Each download receipt also
 carries `requests`, the number of this test's download requests the server
 registered, for example `{"bytes":420000,"serverMs":1340,"nowMs":1343,"requests":6,"minRttMs":41.2}`.
@@ -554,12 +554,16 @@ the widget shows `content.longPathNote`. It defaults to "Long-latency connection
 
 When the upload raised median latency by less than 3% over idle, it never
 filled the bottleneck queue, so packet loss rather than the line set its speed.
-Comet sets `diagnostics.lossLimited` and the widget shows
-`content.lossLimitedNote`. It defaults to "Packet loss limited the upload speed
-on this connection."
+Comet sets `diagnostics.lossLimited`. The flag is experimental: it was validated
+only on tail-drop queues, and flow-queuing AQM (fq_codel, CAKE) keeps latency
+near idle at full rate, so it can fire there by mistake. The widget does not show
+`content.lossLimitedNote` in this version; the key is accepted and unused.
+
+`content.checkingLabel` ("Checking…") labels the action button while
+[`beforeStart`](README.md#check-a-session-before-starting) runs.
 
 When a direction has `varied: true`, the completed result shows its measured
-range below the packet loss note: `content.variedDownloadNote` ("Download speed
+range below the other notes: `content.variedDownloadNote` ("Download speed
 varied during the test, between {low} and {high}.") or
 `content.variedUploadNote` ("Upload speed varied during the test, between {low}
 and {high}."). The widget formats both percentiles with the same precision and

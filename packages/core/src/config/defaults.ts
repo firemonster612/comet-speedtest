@@ -72,6 +72,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
       "Download speed varied during the test, between {low} and {high}.",
     variedUploadNote: "Upload speed varied during the test, between {low} and {high}.",
     lossLimitedNote: "Packet loss limited the upload speed on this connection.",
+    checkingLabel: "Checking…",
   },
   targets: {
     download: "/speedtest/download/large.bin",

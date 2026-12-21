@@ -306,7 +306,7 @@ it("explains a byte cap before the first receipt pair", async () => {
 });
 
 it("counts downloads from receipts, and only in-order counts move the window ends", async () => {
-  const download = await measure({ phase: "download" });
+  const download = await measure({ phase: "download", idleRttMs: 40 });
   expect(download).toMatchObject({
     ok: true,
     result: {
@@ -324,14 +324,14 @@ it("counts downloads from receipts, and only in-order counts move the window end
   // so the window start moves past it. Download receipts include SACKed data,
   // so a short read is real and the window keeps its first reading.
   const upload = await measure({ holdAt: 13 });
-  const held = await measure({ phase: "download", holdAt: 13 });
+  const held = await measure({ phase: "download", idleRttMs: 40, holdAt: 13 });
   expect(upload.ok && upload.result.upload?.bitsPerSecond).toBe(10000);
   expect(held.ok && held.result.download?.bitsPerSecond).toBeGreaterThan(10000);
 });
 
 it("falls back to browser download counts with a reason", async () => {
   expect(
-    await measure({ phase: "download", progressMs: 900, sinkMs: 5000 }),
+    await measure({ phase: "download", idleRttMs: 40, progressMs: 900, sinkMs: 5000 }),
   ).toMatchObject({
     ok: true,
     result: {
@@ -346,7 +346,9 @@ it("falls back to browser download counts with a reason", async () => {
 });
 
 it("falls back when the server registered fewer downloads than responded", async () => {
-  expect(await measure({ phase: "download", registered: 1 })).toMatchObject({
+  expect(
+    await measure({ phase: "download", idleRttMs: 40, registered: 1 }),
+  ).toMatchObject({
     ok: true,
     result: {
       diagnostics: {
@@ -400,7 +402,9 @@ it.each([
 );
 
 it("falls back when download receipts stop bringing new readings", async () => {
-  expect(await measure({ phase: "download", freezeAfter: 4 })).toMatchObject({
+  expect(
+    await measure({ phase: "download", idleRttMs: 40, freezeAfter: 4 }),
+  ).toMatchObject({
     ok: true,
     result: {
       diagnostics: {
@@ -433,6 +437,19 @@ it.each([20, 35.9])(
     });
   },
 );
+
+it("counts downloads in the browser when idle latency was not measured", async () => {
+  expect(await measure({ phase: "download" })).toMatchObject({
+    ok: true,
+    polls: 0,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "short-path", atMs: 0 },
+      },
+    },
+  });
+});
 
 it("reports an absent download endpoint", async () => {
   expect(

@@ -6,9 +6,14 @@ export async function checkBeforeStart(
 ): Promise<boolean | SpeedTestError> {
   let deadline: AbortSignal | undefined;
   try {
-    deadline = AbortSignal.timeout(timeoutMs);
+    // Older Safari and Firefox lack AbortSignal.timeout; there the check runs
+    // without a deadline rather than failing every run.
+    deadline =
+      typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined;
     const timeout = new Promise<never>((_, reject) => {
-      deadline!.onabort = () => reject(deadline!.reason);
+      if (deadline) deadline.onabort = () => reject(deadline!.reason);
     });
     return await Promise.race([check(), timeout]);
   } catch (cause) {

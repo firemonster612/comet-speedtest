@@ -408,6 +408,12 @@
     },
     {
       "kind": "mutation",
+      "patch": "patches/unmeasured-rtt-counts-at-server.patch",
+      "scenario": "a download without idle latency counts in the browser",
+      "change": "Count a download at the server when idle latency was not measured."
+    },
+    {
+      "kind": "mutation",
       "patch": "patches/rate-from-grid.patch",
       "scenario": "variable receipts cannot stop on a flat average",
       "change": "Use the bin boundaries for the reported receipt rate."

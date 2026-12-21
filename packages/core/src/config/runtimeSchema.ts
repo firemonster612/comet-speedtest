@@ -87,6 +87,7 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
     label: "Packet loss note",
     kind: "string",
   },
+  { section: "content", key: "checkingLabel", label: "Checking label", kind: "string" },
   {
     section: "content",
     key: "variedDownloadNote",

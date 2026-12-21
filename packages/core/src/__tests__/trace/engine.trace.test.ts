@@ -399,6 +399,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       MinimumMs: this.network?.minimum ?? 500,
       ReceiptShape: this.network?.receipts ?? 0,
       ReceiptPhase: this.network?.phase ?? "upload",
+      SkipIdle: this.network?.skipIdle ? 1 : 0,
       // Tenths of a millisecond; a large value when receipts carry no server RTT.
       ServerRttTenths:
         this.network?.serverRttMs === undefined
@@ -764,6 +765,8 @@ interface Network {
   idleRttMs?: number;
   /** The server's TCP min RTT in download receipts (`minRttMs`); a proxy in front makes it tiny. */
   serverRttMs?: number;
+  /** Run without idle latency, so the browser RTT is unknown. */
+  skipIdle?: boolean;
   firstByteMs?: number;
   dispatchMs?: number;
   silent?: boolean;
@@ -1062,6 +1065,12 @@ const networks: Record<string, Network> = {
     receipts: 8,
     idleRttMs: 40,
   },
+  "a download without idle latency counts in the browser": {
+    phase: "download",
+    budget: 5000,
+    receipts: 1,
+    skipIdle: true,
+  },
   "a proxied server is detected from its round-trip time": {
     phase: "download",
     budget: 5000,
@@ -1116,7 +1125,9 @@ for (const [name, network] of Object.entries(networks)) {
     vi.useFakeTimers();
     try {
       const rec = new EngineRecorder({}, network);
-      const run = rec.call(["idle-latency", network.phase]);
+      const run = rec.call(
+        network.skipIdle ? [network.phase] : ["idle-latency", network.phase],
+      );
       await vi.runAllTimersAsync();
       await run;
       task.meta.trace = rec.finish();
