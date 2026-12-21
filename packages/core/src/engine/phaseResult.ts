@@ -17,6 +17,8 @@ export interface ThroughputPhaseResult {
   counting?: "client" | "server";
   receiptsStartMs?: number | null;
   countingFallback?: SpeedTestDiagnostics["uploadCountingFallback"];
+  /** Download receipts' retransmitted share after warmup. */
+  retransmitRate?: number | null;
   loadedLatency: LatencyResult | null;
   workersStarted: number;
   workerErrors: SpeedTestError[];

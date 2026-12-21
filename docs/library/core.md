@@ -601,10 +601,18 @@ fetch-stream again.
     Comet had a usable pair of readings for the final measurement.
   - `registration-mismatch` means a download receipt reported fewer
     registered requests than had responded, so the server missed a download.
+  - `server-uncounted` means the server answered that it can't count this
+    test. `detail` gives its reason, for example `shared-connection` when
+    another test downloaded on the same HTTP/2 connection.
   - `stale-receipts` means three download receipts in a row repeated the
     server's last reading, so its count had stopped advancing.
 - `downloadReceiptsStartMs` and `uploadReceiptsStartMs` measure time from
   phase start to the first successful receipt, or `null` if none arrived.
+- `loss.download` is `{ retransmitRate, basis: "server" }` when download
+  receipts counted the phase and reported TCP send counters: the share of
+  bytes the server resent after warmup. It is loss while the download
+  filled the line. A full bottleneck queue drops packets even on a healthy
+  line, so it is not the idle line's loss. `null` otherwise.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.

@@ -396,6 +396,7 @@ export async function runWorkerPhase(
   if (receipts?.firstReceiptAt != null) {
     result.receiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
   }
+  if (receipts && result.counting === "server") result.retransmitRate = receipts.retransmitRate();
   for (const window of result.throughput.windows ?? []) {
     options.emit.window(window);
   }

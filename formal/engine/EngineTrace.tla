@@ -95,13 +95,14 @@ Through(t) ==
 StartupMs == IF 8 * IdleRttMs > 3000 THEN 8 * IdleRttMs ELSE 3000
 Early == {i \in 1..13 : i*250 < StartupMs /\ i \notin ReceiptErrors}
 \* ReceiptShape 8's server registered no download, so its first receipt sets no baseline.
-First == IF ReceiptShape = 8 \/ Proxied \/ NoPolls \/ Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
+\* ReceiptShape 9's server answers 409 to every poll: it can't count the test.
+First == IF ReceiptShape \in {8, 9} \/ Proxied \/ NoPolls \/ Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
 \* A proxied server's first receipt still dates the receipts; a mismatch never does.
 StartMs == IF ReceiptShape = 0 \/ NoPolls THEN 0 ELSE IF Proxied THEN FirstByteMs + 250
            ELSE IF First = 0 THEN 0 ELSE FirstByteMs + 250*First
 Switched(i) ==
   IF NoPolls THEN TRUE
-  ELSE IF ReceiptShape = 8 \/ Proxied THEN i >= 1
+  ELSE IF ReceiptShape \in {8, 9} \/ Proxied THEN i >= 1
   ELSE IF First = 0 THEN 250*(i+1) >= StartupMs
   ELSE \E j \in (First+3)..i : ReceiptFailure(ReceiptErrors,j)
 Received(i) ==
@@ -113,6 +114,7 @@ Received(i) ==
     [] OTHER -> 50*i
 Poll(i) ==
   IF i \in ReceiptErrors THEN Obs("404",i,ReceiptPhase)
+  ELSE IF ReceiptShape = 9 THEN Obs("409",i,ReceiptPhase)
   ELSE [Obs("receipt",200*i,ReceiptPhase) EXCEPT !.a = Received(i)]
 Polls(t) ==
   LET lo == IF t = 1 THEN 1 ELSE Through(t-1)+1
@@ -237,6 +239,8 @@ ReceiptFallbackEvent ==
     <<[Obs("receipt-fallback", 0, "proxy-suspected") EXCEPT !.a = FirstByteMs + 250]>>
   ELSE IF ReceiptShape = 8 THEN
     <<[Obs("receipt-fallback", 0, "registration-mismatch") EXCEPT !.a = FirstByteMs + 250]>>
+  ELSE IF ReceiptShape = 9 THEN
+    <<[Obs("receipt-fallback", 0, "server-uncounted") EXCEPT !.a = FirstByteMs + 250]>>
   ELSE IF First = 0 THEN
     <<[Obs("receipt-fallback", 0, "no-first-receipt") EXCEPT !.a = FirstByteMs + StartupMs]>>
   ELSE LET i == CHOOSE j \in (First+3)..Through(EndTick) : ReceiptFailure(ReceiptErrors,j)

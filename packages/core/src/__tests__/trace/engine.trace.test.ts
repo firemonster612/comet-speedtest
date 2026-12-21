@@ -772,8 +772,11 @@ interface Network {
   silent?: boolean;
   warmup?: number;
   workerFailures?: boolean;
-  /** Receipt script; 8 is flat receipts whose server registered no download. */
-  receipts?: 1 | 2 | 3 | 4 | 5 | 7 | 8;
+  /**
+   * Receipt script; 8 is flat receipts whose server registered no download,
+   * 9 a server that answers 409: it can't count the test.
+   */
+  receipts?: 1 | 2 | 3 | 4 | 5 | 7 | 8 | 9;
   errors?: number[];
   minimum?: number;
   /** HTTP status of the PUT check; 0 drops the connection. Default 204. */
@@ -833,6 +836,10 @@ function stubNetwork(trace: TraceLine[], network: Network) {
       if (network.errors?.includes(i)) {
         trace.push({ k: "404", r: i, p });
         return new Response(null, { status: 404 });
+      }
+      if (network.receipts === 9) {
+        trace.push({ k: "409", r: i, p });
+        return Response.json({ uncounted: "shared-connection" }, { status: 409 });
       }
       const serverMs = 200 * i;
       trace.push({ k: "receipt", r: serverMs, p, a: received });
@@ -1063,6 +1070,12 @@ const networks: Record<string, Network> = {
     phase: "download",
     budget: 5000,
     receipts: 8,
+    idleRttMs: 40,
+  },
+  "a server that can't count the download selects the worker timeline": {
+    phase: "download",
+    budget: 5000,
+    receipts: 9,
     idleRttMs: 40,
   },
   "a download without idle latency counts in the browser": {
