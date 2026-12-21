@@ -19,7 +19,9 @@
     "packages/core/src/engine/budget.ts",
     "packages/core/src/engine/downloadWave.ts",
     "packages/core/src/sampling/variation.ts",
-    "packages/core/src/sampling/windows.ts"
+    "packages/core/src/sampling/windows.ts",
+    "packages/core/src/engine/proxyRule.ts",
+    "packages/core/src/upload/xhrChunkedUploadWorker.ts"
   ],
   "traces": {
     "recorder": "src/__tests__/trace/engine.trace.test.ts",
@@ -612,13 +614,31 @@
       "kind": "mutation",
       "change": "The proxy check compares the server's RTT with the minimum idle RTT, not the median.",
       "patch": "patches/proxy-uses-minimum.patch",
-      "scenario": "a proxy is detected against the median idle RTT, not the minimum"
+      "scenario": "a server beside a fast probe counts a slow download in the browser as a short path"
     },
     {
       "kind": "mutation",
       "change": "Polling that stopped goes unreported when the upload kept its server bins.",
       "patch": "patches/kept-bins-hide-fallback.patch",
       "scenario": "a stalled poll gets three two-second timeouts"
+    },
+    {
+      "kind": "mutation",
+      "change": "A server beside the browser is called a proxy whatever the fastest probe took.",
+      "patch": "patches/proxy-ignores-fastest-probe.patch",
+      "scenario": "a server beside a fast probe counts a slow download in the browser as a short path"
+    },
+    {
+      "kind": "mutation",
+      "change": "A slow download counted in the browser as a short path fails.",
+      "patch": "patches/short-path-slow-download-fails.patch",
+      "scenario": "a server beside a fast probe counts a slow download in the browser as a short path"
+    },
+    {
+      "kind": "mutation",
+      "change": "Receipts under one block decide whether an upload whose receipts gave out is slow.",
+      "patch": "patches/receipts-evidence-without-block.patch",
+      "scenario": "an upload whose receipts carried under one block before they gave out fails"
     }
   ]
 }

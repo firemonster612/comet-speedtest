@@ -10,14 +10,16 @@
     "packages/core/src/engine/eventBus.ts": "9aebfc3d23a524b72afe6ae59a5f2b9d4a4956ea6ca2f9bf63e19a28e3270cd8",
     "packages/core/src/config/selection.ts": "565c24936d0ae5fcb8cf06181cf34d34ba194860f472c2bf3aa1a36832e48b64",
     "packages/core/src/transport/registry.ts": "0002276cd923474bbdadbf6425c5cda8b94f418d71f64d695b921e9b806a4860",
-    "packages/core/src/engine/receipts.ts": "442e83ee6841558fc660a40e6b551fa293e00a06ddd7193f3a9405a6a1304824",
-    "packages/core/src/sampling/measurementRun.ts": "f07670e2c0d2aec3f015095b0089748c2615e79a6b5654c655bd3295873b9b6c",
+    "packages/core/src/engine/receipts.ts": "b59756d53abd76cd31ce8c0921dcc0deb78380afdcb053b8a85fc9c7aa02fa7a",
+    "packages/core/src/sampling/measurementRun.ts": "74d74c1604929bc23b31b215d159c31c22db0089300c460f1384daa76a834a96",
     "packages/core/src/sampling/steadyState.ts": "ac399d1c53a93a13879bfb46acddccc1eb9e94df7a0775884f762efb5cf78195",
     "packages/core/src/engine/workerStartup.ts": "baf7fc6d4a7baa56a0a765046c7a7f5bd578449c85b83d37425d86159dc12001",
     "packages/core/src/upload/uploadMethod.ts": "8be594a652e674ec40a0a1d2749283b13ef79dc3539eb1b23fbac7beb8437017",
     "packages/core/src/engine/budget.ts": "b12299126207b535ade0c8c8620b5514656c20072193dae048830d2b8716f927",
     "packages/core/src/engine/downloadWave.ts": "d8e2c3f45bf79753fc8e5b2837aea874e2f8d26b4fd583ba461ab42d520632ad",
     "packages/core/src/sampling/variation.ts": "000c7495849ac778fe8c0fa4b72e3fd1c774e88844afdc1676f4f85e11a55ff8",
-    "packages/core/src/sampling/windows.ts": "c47bf71eee0741957a5c1e409cd0d57e1826c68d121678667add74a9ba9e323e"
+    "packages/core/src/sampling/windows.ts": "c47bf71eee0741957a5c1e409cd0d57e1826c68d121678667add74a9ba9e323e",
+    "packages/core/src/engine/proxyRule.ts": "3a21db9dcf12dfb30638360cf417796a82c000bc82d7866eba2556be8e319182",
+    "packages/core/src/upload/xhrChunkedUploadWorker.ts": "cd138561d8822199b49450f303c727facf1d069ead399f60469fbbbcc0347877"
   }
 }

@@ -27,16 +27,20 @@ TraceInit ==
 CONSTANTS IdleMinMs, StreamFailures, AnsweredMs, AnsweredBytes, ReceiptUnit, Trickle, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
 \* A download whose browser path is under 36 ms counts in the browser and polls no
 \* receipts. Receipts carry the server's TCP min RTT (tenths of a ms; huge when absent):
-\* far below the browser's and 25 ms shorter means a proxy acknowledged the data.
-\* An unmeasured browser RTT (no idle latency) cannot be verified either.
+\* far below the browser's and 25 ms shorter puts the server beside the browser.
+\* That is a proxy acknowledging the data only when the fastest idle probe took
+\* 36 ms; under it, HTTP time alone opens the gap, and the download counts in
+\* the browser as on a short path. An unmeasured browser RTT (no idle latency)
+\* cannot be verified either.
 \* IdleMinMs: three idle requests, the first faster than the median IdleRttMs.
-\* Every rule, the proxy check included, uses the median.
+\* Every rule but the proxy's fastest-probe floor uses the median.
 IdleSamples == IF IdleMinMs > 0 THEN <<IdleMinMs, IdleRttMs, IdleRttMs>> ELSE <<IdleRttMs>>
 ShortPath == ReceiptPhase = "download" /\ (SkipIdle = 1 \/ IdleRttMs < 36)
 \* A short-path download keeps the receipt script's bins but polls nothing.
 NoPolls == ShortPath /\ ReceiptShape # 0
-Proxied == ReceiptPhase = "download" /\ ReceiptShape # 0 /\ ~ShortPath
-           /\ ServerRttTenths < 3 * IdleRttMs /\ 10 * IdleRttMs - ServerRttTenths >= 250
+Beside == ReceiptPhase = "download" /\ ReceiptShape # 0 /\ ~ShortPath
+          /\ ServerRttTenths < 3 * IdleRttMs /\ 10 * IdleRttMs - ServerRttTenths >= 250
+Proxied == Beside /\ IdleSamples[1] >= 36
 Origins == <<"a", "b", "c", "l">>
 Probes == [i \in 1..4 |-> Obs("probe", 1, Origins[i])]
 Eligible(id) == IF id \in Blocked THEN <<>> ELSE <<id>>
@@ -159,13 +163,13 @@ StartupMs == IF WarmMs + 8 * IdleRttMs > 3000 THEN WarmMs + 8 * IdleRttMs ELSE 3
 Early == {i \in 1..(StartupMs \div 250) : i*250 < StartupMs /\ i \notin ReceiptErrors}
 \* ReceiptShape 8's server registered no download, so its first receipt sets no baseline.
 \* ReceiptShape 9's server answers 409 to every poll: it can't count the test.
-First == IF ReceiptShape \in {8, 9} \/ Proxied \/ NoPolls \/ Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
+First == IF ReceiptShape \in {8, 9} \/ Beside \/ NoPolls \/ Early = {} THEN 0 ELSE CHOOSE i \in Early : 1..(i-1) \subseteq ReceiptErrors
 \* A proxied server's first receipt still dates the receipts; a mismatch never does.
-StartMs == IF ReceiptShape = 0 \/ NoPolls THEN 0 ELSE IF Proxied THEN FirstByteMs + 250
+StartMs == IF ReceiptShape = 0 \/ NoPolls THEN 0 ELSE IF Beside THEN FirstByteMs + 250
            ELSE IF First = 0 THEN 0 ELSE FirstByteMs + 250*First + (IF Retry THEN Width ELSE 0)
 Switched(i) ==
   IF NoPolls THEN TRUE
-  ELSE IF ReceiptShape \in {8, 9} \/ Proxied THEN i >= 1
+  ELSE IF ReceiptShape \in {8, 9} \/ Beside THEN i >= 1
   ELSE IF First = 0 THEN 250*(i+1) >= StartupMs
   ELSE \E j \in (First+1)..i : ReceiptFailure(ReceiptErrors,Timeouts,j)
 \* The poll that ended polling, if any.
@@ -232,10 +236,12 @@ EndTick == CHOOSE t \in 1..Ticks : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason
 \* A download counted in the browser at under one 250 kB block a bin fails the
 \* same way: its browser count reads high on a line that slow. Its browser rate
 \* runs between the worker reports from warmup on; only trickled bytes are that
-\* sparse.
+\* sparse. A download beside its server without a proxy counts in the browser
+\* as a short path does, at any rate.
 Kept == ReceiptPhase = "upload" /\ Cardinality({j \in BinTicks(EndTick) : j*Width > WarmEnd}) >= 2
 Client == ReceiptShape = 0 \/ (SwitchedAt(EndTick) /\ ~Kept)
 SlowDownload == ReceiptPhase = "download" /\ Cardinality({m \in Trickle : m >= WarmMs}) >= 2
+                /\ ~(Beside /\ ~Proxied)
 \* A server-counted upload under one block a bin whose receipts carried under
 \* one block in all fails too: its server counts move in lumps.
 \* A line is slow under one block a bin of at least 500 ms.
@@ -245,11 +251,12 @@ PerBin == (((Scale*(Received(LastRead) - Received(First))) \div (LastRead-First)
 Thin == ReceiptPhase = "upload" /\ ~Client
         /\ PerBin < 250000 /\ Scale*(Received(LastRead) - Received(First)) < 250000
 \* An upload whose receipts gave out fails only on a slow line: the rate
-\* across two or more receipts, else the bodies of answered requests since
-\* the first byte. With neither the line counts as slow. Elsewhere it counts
-\* in the browser.
+\* across its receipts once they carried one block, else the bodies of
+\* answered requests since the first byte. With neither the line counts as
+\* slow. Elsewhere it counts in the browser.
 SlowUpload ==
-  IF First # 0 /\ LastRead > First THEN PerBin < 250000
+  IF First # 0 /\ LastRead > First /\ Scale*(Received(LastRead) - Received(First)) >= 250000
+  THEN PerBin < 250000
   ELSE AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
 Uncounted == ~Limited /\ ReceiptShape # 0
   /\ \/ Client /\ (SlowDownload \/ (ReceiptPhase = "upload" /\ SlowUpload))
@@ -379,8 +386,8 @@ ReceiptFallbackEvent ==
   ELSE IF ReceiptShape = 0 \/ (~Client /\ ~SwitchedAt(EndTick)) THEN <<>>
   ELSE IF ReceiptShape = 7 THEN
     <<[Obs("receipt-fallback", 0, "timeout") EXCEPT !.a = FirstByteMs + StallEnd]>>
-  ELSE IF Proxied THEN
-    <<[Obs("receipt-fallback", 0, "proxy-suspected") EXCEPT !.a = FirstByteMs + 250]>>
+  ELSE IF Beside THEN
+    <<[Obs("receipt-fallback", 0, IF Proxied THEN "proxy-suspected" ELSE "short-path") EXCEPT !.a = FirstByteMs + 250]>>
   ELSE IF ReceiptShape = 8 THEN
     <<[Obs("receipt-fallback", 0, "registration-mismatch") EXCEPT !.a = FirstByteMs + 250]>>
   ELSE IF ReceiptShape = 9 THEN

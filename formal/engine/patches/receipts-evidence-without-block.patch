@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
+--- a/packages/core/src/sampling/measurementRun.ts
++++ b/packages/core/src/sampling/measurementRun.ts
+@@ -230,9 +230,7 @@ export class MeasurementRun {
+         ? bitsPerSecond(this.uploadedBytes, this.uploadedAt - this.startedAt)
+         : null;
+     const receipts =
+-      this.serverRate.countedBytes >= BLOCK_BYTES
+-        ? this.serverRate.plainBitsPerSecond
+-        : null;
++      this.serverRate.plainBitsPerSecond;
+     const confirmed = receipts ?? answered;
+     return confirmed === null || this.slow(confirmed);
+   }

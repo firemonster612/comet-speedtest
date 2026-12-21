@@ -1151,6 +1151,14 @@ const networks: Record<string, Network> = {
     receipts: 1,
     errors: [2, 3, 5, 6, 7],
   },
+  // 250 kB a bin, but the two receipts carried only 100 kB.
+  "an upload whose receipts carried under one block before they gave out fails": {
+    phase: "upload",
+    budget: 100_000_000,
+    receipts: 1,
+    unit: 2000,
+    errors: [3, 4, 5],
+  },
   "successful receipts reset the error streak": {
     phase: "upload",
     budget: 100_000_000,
@@ -1195,14 +1203,26 @@ const networks: Record<string, Network> = {
     idleRttMs: 40,
     serverRttMs: 0.2,
   },
-  "a proxy is detected against the median idle RTT, not the minimum": {
-    phase: "download",
-    budget: 5000,
-    receipts: 1,
-    idleRttMs: 45,
-    idleMinMs: 30,
-    serverRttMs: 10,
-  },
+  "a proxy is suspected against the median idle RTT when the fastest probe took 36 ms":
+    {
+      phase: "download",
+      budget: 5000,
+      receipts: 1,
+      idleRttMs: 50,
+      idleMinMs: 40,
+      serverRttMs: 10,
+    },
+  // The median finds a server 10 ms away; the 30 ms minimum would not.
+  "a server beside a fast probe counts a slow download in the browser as a short path":
+    {
+      phase: "download",
+      budget: 5000,
+      receipts: 1,
+      idleRttMs: 45,
+      idleMinMs: 30,
+      serverRttMs: 10,
+      trickle: [2000, 6000],
+    },
   "three consecutive download receipt errors select the worker timeline": {
     phase: "download",
     budget: 5000,
