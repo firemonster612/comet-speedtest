@@ -572,6 +572,11 @@ fetch-stream again.
   coefficient of variation `cv` of the final measured bin rates. A value
   above 0.05 sets `variable`. An unmeasured direction is `null`. With no
   positive mean, `cv` is `null` and `variable` is false.
+  `low` and `high` give the 10th and 90th percentiles in bits per second.
+  With at least three measured bins and a positive median, `varied` is true
+  when `(high - low) / median` reaches 15% for download or 20% for upload.
+  Upload also requires a measured idle median below 100 ms because upload
+  requests on long paths can produce uneven rates on a steady line.
 - `downloadCounting` and `uploadCounting` are `server` for
   [download receipts](config.md#download-receipts) and
   [upload receipts](config.md#upload-receipts), and `client` otherwise.

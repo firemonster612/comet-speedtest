@@ -551,10 +551,16 @@ Comet sets `diagnostics.lossLimited` and the widget shows
 `content.lossLimitedNote`. It defaults to "Packet loss limited the upload speed
 on this connection."
 
+When either direction has `varied: true`, the completed result shows
+`content.variedNote` below the packet loss note. It defaults to "Your connection
+varied during the test, between {low} and {high}." The widget formats both
+percentiles with the same precision and units as the headline. If both
+directions varied, it shows the download range. Set the note to `""` to hide it.
+
 If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
 more than 10% from the first to the last third of its measured bins, the widget
 shows `content.speedDropNotice` once. It defaults to "Speed dropped during the test; showing the sustained rate."
-Set either message to `""` to hide it.
+Set the notice to `""` to hide it.
 
 ### Sampling
 

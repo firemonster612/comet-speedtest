@@ -181,7 +181,16 @@ export interface SpeedTestDiagnostics {
    * bottleneck queue: packet loss, not link capacity, set its speed.
    */
   lossLimited: boolean;
-  variability: Record<ThroughputPhase, { cv: number | null; variable: boolean } | null>;
+  variability: Record<
+    ThroughputPhase,
+    {
+      cv: number | null;
+      variable: boolean;
+      low: number;
+      high: number;
+      varied: boolean;
+    } | null
+  >;
   origins: Record<
     ThroughputPhase,
     { advertised: number; reachable: number; used: number }

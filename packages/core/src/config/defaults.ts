@@ -68,6 +68,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     speedDropNotice: "Speed dropped during the test; showing the sustained rate.",
     dataLimitNotice: "Stopped early to limit data use.",
     highSpeedNote: "Browser tests can underestimate speeds above 1 Gbit/s.",
+    variedNote: "Your connection varied during the test, between {low} and {high}.",
     lossLimitedNote: "Packet loss limited the upload speed on this connection.",
   },
   targets: {
