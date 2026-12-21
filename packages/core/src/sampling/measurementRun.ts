@@ -25,13 +25,12 @@ export function holdbackSpanMs(idleRttMs: number): number {
 const steadySpanMs = 4000;
 /** Warmup this far from the measured rate rules out a stable stop. */
 const unstableGap = 0.1;
-// At the normal end, a phase runs on if its measured mean moved this much over
-// the last few seconds (a Wi-Fi cycle of a few seconds moved it 7-10.5% in the
-// farm, a satellite or cellular cycle 11-32%), or if the line rose this much
-// since warmup. It ends once the mean moves less than `settledShare`.
-const extendShare = 0.11;
+// At the normal end, a phase runs on while its measured mean still moves more
+// than this share over the last few seconds, or if the line rose this much
+// since warmup (it may fall back after the window). It runs at least a few
+// seconds more, then stops once the mean holds.
+const movingShare = 0.02;
 const risenGap = 0.25;
-const settledShare = 0.02;
 
 export class MeasurementRun {
   private readonly collector: SampleCollector;
@@ -162,7 +161,7 @@ export class MeasurementRun {
     if (
       this.extendedAt === null &&
       !declining &&
-      (level === "below" || moving(samples, extendShare))
+      (level === "below" || moving(samples, movingShare))
     )
       this.extendedAt = at;
     return this.extendedAt !== null;
@@ -176,7 +175,7 @@ export class MeasurementRun {
       this.extendedAt !== null &&
       last !== undefined &&
       last.endedAtMs - this.extendedAt >= SETTLE_MS &&
-      !moving(samples, settledShare)
+      !moving(samples, movingShare)
     );
   }
 

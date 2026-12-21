@@ -24,12 +24,10 @@ function uploadSockets(downloadMbps: number, idleRttMs: number): number {
 }
 
 it.each([
-  // Slow lines: one socket per origin, not 24 overflowing a small queue...
+  // Slow lines: one socket per origin, not 24 overflowing a small queue.
+  [0.25, 600, 5],
+  [1, 150, 5],
   [8, 25, 5],
-  [2, 60, 4],
-  // ...and below 2.5 Mbit/s at least 0.5 Mbit/s a socket, never fewer than two.
-  [1, 150, 2],
-  [0.25, 600, 2],
   // The path's bandwidth-delay product at the download rate, 8 packets a socket.
   [100, 20, 21],
   [300, 20, 24],

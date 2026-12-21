@@ -92,11 +92,31 @@ describe("runWorkerPhase", () => {
 
   it.each([
     { firstByteMs: 3500, idleRttMs: 200, durationMs: 8500, measuredWindowCount: 11 },
-    { firstByteMs: 1200, idleRttMs: 600, durationMs: 10800, measuredWindowCount: 6 },
-    { firstByteMs: 10000, idleRttMs: 600, durationMs: 2000, measuredWindowCount: 0 },
+    {
+      firstByteMs: 1200,
+      idleRttMs: 600,
+      durationMs: 10800,
+      measuredWindowCount: 6,
+      maxDurationMs: 12000,
+    },
+    {
+      firstByteMs: 10000,
+      idleRttMs: 600,
+      durationMs: 2000,
+      measuredWindowCount: 0,
+      maxDurationMs: 12000,
+    },
+    // From 400 ms the limit is thirty round trips: 18 s at 600 ms.
+    { firstByteMs: 11000, idleRttMs: 600, durationMs: 7000, measuredWindowCount: 3 },
   ])(
-    "counts from payload at $firstByteMs ms, bounded by 12 s from phase start",
-    async ({ firstByteMs, idleRttMs, durationMs, measuredWindowCount }) => {
+    "counts from payload at $firstByteMs ms, bounded by the phase limit from phase start",
+    async ({
+      firstByteMs,
+      idleRttMs,
+      durationMs,
+      measuredWindowCount,
+      maxDurationMs = null,
+    }) => {
       vi.useFakeTimers();
       stubWorkers((emit) => {
         const workerId = "download-0";
@@ -111,7 +131,7 @@ describe("runWorkerPhase", () => {
       });
       const dataLimit = { maxBytes: null, reached: false };
       const run = runDownload({
-        maxDurationMs: null,
+        maxDurationMs,
         warmupMs: 3000,
         capMs: 8000,
         idleRttMs,

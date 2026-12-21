@@ -22,7 +22,7 @@ import type {
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
 import { withUploadMethod } from "../upload/uploadMethod";
-import { budgetDeadlines, phaseDeadline } from "./budget";
+import { budgetDeadlines, phaseDeadlines } from "./budget";
 import { resolveEngineConfig } from "./engineConfig";
 import { EngineEventBus } from "./eventBus";
 import {
@@ -182,13 +182,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
-          budgetDeadline: phaseDeadline(
-            deadlines,
-            phase,
-            downloadResult?.extended,
-            nowMs(),
-          ),
-          extendDeadline: deadlines.extended[phase],
+          ...phaseDeadlines(deadlines, phase, downloadResult?.extended),
           progress: phaseProgress(diagnostics, phase, idleResult?.minMs),
         };
       };

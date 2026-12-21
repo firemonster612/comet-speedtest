@@ -1,5 +1,5 @@
 import type { NormalizedSpeedTestConfig } from "../config";
-import { absolutePhaseLimitMs, automaticByteFloor } from "../config/defaults";
+import { automaticByteFloor } from "../config/defaults";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
   LatencyResult,
@@ -16,6 +16,7 @@ import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
+import { phaseLimitMs } from "./budget";
 import { downloadWave } from "./downloadWave";
 import { nowMs } from "./lifecycle";
 import {
@@ -264,7 +265,10 @@ export async function runWorkerPhase(
     // Retries share the phase deadlines and the whole-test budget.
     const ceiling =
       progress.startedAt +
-      Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
+      Math.min(
+        phaseLimitMs(options.idleRttMs),
+        throughputConfig.maxDurationMs ?? Infinity,
+      );
     const extensionDeadline = Math.min(
       options.extendDeadline ?? -Infinity,
       progress.startedAt + (throughputConfig.maxDurationMs ?? Infinity),
@@ -345,18 +349,7 @@ export async function runWorkerPhase(
     loadedLatency.stop("phase complete");
   }
   if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
-  // A byte limit only ends a fast upload early, where browser counts hold.
-  if (
-    receipts &&
-    options.phase === "upload" &&
-    !dataLimit.reached &&
-    !run.keepReceipts()
-  ) {
-    const { reason } = receipts.fallback();
-    thrown ??= new Error(
-      `Couldn't measure the upload: the server's counts of received bytes stopped (${reason}), and browser counts include bytes still waiting to be sent.`,
-    );
-  }
+  if (receipts) thrown ??= receipts.uncountedUpload(dataLimit.reached);
 
   const completed = {
     phase: options.phase,

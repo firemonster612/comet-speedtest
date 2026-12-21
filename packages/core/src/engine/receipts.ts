@@ -252,6 +252,19 @@ export class Receipts {
     if (this.failed) this.run.useClientCounts();
   }
 
+  /**
+   * An upload these receipts didn't cover: its browser count includes bytes
+   * still in socket buffers, many times what arrived on a slow line, so it
+   * keeps two measured server bins or reports none. A byte limit only ends a
+   * fast upload early, where browser counts hold.
+   */
+  uncountedUpload(limitReached: boolean): Error | null {
+    if (this.phase !== "upload" || limitReached || this.run.keepReceipts()) return null;
+    return new Error(
+      `Couldn't measure the upload: the server's counts of received bytes stopped (${this.fallback().reason}), and browser counts include bytes still waiting to be sent.`,
+    );
+  }
+
   // A missed poll extends the next bin. Never invent a zero-duration rate
   // or subtract a browser counter from a server counter.
   sample(warmup: boolean): SpeedSample | null {

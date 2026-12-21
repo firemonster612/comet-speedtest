@@ -1,4 +1,6 @@
+import { absolutePhaseLimitMs } from "../config/defaults";
 import type { ThroughputPhase } from "../results/resultTypes";
+import { nowMs } from "./lifecycle";
 
 // A phase whose rate changes slowly may run on until the whole test takes this long.
 const extendedTestMs = 28_000;
@@ -35,14 +37,23 @@ export function budgetDeadlines(
   return { ...normal, extended: split(Math.max(extendedTestMs, 14_600 + extra)) };
 }
 
-/** An extended download leaves the upload its usual share. */
-export function phaseDeadline(
+/** A phase's deadlines. An extended download leaves the upload its usual share. */
+export function phaseDeadlines(
   deadlines: ReturnType<typeof budgetDeadlines>,
   phase: ThroughputPhase,
   downloadExtended: boolean | undefined,
-  now: number,
-): number {
-  return phase === "upload" && downloadExtended
-    ? Math.max(deadlines.upload, now + deadlines.upload - deadlines.download)
-    : deadlines[phase];
+) {
+  const budgetDeadline =
+    phase === "upload" && downloadExtended
+      ? Math.max(deadlines.upload, nowMs() + deadlines.upload - deadlines.download)
+      : deadlines[phase];
+  return { budgetDeadline, extendDeadline: deadlines.extended[phase] };
+}
+
+/**
+ * A phase's hard limit: 12 s, or from 400 ms thirty round trips (18 s at
+ * 600 ms), where the first byte waits on handshakes through a full queue.
+ */
+export function phaseLimitMs(idleRttMs: number): number {
+  return Math.max(absolutePhaseLimitMs, 30 * idleRttMs);
 }

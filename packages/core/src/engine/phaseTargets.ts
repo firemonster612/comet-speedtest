@@ -74,9 +74,6 @@ const socketWindowBytes = 2 * 1024 * 1024;
 // bandwidth-delay product. On a 1 Mbit/s uplink, 24 sockets starting at ten
 // packets each overflowed the queue for seconds and stalled receipt polls.
 const minSocketWindowBytes = 8 * 1500;
-// Below about 0.5 Mbit/s each, upload sockets' few-packet windows turn losses
-// into timeouts: a 0.1 Mbit/s uplink resent a fifth of its bytes on five.
-const minUploadSocketBps = 500_000;
 
 // HTTP/1.1 browsers open at most six sockets per origin. Others multiplex one.
 function sockets(protocol: Connection["protocol"]): number {
@@ -197,20 +194,11 @@ export function planWorkers(
             ? Math.ceil((downloadBitsPerSecond * idleRttMs) / 8000 / window)
             : Infinity,
         );
-  // One socket per origin, and the four-worker minimum, unless the line is too
-  // slow to share among them. One XHR socket alone idles between requests.
-  const floor = Math.max(minimumDefaultWorkers, plans.length);
-  const shared =
-    phase === "upload" && downloadBitsPerSecond > 0
-      ? Math.max(
-          2,
-          Math.min(floor, Math.ceil(downloadBitsPerSecond / minUploadSocketBps)),
-        )
-      : floor;
   const count =
     plans.length === 0
       ? 0
-      : (config.test[phase].workers ?? Math.min(maxWorkers, Math.max(shared, forPath)));
+      : (config.test[phase].workers ??
+        Math.min(maxWorkers, Math.max(minimumDefaultWorkers, plans.length, forPath)));
   const workerTargets = assignWorkers(urls, count, plans);
   diagnostics.connections[phase] = plans.filter((plan) => plan.connections > 0);
   diagnostics.workersRequested[phase] = count;
