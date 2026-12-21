@@ -690,8 +690,10 @@ longer than the TCP round trip. Even with sixfold CPU throttling, the gap on
 those paths stayed below 25 ms. Neither threshold alone was reliable. Together
 they flagged none of the 414 runs. That evidence used the fastest probe,
 which is why `proxy-suspected` also needs the fastest probe at 36 ms or more.
-On 790 farm runs, including jittery satellite and cellular lines, the median
-rule changed no run's counting.
+On 1,358 recorded farm runs, including jittery satellite and cellular lines,
+the median rule fired only on the 6 runs with a TCP proxy beside the server,
+whose fastest probes took 37.8 to 46 ms. It fired on none of the 1,352 direct
+runs.
 
 At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below a
 36 ms median idle RTT Comet skips download polls. Browser counts stayed within 1% on every short

@@ -4,7 +4,7 @@
 
 ### What changed for users
 
-- Speed-changing lines (satellite, cellular, Wi-Fi) run longer while their rate keeps moving, within a 28 s budget after the latency probes, and are flagged when the change shows within the test. A download that steps down reports its latest level instead of averaging across the step.
+- Speed-changing lines (satellite, cellular, Wi-Fi) run longer while their rate keeps moving, within a 28 s budget that includes the latency probes (measured: up to 28.8 s), and are flagged when the change shows within the test. A download that steps down reports its latest level instead of averaging across the step.
 - Long-path uploads (200 ms and more) send longer requests and measure longer, and uploads plan their socket count from the download's bandwidth-delay product, so slow uplinks no longer stall the receipt polls (upload-only tests still plan 24 sockets).
 - On slow lines (under about 4 Mbit/s) Comet no longer falls back to browser counts when the server's counts stop or can't be trusted (missing receipts, a suspected proxy, a server that can't count the test, a registration mismatch, stale receipts), because browser counts read far too high there (an upload's include bytes still waiting in socket buffers). It reports "Couldn't measure your upload speed reliably on this connection." (or download) instead, and **the whole test fails**, so a measured download is not shown either. Faster lines still fall back to browser counts, as in 0.7.0. A slow upload counts from its first server receipt.
 - With a NetPulse server that counts HTTP/2 downloads, HTTP/2 downloads are counted on the server too.
@@ -12,8 +12,8 @@
 ### Accuracy on the test farm (3 repeats per cell, plain HTTP/1.1 unless stated)
 
 - 72-cell suite: 46 of 50 steady directions within -3%/+1.5% on every run, and 4 of 4 speed-changing directions within 10% and flagged. Held-out set: 35 of 36 steady and 3 of 6 speed-changing.
-- Frozen confirmation sets, run once on the release candidate core (dcf98c6, before the review fixes, which don't change these cells at the defaults): steady lines 21 of 24 directions; lines under 1 Mbit/s 8 of 24 (14 gave no value); speed-changing lines 8 of 24. The same sets on 0.7.0 with the same server: 21, 9 (5 over-reads above +10%) and 3 (9 over-reads).
-- Over-reads above +10%: 5 on the confirmation sets, all on speed-changing lines whose steps last longer than the stop rule's 3.5 s span (a 5 s satellite step: +36.5%; a 6 s swing: up to +43%). None on the 72-cell suite; one held-out satellite download read +27% unflagged in a later run on the final core (1 of 3), the same step-longer-than-span limit.
+- Frozen confirmation sets, run once on the release candidate core (dcf98c6, before the review fixes, and not rerun since; every completed direction there counted on the server or as a short path without a fallback, which the fixes leave unchanged): steady lines 21 of 24 directions; lines under 1 Mbit/s 8 of 24 (14 gave no value); speed-changing lines 8 of 24. The same sets on 0.7.0 with the same server: 21, 9 (5 over-reads above +10%) and 3 (9 over-reads).
+- Over-reads above +10%: 5 on the confirmation sets, all on speed-changing lines whose steps last longer than the stop rule's 3.5 s span (a 5 s satellite step: +36.5%; a 6 s swing: up to +43%). None on the 72-cell suite; one held-out satellite download read +27% unflagged in a later run on the review-fix core (b620030, 1 of 3), the same step-longer-than-span limit.
 - HTTPS/HTTP/2 held-out set: the same as 0.7.0's HTTP/2 row cell for cell.
 - Test time: steady lines with up to 50 ms of delay take at most about 15 s (policed lines up to about 16 s); above 50 ms, a median of 13.7 s, a 90th percentile of 24.8 s and at most 30.8 s. Speed-changing lines take up to 28.8 s.
 
