@@ -30,6 +30,7 @@ async function measure({
   transport = "xhr-chunked",
   scale = phase === "upload" ? 100 : 1,
   browserBytes = phase === "download" ? 200_000 : 500,
+  answered = 0,
   uncountedAt,
   resent,
 }: {
@@ -59,6 +60,8 @@ async function measure({
   scale?: number;
   /** Bytes each worker reports every 500 ms: downloads default to 6.4 Mbit/s. */
   browserBytes?: number;
+  /** Body bytes of an upload request each worker gets answered every 500 ms. */
+  answered?: number;
   /** From this poll on, the server can't count the test: another test shares its connection. */
   uncountedAt?: number;
   /**
@@ -152,6 +155,14 @@ async function measure({
               } as MessageEvent<WorkerEvent>),
             at,
           );
+          if (answered)
+            setTimeout(
+              () =>
+                this.onmessage?.({
+                  data: { type: "uploaded", workerId, bytes: answered },
+                } as MessageEvent<WorkerEvent>),
+              at,
+            );
         }
       }
       terminate() {}
@@ -263,13 +274,39 @@ it("falls back after the warmup plus eight RTTs without a first receipt", async 
   });
 });
 
+// Whether an upload whose receipts gave out is slow comes from what the server
+// confirmed: receipts across two readings, else answered requests' bodies.
+it.each([
+  ["receipts at 1 Gbit/s", { errors: [3, 4, 5], scale: 100_000 }],
+  ["answered requests at 16 Mbit/s", { sinkMs: 5000, answered: 1_000_000 }],
+] as const)("falls back to browser counts on a fast upload: %s", async (_, options) => {
+  expect(await measure({ progressMs: 900, ...options })).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        uploadCounting: "client",
+        uploadCountingFallback: { reason: expect.any(String) },
+      },
+    },
+  });
+});
+
+it.each([
+  ["receipts at 10 kbit/s", { errors: [3, 4, 5], scale: 1 }],
+  ["answered requests at 16 kbit/s", { sinkMs: 5000, answered: 1000 }],
+] as const)("reports no rate for a slow upload: %s", async (_, options) => {
+  expect(await measure({ progressMs: 900, ...options })).toMatchObject({
+    ok: false,
+    error: { code: "upload-failed" },
+  });
+});
+
 it("reports no upload rather than browser counts when its receipts never arrive", async () => {
   expect(await measure({ progressMs: 900, sinkMs: 5000 })).toMatchObject({
     ok: false,
     error: {
       code: "upload-failed",
-      message:
-        "Couldn't measure your upload speed reliably on this connection. Please try again.",
+      message: "Couldn't measure your upload speed reliably on this connection.",
       cause: { cause: expect.stringContaining("(no-first-receipt)") },
     },
   });
@@ -283,18 +320,22 @@ it("doesn't retry a streaming upload over XHR when only its receipts failed", as
     puts: 0,
     error: {
       code: "upload-failed",
-      message:
-        "Couldn't measure your upload speed reliably on this connection. Please try again.",
+      message: "Couldn't measure your upload speed reliably on this connection.",
       cause: { cause: expect.stringContaining("(no-first-receipt)") },
     },
   });
 });
 
-it("keeps an upload's measured server bins when its receipts stop", async () => {
+it("keeps an upload's measured server bins when its receipts stop, and says why", async () => {
   expect(await measure({ errors: [15, 16, 17] })).toMatchObject({
     ok: true,
     polls: 17,
-    result: { diagnostics: { uploadCounting: "server", uploadCountingFallback: null } },
+    result: {
+      diagnostics: {
+        uploadCounting: "server",
+        uploadCountingFallback: { reason: "http-error", status: 404 },
+      },
+    },
   });
 });
 
@@ -424,8 +465,7 @@ it("reports no upload rate when its receipts carry under one block", async () =>
     ok: false,
     error: {
       code: "upload-failed",
-      message:
-        "Couldn't measure your upload speed reliably on this connection. Please try again.",
+      message: "Couldn't measure your upload speed reliably on this connection.",
       cause: { cause: expect.stringContaining("under 250000 bytes") },
     },
   });
@@ -503,8 +543,7 @@ it("reports no download rate when receipts never came on a slow line", async () 
   expect(slow.ok).toBe(false);
   expect(!slow.ok && slow.error).toMatchObject({
     code: "download-failed",
-    message:
-      "Couldn't measure your download speed reliably on this connection. Please try again.",
+    message: "Couldn't measure your download speed reliably on this connection.",
     cause: { cause: expect.stringContaining("no-first-receipt") },
   });
 });
@@ -624,6 +663,23 @@ it("still suspects a proxy beside the server on that jittery path", async () => 
         downloadCounting: "client",
         downloadCountingFallback: { reason: "proxy-suspected" },
         proxy: { browserMinRttMs: 35, serverRttMs: 0.2, detected: true },
+      },
+    },
+  });
+});
+
+it("suspects a carrier proxy 10 ms from the server on a jittery path", async () => {
+  // Minimum 30 ms, median 48 ms: the median gate counts on the server, so the
+  // proxy check reads the median too (10 ms is not under 0.3 x 30 ms).
+  expect(
+    await measure({ phase: "download", idleSamples: [30, 48, 60], minRttMs: 10 }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "proxy-suspected" },
+        proxy: { browserMinRttMs: 30, serverRttMs: 10, detected: true },
       },
     },
   });

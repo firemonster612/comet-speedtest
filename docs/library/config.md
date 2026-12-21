@@ -318,13 +318,15 @@ trips each, when it counts as three failures: aborting it would close its
 HTTP/1.1 connection, and the next poll would wait for a handshake through
 the full queue. The phase limits still apply.
 The rate uses differences in bytes and read timestamps. Without an
-endpoint, Comet counts uploads in the browser. With one, it never does,
-unless a byte limit ended the upload early: the browser counts bytes handed
-to socket buffers, many times what arrived on a slow line. If polling stops
-(three consecutive errors, including 404s) or the phase ends before a usable
-pair arrives, Comet keeps two or more measured receipt bins, or the run fails
-with `upload-failed` and the reason. `diagnostics.uploadCountingFallback`
-reports why and when polling stopped.
+endpoint, Comet counts uploads in the browser. If polling stops (three
+consecutive errors, including 404s) or the phase ends before a usable pair
+arrives, Comet keeps two or more measured receipt bins. Otherwise a fast
+upload falls back to browser counts, and a slow one (under about 4 Mbit/s, by
+the receipts or by the XHR requests the server answered) fails the run with
+`upload-failed`: the browser counts bytes handed to socket buffers, many times
+what arrived on a slow line. A byte limit that ended the upload early also
+falls back. `diagnostics.uploadCountingFallback` reports why and when polling
+stopped, also when the measured bins were kept.
 
 ### Download receipts
 

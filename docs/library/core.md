@@ -606,18 +606,25 @@ fetch-stream again.
     Other failures give `network`, `timeout` or `invalid-receipt`.
   - `insufficient-receipts` means a byte or time limit ended the phase before
     Comet had a usable pair of readings for the final measurement.
-  - An upload never falls back to browser counts when upload receipts are
-    configured, except when a byte limit ended it early: the browser counts
-    bytes handed to socket buffers, many times what arrived on a slow line.
-    It keeps two or more measured server bins, or the run fails with an
-    `upload-failed` error. A slow upload (under one 250 kB block per bin)
-    counts from the phase's first receipt, and fails the same way when its
-    receipts carry under 250 kB in all, since a rate across a few lumpy
-    readings can read 50% high. A slow download whose receipts fail doesn't
-    fall back either (browser counts read 22% high at 0.25 Mbit/s) and fails
-    with `download-failed`. The error's `message` is plain ("Couldn't measure
-    your upload speed reliably on this connection. Please try again."); the
-    counting reason is in `error.cause.cause`.
+  - On a slow line, under one 250 kB block per 500 ms (4 Mbit/s; less on
+    long paths, whose bins are wider), browser counts read high: an upload's
+    include bytes still in socket buffers, and a slow download's read 22%
+    high at 0.25 Mbit/s. So with receipts configured, a slow upload whose
+    polling stops keeps two or more measured server bins or the run fails
+    with `upload-failed`, and a slow download whose polling stops fails with
+    `download-failed`. Faster lines fall back to browser counts with the
+    reason, as before. An upload's speed for this comes from what the server
+    confirmed: the receipts' rate across two readings, else the bodies of
+    XHR requests the server answered. With neither, the line counts as slow,
+    so an HTTPS/HTTP/2 (streaming) upload whose receipt service never answers
+    reports no value. A byte limit that ended the phase early still falls
+    back. A slow upload counts from the phase's first receipt, and fails when
+    its receipts carry under 250 kB in all, since a rate across a few lumpy
+    readings can read 50% high. The whole run fails in these cases. The
+    error's `message` is plain ("Couldn't measure your upload speed reliably
+    on this connection."), and the counting reason is in `error.cause.cause`.
+  - When polling stops but the phase keeps its measured server bins,
+    `uploadCountingFallback` still gives the reason.
   - `registration-mismatch` means a download receipt reported fewer
     registered requests than had responded, so the server missed a download.
   - `server-uncounted` means the server answered that it can't count this
@@ -666,9 +673,12 @@ and escape detection.
 Comet records `diagnostics.proxy` for throughput runs. `browserMinRttMs` is
 the fastest successful idle HTTP probe. The first phase with receipts supplies
 `serverRttMs` from the first valid `minRttMs`. Missing times are `null`.
-Comet sets `detected` when the server RTT is below 0.3 times the browser
-minimum and the gap is at least 25 ms. A download then uses the full worker
-timeline and reports `proxy-suspected`. Uploads keep server counting.
+Comet sets `detected` when the server RTT is below 0.3 times the browser's
+median idle RTT and the gap is at least 25 ms. The median is the same value
+the short-path gate reads: jitter drags a path's minimum low, so a jittery
+45 ms path with a 30 ms minimum and a proxy 10 ms from the server is still
+detected. A download then uses the full worker timeline and reports
+`proxy-suspected`. Uploads keep server counting.
 
 Across 414 direct runs, the lowest ratio on paths with added delay was 0.428.
 At zero added delay, ratios fell nearly to zero because HTTP processing took
@@ -676,8 +686,8 @@ longer than the TCP round trip. Even with sixfold CPU throttling, the gap on
 those paths stayed below 25 ms. Neither threshold alone was reliable. Together
 they flagged none of the 414 runs.
 
-At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below 36 ms
-Comet skips download polls. Browser counts stayed within 1% on every short
+At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below a
+36 ms median idle RTT Comet skips download polls. Browser counts stayed within 1% on every short
 path in the original test grid except wifi300, which also missed with server
 counts. If idle probes were skipped or all failed, the path cannot be
 verified, so Comet counts the download in the browser with the same reason.
@@ -685,7 +695,7 @@ verified, so Comet counts the download in the browser with the same reason.
 For older counters without `minRttMs`, Comet checks each download receipt
 after warmup. It flags a lead over ten times the bandwidth-delay product
 plus 8 MB per connection. It uses the last two browser bins for the rate
-and the minimum idle RTT for the delay. Direct runs reached 9.2 times the
+and the median idle RTT for the delay. Direct runs reached 9.2 times the
 bandwidth-delay product. This check catches only large proxy buffers.
 
 ## Result Records

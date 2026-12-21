@@ -8,15 +8,8 @@ import type { MeasurementRun } from "../sampling/measurementRun";
 import { bitsPerSecond } from "../sampling/sampleCollector";
 import { BLOCK_BYTES } from "../sampling/variation";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
-
-// The proxy check (docs/library/core.md, "TCP proxies and download counting"):
-// a server RTT below PROXY_RTT_RATIO of the browser's minimum and at least
-// PROXY_RTT_GAP_MS shorter means a proxy acknowledged the bytes. Paths whose
-// browser minimum is under SHORT_PATH_MS cannot meet both, so they count in
-// the browser.
-const PROXY_RTT_RATIO = 0.3;
-const PROXY_RTT_GAP_MS = 25;
-export const SHORT_PATH_MS = 36;
+import type { ThroughputPhaseResult } from "./phaseResult";
+import { proxyBeside } from "./proxyRule";
 
 export function withTestId(target: string, runId: string): string {
   const url = new URL(target);
@@ -64,7 +57,7 @@ export class Receipts {
   private errors = 0;
   private failure?: CountingFallback;
   private deadline = Infinity;
-  firstReceiptAt: number | null = null;
+  private firstReceiptAt: number | null = null;
   // Align warmup and the chart to client events. Rates always use
   // differences between the original server timestamps.
   private clockOffset = 0;
@@ -109,19 +102,18 @@ export class Receipts {
     };
   }
 
-  private checkProxy(receipt: Receipt, warmedUp: boolean): void {
+  // The browser side is the idle median (see proxyRule.ts): a 45 ms path whose
+  // minimum dips to 30 ms could never show a proxy 10 ms from the server.
+  private checkProxy(receipt: Receipt, warmedUp: boolean, idleRttMs: number): void {
     const proxy = this.proxy;
     if (!proxy || proxy.serverRttMs !== null) return;
-    const { browserMinRttMs } = proxy;
+    const browserRttMs = proxy.browserMinRttMs === null ? null : idleRttMs;
     const { minRttMs } = receipt;
     if (minRttMs !== undefined && Number.isFinite(minRttMs) && minRttMs >= 0) {
       proxy.serverRttMs = minRttMs;
-      proxy.detected =
-        browserMinRttMs !== null &&
-        minRttMs < PROXY_RTT_RATIO * browserMinRttMs &&
-        browserMinRttMs - minRttMs >= PROXY_RTT_GAP_MS;
-    } else if (this.phase === "download" && warmedUp && browserMinRttMs !== null) {
-      const estimate = this.run.downloadLead(receipt.bytes, browserMinRttMs);
+      proxy.detected = browserRttMs !== null && proxyBeside(minRttMs, browserRttMs);
+    } else if (this.phase === "download" && warmedUp && browserRttMs !== null) {
+      const estimate = this.run.downloadLead(receipt.bytes, browserRttMs);
       if (estimate)
         proxy.detected =
           estimate.lead > 10 * estimate.bdp + 8_000_000 * this.connections;
@@ -220,7 +212,7 @@ export class Receipts {
         const warm = this.warmAt;
         this.latest = receipt;
         if (at >= warm) this.warmReceipt ??= receipt;
-        this.checkProxy(receipt, at >= warm);
+        this.checkProxy(receipt, at >= warm, idleRttMs);
         if (this.failure) return;
         if (at >= this.run.workerStart) {
           this.run.serverRate.record(serverMs, bytes, at >= warm);
@@ -271,7 +263,11 @@ export class Receipts {
           const atMs = performance.now() - this.startedAt;
           this.failure = { reason: "registration-mismatch", atMs };
         } else {
-          this.checkProxy(receipt, receipt.serverMs + this.clockOffset >= this.warmAt);
+          this.checkProxy(
+            receipt,
+            receipt.serverMs + this.clockOffset >= this.warmAt,
+            idleRttMs,
+          );
         }
       } catch {
         const atMs = performance.now() - this.startedAt;
@@ -284,34 +280,50 @@ export class Receipts {
   }
 
   /**
-   * A phase these receipts didn't cover. An upload's browser count includes
-   * bytes still in socket buffers, many times what arrived on a slow line, so
-   * it keeps two measured server bins or reports none. A slow download's
-   * browser count read 22% high at 0.25 Mbit/s, so it reports none. A byte
-   * limit only ends a fast phase early, where browser counts hold.
+   * A phase these receipts didn't cover. Browser counts of a slow line read
+   * high: an upload's include bytes still in socket buffers, many times what
+   * arrived, and a slow download's read 22% high at 0.25 Mbit/s. So a slow
+   * upload keeps two measured server bins or reports none, and a slow download
+   * reports none; a faster line falls back to browser counts. A slow upload
+   * whose receipts carried under one block reports none either: its lumps can
+   * read 50% high. A byte limit only ends a fast phase early.
    */
   uncounted(limitReached: boolean): Error | null {
     if (limitReached) return null;
-    // The message is for people; the reason stays in `cause` for diagnostics.
-    const message = `Couldn't measure your ${this.phase} speed reliably on this connection. Please try again.`;
+    const message = `Couldn't measure your ${this.phase} speed reliably on this connection.`;
     const reason = () => this.fallback().reason;
-    if (this.phase === "upload") {
-      if (!this.run.keepReceipts()) {
-        return new UncountedUploadError(message, {
-          cause: `The server's counts of received bytes stopped (${reason()}), and browser counts include bytes still waiting to be sent.`,
-        });
-      }
-      return this.run.thinUpload
-        ? new UncountedUploadError(message, {
-            cause: `The server counted under ${BLOCK_BYTES} bytes across the upload, too few for a reliable rate on a line this slow.`,
+    if (this.phase === "download") {
+      return this.run.slowBrowserDownload
+        ? new Error(message, {
+            cause: `The server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
           })
         : null;
     }
-    return this.run.slowBrowserDownload
-      ? new Error(message, {
-          cause: `The server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
+    if (!this.run.keepReceipts()) {
+      return this.run.slowUpload
+        ? new UncountedUploadError(message, {
+            cause: `The server's counts of received bytes stopped (${reason()}) on a slow line, where browser counts include bytes still waiting to be sent.`,
+          })
+        : null;
+    }
+    return this.run.thinUpload
+      ? new UncountedUploadError(message, {
+          cause: `The server counted under ${BLOCK_BYTES} bytes across the upload, too few for a reliable rate on a line this slow.`,
         })
       : null;
+  }
+
+  /**
+   * Adds what these receipts saw to the phase result. Polling that stopped is
+   * reported even when the phase kept its measured server bins.
+   */
+  annotate(result: ThroughputPhaseResult, phaseStartedAt: number): void {
+    if (result.counting === "client" || this.failed) {
+      result.countingFallback = this.fallback();
+    }
+    if (this.firstReceiptAt === null) return;
+    result.receiptsStartMs = this.firstReceiptAt - phaseStartedAt;
+    result.retransmitRate = this.retransmitRate();
   }
 
   /**
@@ -320,7 +332,7 @@ export class Receipts {
    * sent. A full bottleneck queue drops packets too, so this is loss while
    * the download filled the line, not the idle line's loss.
    */
-  retransmitRate(): number | null {
+  private retransmitRate(): number | null {
     const start = lossCounters(this.warmReceipt);
     const end = lossCounters(this.latest);
     if (!start || !end || end.sent <= start.sent) return null;

@@ -25,7 +25,8 @@ import {
   type ThroughputPhaseResult,
 } from "./phaseResult";
 import { countOrigins, pageProtocol } from "./phaseTargets";
-import { Receipts, SHORT_PATH_MS, withTestId } from "./receipts";
+import { SHORT_PATH_MS } from "./proxyRule";
+import { Receipts, withTestId } from "./receipts";
 import { startWorkers } from "./throughputWorkers";
 import { WorkerStartup } from "./workerStartup";
 
@@ -148,6 +149,7 @@ export async function runWorkerPhase(
       workerProtocol ??= event.protocol;
     }
     if (event.type === "response") receipts?.responded();
+    if (event.type === "uploaded") run.uploaded(nowMs(), event.bytes);
     if (event.type === "bytes" && event.phase === options.phase) {
       // Each worker has its own time origin. Timestamp arrivals on the main clock.
       const at = nowMs();
@@ -349,7 +351,6 @@ export async function runWorkerPhase(
     loadedLatency.stop("phase complete");
   }
   if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
-  if (receipts) thrown ??= receipts.uncounted(dataLimit.reached);
 
   const completed = {
     phase: options.phase,
@@ -376,19 +377,18 @@ export async function runWorkerPhase(
       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,
     );
   }
+  // Only a transfer that otherwise worked can be uncounted: a failed one keeps
+  // its own error, and a failed stream its XHR retry.
+  const uncounted = receipts?.uncounted(dataLimit.reached);
+  if (uncounted) throw uncounted;
 
   const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
-  if (receipts && result.counting === "client") {
-    result.countingFallback = receipts.fallback();
-  } else if (!receipts && options.phase === "download") {
+  if (receipts) receipts.annotate(result, progress.startedAt);
+  else if (options.phase === "download") {
     result.countingFallback = {
       reason: shortPath ? "short-path" : "no-receipts",
       atMs: 0,
     };
-  }
-  if (receipts?.firstReceiptAt != null) {
-    result.receiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
-    result.retransmitRate = receipts.retransmitRate();
   }
   for (const window of result.throughput.windows ?? []) {
     options.emit.window(window);

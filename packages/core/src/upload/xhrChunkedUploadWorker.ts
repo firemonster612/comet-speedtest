@@ -85,6 +85,7 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
         activeXhr = xhr;
       });
       if (!runtime.stopped) {
+        runtime.post({ type: "uploaded", workerId: job.workerId, bytes: body.size });
         body = nearest(
           nextAdaptiveUploadBytes({
             currentBytes: body.size,

@@ -6,7 +6,7 @@ import type {
   ThroughputPhase,
   ThroughputResult,
 } from "../results/resultTypes";
-import { type ByteEvent, SampleCollector } from "./sampleCollector";
+import { type ByteEvent, bitsPerSecond, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
 import { BLOCK_BYTES, latestLevel, moving, SETTLE_MS, warmupLevel } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
@@ -36,6 +36,14 @@ const unstableGap = 0.1;
 const movingShare = 0.02;
 const risenGap = 0.25;
 
+/**
+ * A line is slow under one block a bin, for bins of at least this long: 4 Mbit/s
+ * at the defaults, less on long paths' wider bins. A bin that size holds a few
+ * dozen packets, so counts move in lumps. A shorter configured bin doesn't make
+ * more lines slow.
+ */
+const SLOW_BIN_MS = 500;
+
 export class MeasurementRun {
   private readonly collector: SampleCollector;
   private readonly clientRate: ArrivalRate;
@@ -48,6 +56,9 @@ export class MeasurementRun {
   private server = false;
   /** When the phase ran past its normal end to cover a slow rate change. */
   extendedAt: number | null = null;
+  /** Bytes of upload requests the server answered, and when the last one ended. */
+  private uploadedBytes = 0;
+  private uploadedAt = -Infinity;
   /** The extension covers a rise since warmup, not a moving mean. */
   private risen = false;
   /**
@@ -201,6 +212,26 @@ export class MeasurementRun {
     return this.server;
   }
 
+  /** An upload request got its response: the server read its whole body. */
+  uploaded(at: number, bytes: number): void {
+    this.uploadedBytes += bytes;
+    this.uploadedAt = at;
+  }
+
+  /**
+   * An upload's rate as the server confirmed it is slow: the receipts' rate
+   * across two readings, else the bodies of answered requests. With neither,
+   * nothing shows the line is fast, so it counts as slow.
+   */
+  get slowUpload(): boolean {
+    const answered =
+      this.uploadedAt > this.startedAt
+        ? bitsPerSecond(this.uploadedBytes, this.uploadedAt - this.startedAt)
+        : null;
+    const confirmed = this.serverRate.plainBitsPerSecond ?? answered;
+    return confirmed === null || this.slow(confirmed);
+  }
+
   /**
    * A server-counted upload whose receipts carried under one block in all: its
    * server counts move in lumps (42 kB in one poll on a 0.1 Mbit/s line, faster
@@ -224,11 +255,14 @@ export class MeasurementRun {
     );
   }
 
-  private sparse(bitsPerSecond: number | null): boolean {
+  private slow(rate: number): boolean {
     return (
-      bitsPerSecond !== null &&
-      (bitsPerSecond * this.sampling.intervalMs) / 8000 < BLOCK_BYTES
+      (rate * Math.max(SLOW_BIN_MS, this.sampling.intervalMs)) / 8000 < BLOCK_BYTES
     );
+  }
+
+  private sparse(rate: number | null): boolean {
+    return rate !== null && this.slow(rate);
   }
 
   /**

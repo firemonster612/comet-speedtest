@@ -38,6 +38,7 @@ async function runUpload(
   page: Page,
   receiptBytes: (serverMs: number) => number,
   content: Record<string, string | undefined>,
+  { transport = "xhr-chunked", receiptsFailAfterMs = Infinity } = {},
 ) {
   await page.route("**/comet.config.json", (route) =>
     route.fulfill({
@@ -52,7 +53,8 @@ async function runUpload(
           selection: { phases: ["upload"], loadedLatency: false },
           upload: {
             workers: 1,
-            transport: "xhr-chunked",
+            transport,
+            allowFallback: true,
             maxBytes: null,
             fallbackChunkSizeBytes: 65536,
           },
@@ -65,6 +67,7 @@ async function runUpload(
   let serverMs = 0;
   await page.route("**/receipts?*", (route) => {
     serverMs += 250;
+    if (serverMs > receiptsFailAfterMs) return route.fulfill({ status: 502 });
     bytes += receiptBytes(serverMs);
     return route.fulfill({ json: { bytes, serverMs, nowMs: serverMs } });
   });
@@ -104,3 +107,25 @@ for (const [label, text] of [
     if (text) await expect(page.getByText(text)).toBeVisible();
   });
 }
+
+test("a fast upload whose sink stops mid-upload completes on browser counts", async ({
+  page,
+}) => {
+  await runUpload(page, () => 5_000_000, {}, { receiptsFailAfterMs: 750 });
+  await expect(page.locator('[data-comet="widget"]')).toHaveAttribute(
+    "data-status",
+    "complete",
+  );
+});
+
+test("a streaming upload that fails on HTTP/1.1 retries over XHR with receipts", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "only Chromium streams upload bodies");
+  await runUpload(page, () => 500_000, {}, { transport: "fetch-stream" });
+  await expect(page.locator('[data-comet="widget"]')).toHaveAttribute(
+    "data-status",
+    "complete",
+  );
+});
