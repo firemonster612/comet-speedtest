@@ -631,14 +631,15 @@ A stable stop also requires the population standard deviation of the
 measured bin rates to be at most 5% of their mean, and warmup after that
 first second within 10% of the measured rate.
 
-A line is **changing** when its rate rises by 25% or more after slow start (the
-first second, or ten idle round trips), or falls while latency under load is at
-least 30 ms above idle: by 15% or more on a download and 25% on an upload,
-counted from slow start on. A steady line does neither: a policer's burst ends
-and loss slows a transfer, but neither fills a queue. Levels are compared over
-at least 700 ms and 250 kB. Uploads at 100 ms idle RTT or more, or under
-4 Mbit/s, can't show it, since their bins vary on a steady line, and neither can
-an upload that loss holds back.
+A line is **changing** when its rate rises by 15% or more after slow start (the
+first second, or ten idle round trips) and the next level, if there is one, holds it,
+or falls while latency under load is at least 30 ms above idle: by 15% or more
+on a download and 25% on an upload, counted from slow start on. A steady line
+does neither: a late packet lifts one level only, and a policer's burst or loss
+slows a transfer without filling a queue. A level spans at least 700 ms and
+250 kB. Uploads at 100 ms idle RTT or more, or under 4 Mbit/s, can't show it,
+since their bins vary on a steady line, and neither can an upload that loss
+holds back.
 
 A direction on a changing line never stops as stable, reports the mean of every
 bin after slow start (warmup included), and is flagged `varied`. If the download

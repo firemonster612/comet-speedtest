@@ -81,9 +81,9 @@ StreamBin(t) == IF t*Width <= WarmMs THEN 100000 ELSE 250000
 RECURSIVE StreamSent(_)
 StreamSent(t) == IF t = 0 THEN 0 ELSE StreamSent(t-1) + StreamBin(t)
 \* The line is changing when it rose since slow start: of its bins after the
-\* ramp, merged into blocks of at least 250 kB and 700 ms, one is 25% faster
-\* than an earlier one. Three warmup bins make the first block, so the first
-\* one with measured bins shows the rise. At its normal end (cap or budget)
+\* ramp, merged into blocks of at least 250 kB and 700 ms, one is 15% faster
+\* than an earlier one, and so is the next, if any. Three warmup bins make
+\* the first block, so the first one with measured bins shows the rise. At its normal end (cap or budget)
 \* such a phase runs on for at least three seconds, until the running mean of
 \* every bin after the ramp moved by at most 2% in the last three. The
 \* extension deadline (a 28 s test) lies beyond it.

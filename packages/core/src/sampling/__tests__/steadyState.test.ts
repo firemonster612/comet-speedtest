@@ -179,6 +179,12 @@ it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
   });
 });
 
+it("takes a late delivery for what it is, not a rise", () => {
+  // Recorded at 8 Mbit/s: a quarter of one 500 ms bin arrived in the next.
+  const bins = [51, 50, 50, 37, 63, 50, 50, 50, 50, 50, 50];
+  expect(runLine(bins, { queueMs: 118 }).changing).toBe(false);
+});
+
 it("measures slow start in time when receipts merge a long path's bins", () => {
   // 150 ms idle: 302 ms bins, but receipts arrive in 700 ms steps.
   let now = 0;
