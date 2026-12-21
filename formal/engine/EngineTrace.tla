@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Trickle, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
+CONSTANTS ReceiptUnit, Trickle, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
 \* A download whose browser path is under 36 ms counts in the browser and polls no
 \* receipts. Receipts carry the server's TCP min RTT (tenths of a ms; huge when absent):
 \* far below the browser's and 25 ms shorter means a proxy acknowledged the data.
@@ -160,9 +160,9 @@ Received(i) ==
     [] ReceiptShape = 4 -> IF i <= 5 THEN <<50,120,190,220,250>>[i] ELSE 50*i
     [] ReceiptShape = 5 -> 50*i + (IF i >= 4 THEN 1 ELSE 0) - (IF i >= 17 THEN 2 ELSE 0)
     [] OTHER -> 50*i
-\* Shape 5 counts in units of 10 kB; the others in bytes. The comparisons
-\* below use units, which keeps them within TLC's integer range.
-Scale == IF ReceiptShape = 5 THEN 10000 ELSE 1
+\* Receipts count in units of ReceiptUnit bytes. The comparisons below use
+\* units, which keeps them within TLC's integer range.
+Scale == ReceiptUnit
 Poll(i) ==
   IF i \in ReceiptErrors THEN Obs("404",i,ReceiptPhase)
   ELSE IF ReceiptShape = 9 THEN Obs("409",i,ReceiptPhase)
@@ -193,7 +193,7 @@ Agrees(j,t) ==
 \* though its bins vary by less than 5%.
 \* A stable stop also needs 3.5 seconds after the ramp (two bins or a second)
 \* since the first byte. Its warmup must agree with the measured rate, which
-\* receipt payloads, far below one 250 kB block, always do.
+\* it always does: the 500 ms receipt warmup ends inside the ramp.
 Stable(t) ==
   /\ ReceiptShape # 4
   /\ ~SwitchedAt(t) /\ Fresh(t) /\ t*Width >= Ramp + 3500
@@ -213,7 +213,13 @@ EndTick == CHOOSE t \in 1..Ticks : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason
 Kept == ReceiptPhase = "upload" /\ Cardinality({j \in BinTicks(EndTick) : j*Width > WarmEnd}) >= 2
 Client == ReceiptShape = 0 \/ (SwitchedAt(EndTick) /\ ~Kept)
 SlowDownload == ReceiptPhase = "download" /\ Cardinality({m \in Trickle : m >= WarmMs}) >= 2
-Uncounted == (ReceiptPhase = "upload" \/ SlowDownload) /\ ReceiptShape # 0 /\ Client /\ ~Limited
+\* A server-counted upload under one block a bin whose receipts carried under
+\* one block in all fails too: its server counts move in lumps.
+LastRead == LastGood(Seen(EndTick))
+PerBin == (((Scale*(Received(LastRead) - Received(First))) \div (LastRead-First)) * Width) \div 200
+Thin == ReceiptPhase = "upload" /\ ~Client
+        /\ PerBin < 250000 /\ Scale*(Received(LastRead) - Received(First)) < 250000
+Uncounted == ~Limited /\ (((ReceiptPhase = "upload" \/ SlowDownload) /\ ReceiptShape # 0 /\ Client) \/ Thin)
 ResultBytes == IF Client THEN Bytes ELSE Scale * Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
 \* client clock, so receipt i (server time 200*i) arrives at At(i).
@@ -231,7 +237,7 @@ Rate(a, b) == (80*Scale*(Received(b)-Received(a)) + (b-a)) \div (2*(b-a))
 \* ahead to mean anything, and a window that starts after slow start reads high.
 RateEvent ==
   IF Client THEN <<>>
-  ELSE LET last == LastGood(Seen(EndTick))
+  ELSE LET last == LastRead
            reads == {i \in First..last : i \notin ReceiptErrors}
            first == CHOOSE i \in reads : At(i) >= WarmMs /\ \A j \in reads : j < i => At(j) < WarmMs
            n == Received(last) - Received(first)
@@ -240,9 +246,8 @@ RateEvent ==
            Best(S) == CHOOSE i \in S : \A j \in S : Ahead(j) < Ahead(i) \/ (Ahead(j) = Ahead(i) /\ i <= j)
            start == Best({i \in reads : 200*(i-first) >= -Span /\ 200*(i-first) <= Span})
            end == Best({i \in reads : i >= start /\ 200*(last-i) <= Span})
-           perBin == (((Scale*(Received(last) - Received(First))) \div (last-First)) * Width) \div 200
        IN <<Value("rate",ReceiptPhase,
-                  IF ReceiptPhase = "upload" /\ perBin < 250000 THEN Rate(First, last)
+                  IF ReceiptPhase = "upload" /\ PerBin < 250000 THEN Rate(First, last)
                   ELSE IF BudgetHit(EndTick) THEN (IF last > start THEN Rate(start, last) ELSE Rate(first, last))
                   ELSE IF end > start THEN Rate(start, end) ELSE Rate(first, last))>>
 \* A switch inside the first bin keeps that bin's worker bytes.

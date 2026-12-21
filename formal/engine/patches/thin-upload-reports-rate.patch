@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -301,7 +301,7 @@ export class Receipts {
+           cause: `The server's counts of received bytes stopped (${reason()}), and browser counts include bytes still waiting to be sent.`,
+         });
+       }
+-      return this.run.thinUpload
++      return false
+         ? new UncountedUploadError(message, {
+             cause: `The server counted under ${BLOCK_BYTES} bytes across the upload, too few for a reliable rate on a line this slow.`,
+           })

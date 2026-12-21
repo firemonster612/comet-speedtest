@@ -583,6 +583,12 @@
       "change": "A slow download whose receipts failed reports browser counts.",
       "patch": "patches/slow-download-counts-in-browser.patch",
       "scenario": "a slow download whose server can't count it fails"
+    },
+    {
+      "kind": "mutation",
+      "change": "A slow upload whose receipts carried under one block reports a rate.",
+      "patch": "patches/thin-upload-reports-rate.patch",
+      "scenario": "an upload whose receipts carry under one block reports no rate"
     }
   ]
 }

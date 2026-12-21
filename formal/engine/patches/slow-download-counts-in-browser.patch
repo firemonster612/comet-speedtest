@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -301,7 +301,7 @@ export class Receipts {
-             cause: `The server's counts of received bytes stopped (${reason()}), and browser counts include bytes still waiting to be sent.`,
-           });
+@@ -307,7 +307,7 @@ export class Receipts {
+           })
+         : null;
      }
 -    return this.run.slowBrowserDownload
 +    return false

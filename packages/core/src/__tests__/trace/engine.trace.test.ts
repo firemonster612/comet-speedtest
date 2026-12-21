@@ -404,6 +404,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       SkipIdle: this.network?.skipIdle ? 1 : 0,
       Stream: this.network?.stream ? 1 : 0,
       Trickle: this.network?.trickle ?? [],
+      ReceiptUnit: this.network ? receiptUnit(this.network) : 1,
       // Tenths of a millisecond; a large value when receipts carry no server RTT.
       ServerRttTenths:
         this.network?.serverRttMs === undefined
@@ -792,7 +793,15 @@ interface Network {
   stream?: boolean;
   /** Times (ms) at which the first worker sends one more byte. */
   trickle?: number[];
+  /**
+   * Bytes per receipt unit. Uploads default to 1 kB, so their receipts carry
+   * more than one 250 kB block in all; downloads count single bytes.
+   */
+  unit?: number;
 }
+
+const receiptUnit = (network: Network) =>
+  network.unit ?? (network.phase === "upload" ? 1000 : 1);
 
 // Record browser inputs independently of the engine's
 // samples and final byte total so the trace can check all three agree.
@@ -855,7 +864,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         return Response.json({ uncounted: "shared-connection" }, { status: 409 });
       }
       const serverMs = 200 * i;
-      const reported = network.receipts === 5 ? received * 10_000 : received;
+      const reported = received * receiptUnit(network);
       trace.push({ k: "receipt", r: serverMs, p, a: reported });
       // Only script 8's workers report responses, and its server registers none.
       return Response.json({
@@ -963,20 +972,20 @@ function stubNetwork(trace: TraceLine[], network: Network) {
 const networks: Record<string, Network> = {
   "an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     mixed: true,
     receipts: 1,
   },
   "a refused PUT check moves every XHR worker to POST": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     mixed: true,
     receipts: 1,
     put: 405,
   },
   "a dropped PUT check moves every XHR worker to POST": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     mixed: true,
     receipts: 1,
     put: 0,
@@ -1030,75 +1039,91 @@ const networks: Record<string, Network> = {
   },
   "three initial 404s precede a valid receipt": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     firstByteMs: 100,
     errors: [1, 2, 3],
   },
   "an upload without a first receipt fails at the startup deadline": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     errors: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   },
+  // Two-kB units: the four receipts before the stall carry over one block.
   "a stalled poll gets three two-second timeouts": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 7,
+    unit: 2000,
   },
   "a stalled poll gets three timeouts of six idle round trips": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 7,
     idleRttMs: 400,
+    unit: 2000,
   },
   "eight idle RTTs allow a late first receipt": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     idleRttMs: 600,
     errors: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   },
   "minimum measured time delays a flat upload": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     minimum: 5000,
   },
   "flat receipts stop 4.5 seconds after the first byte": {
     phase: "upload",
+    budget: 100_000_000,
+    receipts: 1,
+  },
+  "an upload whose receipts carry under one block reports no rate": {
+    phase: "upload",
     budget: 5000,
     receipts: 1,
+    unit: 1,
   },
   "falling receipts stay latched through a flat tail": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 2,
   },
   "variable receipts cannot stop on a flat average": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 4,
   },
-  // The ramp delivers 16,485 bytes before the time cap. Its bins vary by
-  // less than 5%, so only the cumulative tolerance keeps it running.
-  "rising receipts run to the cap": { phase: "upload", budget: 50000, receipts: 3 },
+  // The ramp delivers 1,648,500 bytes before the time cap, under one block a
+  // bin in 100-byte units. Its bins vary by less than 5%, so only the
+  // cumulative tolerance keeps it running.
+  "rising receipts run to the cap": {
+    phase: "upload",
+    budget: 100_000_000,
+    receipts: 3,
+    unit: 100,
+  },
   "the run budget precedes stability and ends the rate on the last receipt": {
     phase: "upload",
     budget: 100_000_000,
     runBudgetMs: 4500,
     minimum: 2000,
     receipts: 5,
+    unit: 10_000,
   },
   "three consecutive receipt errors fail an upload with one measured bin": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     errors: [2, 3, 5, 6, 7],
   },
   "successful receipts reset the error streak": {
     phase: "upload",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     errors: [2, 3, 5, 6],
   },
