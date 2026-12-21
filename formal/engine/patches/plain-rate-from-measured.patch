@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/sampling/windows.ts b/packages/core/src/sampling/windows.ts
+--- a/packages/core/src/sampling/windows.ts
++++ b/packages/core/src/sampling/windows.ts
+@@ -64,7 +64,7 @@ export class ArrivalRate {
+ 
+   /** The rate from the first reading, measured or not, to the last, no edge moved. */
+   get plainBitsPerSecond(): number | null {
+-    const first = this.readings[0];
++    const first = this.readings[this.first];
+     const last = this.readings.at(-1)!;
+     if (!first || last.at <= first.at) return null;
+     return bitsPerSecond(last.bytes - first.bytes, last.at - first.at);

@@ -383,7 +383,7 @@
     {
       "kind": "mutation",
       "patch": "patches/rate-includes-early-receipts.patch",
-      "scenario": "variable receipts cannot stop on a flat average",
+      "scenario": "the run budget precedes stability and ends the rate on the last receipt",
       "change": "Count arrivals before the warmup ends."
     },
     {
@@ -431,7 +431,7 @@
     {
       "kind": "mutation",
       "patch": "patches/rate-from-grid.patch",
-      "scenario": "variable receipts cannot stop on a flat average",
+      "scenario": "the run budget precedes stability and ends the rate on the last receipt",
       "change": "Use the bin boundaries for the reported receipt rate."
     },
     {
@@ -558,13 +558,31 @@
       "kind": "mutation",
       "change": "A slow upload's rate moves its edges to the reading furthest ahead.",
       "patch": "patches/slow-upload-moves-edges.patch",
-      "scenario": "rising receipts run to the cap"
+      "scenario": "variable receipts cannot stop on a flat average"
     },
     {
       "kind": "regression",
       "change": "35191b6: an upload whose receipts gave out was retried over XHR, which could not recover them and reported a streaming failure.",
       "patch": "patches/uncounted-upload-retried.patch",
       "scenario": "an upload without a first receipt fails at the startup deadline"
+    },
+    {
+      "kind": "mutation",
+      "change": "A slow upload's plain rate starts at the first measured receipt.",
+      "patch": "patches/plain-rate-from-measured.patch",
+      "scenario": "rising receipts run to the cap"
+    },
+    {
+      "kind": "mutation",
+      "change": "An upload on a long path extends when its rate rose since warmup.",
+      "patch": "patches/long-upload-extends.patch",
+      "scenario": "a long-path upload that rose since warmup ends at its cap"
+    },
+    {
+      "kind": "mutation",
+      "change": "A slow download whose receipts failed reports browser counts.",
+      "patch": "patches/slow-download-counts-in-browser.patch",
+      "scenario": "a slow download whose server can't count it fails"
     }
   ]
 }

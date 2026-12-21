@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
+CONSTANTS Trickle, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
 \* A download whose browser path is under 36 ms counts in the browser and polls no
 \* receipts. Receipts carry the server's TCP min RTT (tenths of a ms; huge when absent):
 \* far below the browser's and 25 ms shorter means a proxy acknowledged the data.
@@ -78,9 +78,13 @@ StreamSent(t) == IF t = 0 THEN 0 ELSE StreamSent(t-1) + StreamBin(t)
 \* its mean never moves and only the rise extends it. A rise-triggered
 \* extension ends once the last bin ended three seconds after it began and
 \* the mean holds. The extension deadline (a 28 s test) lies beyond it.
+\* An upload at 100 ms idle RTT or more never extends: there its request
+\* cycles vary even on a steady line.
 BlockBins == CHOOSE k \in 1..10 : k*100000 >= 250000 /\ k*Width >= 700
                                  /\ \A j \in 1..(k-1) : j*100000 < 250000 \/ j*Width < 700
-Risen == Stream = 1 /\ ((WarmEnd - Ramp) \div Width) \div BlockBins >= 1 /\ 4*100000 < 3*250000
+VariationShows == ReceiptPhase = "download" \/ IdleRttMs < 100
+Risen == Stream = 1 /\ VariationShows
+         /\ ((WarmEnd - Ramp) \div Width) \div BlockBins >= 1 /\ 4*100000 < 3*250000
 NormalEnd(t) == t*Width >= TotalMs \/ BudgetHit(t)
 ExtendTick == CHOOSE t \in 1..((TotalMs+Width-1) \div Width) : NormalEnd(t) /\ \A j \in 1..(t-1) : ~NormalEnd(j)
 \* The engine checks the mean before taking the tick's sample.
@@ -89,7 +93,10 @@ StreamReason(t) == StopReason(Limited, BudgetHit(t), NormalEnd(t), FALSE, FALSE,
 StreamEnd == CHOOSE t \in 1..40 : StreamReason(t) # "" /\ \A j \in 1..(t-1) : StreamReason(j) = ""
 
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE IF Stream = 1 THEN StreamEnd ELSE (TotalMs+Width-1) \div Width
-Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0)
+\* Trickle: after its startup byte the first worker sends one more byte at each
+\* of these times, all before the phase ends.
+TrickleBy(ms) == Cardinality({m \in Trickle : m <= ms})
+Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0) + Cardinality(Trickle)
 
 \* The mixed script uploads over XHR. One PUT to the first upload origin goes
 \* out before any worker starts; status 0 drops the connection. Only that
@@ -199,9 +206,14 @@ Reason(t) == StopReason(Limited, BudgetHit(t), t*Width >= TotalMs, ReceiptShape 
 EndTick == CHOOSE t \in 1..Ticks : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
 \* An upload whose receipts gave out keeps two measured server bins, or fails:
 \* its browser count includes bytes still waiting to be sent.
+\* A download counted in the browser at under one 250 kB block a bin fails the
+\* same way: its browser count reads high on a line that slow. Its browser rate
+\* runs between the worker reports from warmup on; only trickled bytes are that
+\* sparse.
 Kept == ReceiptPhase = "upload" /\ Cardinality({j \in BinTicks(EndTick) : j*Width > WarmEnd}) >= 2
 Client == ReceiptShape = 0 \/ (SwitchedAt(EndTick) /\ ~Kept)
-Uncounted == ReceiptPhase = "upload" /\ ReceiptShape # 0 /\ Client /\ ~Limited
+SlowDownload == ReceiptPhase = "download" /\ Cardinality({m \in Trickle : m >= WarmMs}) >= 2
+Uncounted == (ReceiptPhase = "upload" \/ SlowDownload) /\ ReceiptShape # 0 /\ Client /\ ~Limited
 ResultBytes == IF Client THEN Bytes ELSE Scale * Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
 \* client clock, so receipt i (server time 200*i) arrives at At(i).
@@ -212,14 +224,15 @@ Span == IF ReceiptPhase = "download" THEN 0 ELSE IF 3*IdleRttMs > 500 THEN 3*Idl
 Rate(a, b) == (80*Scale*(Received(b)-Received(a)) + (b-a)) \div (2*(b-a))
 \* The rate runs from the first reading at or after warmup to the last, then
 \* each end moves within Span (server time) to the reading furthest ahead of
-\* that rate. Lead-in readings start Span before warmup. A run clipped by its
+\* that rate. Every receipt from the first one is a reading. A run clipped by its
 \* budget moves only the start, so its rate still ends on the last receipt.
-\* An upload under 250 kB a bin moves neither end: its bins hold too few
-\* packets for the reading furthest ahead to mean anything.
+\* An upload under 250 kB a bin moves neither end and starts at the phase's
+\* first receipt: its bins hold too few packets for the reading furthest
+\* ahead to mean anything, and a window that starts after slow start reads high.
 RateEvent ==
   IF Client THEN <<>>
   ELSE LET last == LastGood(Seen(EndTick))
-           reads == {i \in First..last : i \notin ReceiptErrors /\ At(i) >= WarmMs - Span}
+           reads == {i \in First..last : i \notin ReceiptErrors}
            first == CHOOSE i \in reads : At(i) >= WarmMs /\ \A j \in reads : j < i => At(j) < WarmMs
            n == Received(last) - Received(first)
            d == 200*(last-first)
@@ -227,18 +240,23 @@ RateEvent ==
            Best(S) == CHOOSE i \in S : \A j \in S : Ahead(j) < Ahead(i) \/ (Ahead(j) = Ahead(i) /\ i <= j)
            start == Best({i \in reads : 200*(i-first) >= -Span /\ 200*(i-first) <= Span})
            end == Best({i \in reads : i >= start /\ 200*(last-i) <= Span})
-           perBin == (((Scale*n) \div (last-first)) * Width) \div 200
+           perBin == (((Scale*(Received(last) - Received(First))) \div (last-First)) * Width) \div 200
        IN <<Value("rate",ReceiptPhase,
-                  IF ReceiptPhase = "upload" /\ perBin < 250000 THEN Rate(first, last)
+                  IF ReceiptPhase = "upload" /\ perBin < 250000 THEN Rate(First, last)
                   ELSE IF BudgetHit(EndTick) THEN (IF last > start THEN Rate(start, last) ELSE Rate(first, last))
                   ELSE IF end > start THEN Rate(start, end) ELSE Rate(first, last))>>
 \* A switch inside the first bin keeps that bin's worker bytes.
-Emitted == IF SwitchedAt(1) THEN Bytes ELSE IF First = 0 THEN 0 ELSE Scale * (Received(LastGood(SwitchPoll))-Received(First))
+Emitted(t) == TrickleBy(t*Width) +
+  (IF SwitchedAt(1) THEN StartBytes ELSE IF First = 0 THEN 0 ELSE Scale * (Received(LastGood(SwitchPoll))-Received(First)))
+\* Trickled bytes of tick t, after its polls.
+Trickled(t) ==
+  LET ms == {m \in Trickle : (t-1)*Width < m /\ m <= t*Width}
+  IN [j \in 1..Cardinality(ms) |-> Value("bytes",ReceiptPhase,StartBytes + TrickleBy((t-1)*Width) + j)]
 Tick(t) ==
   IF t > EndTick THEN <<>>
-  ELSE Polls(t) \o
+  ELSE Polls(t) \o Trickled(t) \o
        (IF SwitchedAt(t) THEN
-          <<Value("duration",ReceiptPhase,Width), Value("sample",ReceiptPhase,Emitted)>>
+          <<Value("duration",ReceiptPhase,Width), Value("sample",ReceiptPhase,Emitted(t))>>
         ELSE IF Fresh(t) THEN
           <<Value("duration",ReceiptPhase,200*(LastGood(Seen(t))-LastGood(Seen(t-1)))),
             Value("sample",ReceiptPhase,Scale * Payload(t))>>
@@ -246,7 +264,7 @@ Tick(t) ==
 RECURSIVE TicksThrough(_)
 TicksThrough(t) == IF t = 0 THEN <<>> ELSE TicksThrough(t-1) \o Tick(t)
 \* The bytes of the last sample before the phase ended.
-SampledBytes == IF SwitchedAt(EndTick) THEN Emitted ELSE Scale * Payload(EndTick)
+SampledBytes == IF SwitchedAt(EndTick) THEN Emitted(EndTick) ELSE Scale * Payload(EndTick)
 ReceiptEvents ==
   TicksThrough(EndTick)
   \o [i \in 1..(IF Uncounted THEN 0 ELSE IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,ReceiptPhase)]
@@ -281,7 +299,7 @@ PhaseEnd(o) ==
                     [] TimedOut -> "fail"
                     [] WorkerFailures = 1 -> "fail-at-limit"
                     [] Limited -> "limit"
-                    [] Uncounted -> "fail-uncounted"
+                    [] Uncounted -> IF ReceiptPhase = "upload" THEN "fail-uncounted" ELSE "fail"
                     [] OTHER -> "ok"
   IN IF e.k # expected THEN Unexpected
      ELSE IF e.p = "idle-latency" THEN <<Value("ok", e.p, 0)>> \o Tail(o)

@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -181,7 +181,7 @@
+@@ -222,7 +222,7 @@ export class Receipts {
          this.checkProxy(receipt, at >= warm);
          if (this.failure) return;
-         if (at >= this.run.workerStart && at >= warm - this.run.serverSpanMs) {
+         if (at >= this.run.workerStart) {
 -          this.run.serverRate.record(serverMs, bytes, at >= warm);
 +          this.run.serverRate.record(serverMs, bytes);
          }

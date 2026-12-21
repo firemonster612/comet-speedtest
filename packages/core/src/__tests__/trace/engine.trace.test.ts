@@ -403,6 +403,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       ReceiptPhase: this.network?.phase ?? "upload",
       SkipIdle: this.network?.skipIdle ? 1 : 0,
       Stream: this.network?.stream ? 1 : 0,
+      Trickle: this.network?.trickle ?? [],
       // Tenths of a millisecond; a large value when receipts carry no server RTT.
       ServerRttTenths:
         this.network?.serverRttMs === undefined
@@ -789,6 +790,8 @@ interface Network {
    * then 250 kB: a line that rose since warmup.
    */
   stream?: boolean;
+  /** Times (ms) at which the first worker sends one more byte. */
+  trickle?: number[];
 }
 
 // Record browser inputs independently of the engine's
@@ -925,6 +928,9 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         else ready();
         if (network.firstByteMs) setTimeout(send, network.firstByteMs);
         else send();
+        if (workerId.endsWith("-0")) {
+          for (const ms of network.trickle ?? []) setTimeout(send, ms);
+        }
         if (network.stream && workerId.endsWith("-0")) {
           // Mid-bin reports until the phase stops the worker.
           const start = performance.now();
@@ -1114,6 +1120,13 @@ const networks: Record<string, Network> = {
     receipts: 9,
     idleRttMs: 40,
   },
+  "a slow download whose server can't count it fails": {
+    phase: "download",
+    budget: 5000,
+    receipts: 9,
+    idleRttMs: 40,
+    trickle: [2000, 6000],
+  },
   "a download without idle latency counts in the browser": {
     phase: "download",
     budget: 5000,
@@ -1154,6 +1167,12 @@ const networks: Record<string, Network> = {
     phase: "upload",
     budget: 100_000_000,
     stream: true,
+  },
+  "a long-path upload that rose since warmup ends at its cap": {
+    phase: "upload",
+    budget: 100_000_000,
+    stream: true,
+    idleRttMs: 100,
   },
   "failed streams cannot retry after exhausting the upload budget": {
     phase: "upload",
