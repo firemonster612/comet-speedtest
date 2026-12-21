@@ -19,7 +19,7 @@
     "packages/core/src/engine/downloadWave.ts": "d8e2c3f45bf79753fc8e5b2837aea874e2f8d26b4fd583ba461ab42d520632ad",
     "packages/core/src/sampling/variation.ts": "000c7495849ac778fe8c0fa4b72e3fd1c774e88844afdc1676f4f85e11a55ff8",
     "packages/core/src/sampling/windows.ts": "c47bf71eee0741957a5c1e409cd0d57e1826c68d121678667add74a9ba9e323e",
-    "packages/core/src/engine/proxyRule.ts": "3a21db9dcf12dfb30638360cf417796a82c000bc82d7866eba2556be8e319182",
+    "packages/core/src/engine/proxyRule.ts": "d3f42d4a46d6c3887eb2268c36572f5df33ca890d95352abba1387b509d85ffd",
     "packages/core/src/upload/xhrChunkedUploadWorker.ts": "cd138561d8822199b49450f303c727facf1d069ead399f60469fbbbcc0347877"
   }
 }
