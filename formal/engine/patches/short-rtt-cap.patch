@@ -1,8 +1,12 @@
 diff --git a/packages/core/src/sampling/steadyState.ts b/packages/core/src/sampling/steadyState.ts
 --- a/packages/core/src/sampling/steadyState.ts
 +++ b/packages/core/src/sampling/steadyState.ts
-@@ -18,3 +18,3 @@
+@@ -18,7 +18,7 @@ export function samplingForPath(
+     minMeasuredMs: Math.max(config.minMeasuredMs, tenRtts),
      capMs:
--      warmup < config.capMs ? Math.max(config.capMs, warmup + tenRtts) : config.capMs,
-+      warmup < config.capMs ? config.capMs : config.capMs,
+       warmup < config.capMs
+-        ? Math.max(config.capMs, warmup + 3 * tenRtts)
++        ? Math.max(config.capMs, warmup + tenRtts)
+         : config.capMs,
    };
+ }

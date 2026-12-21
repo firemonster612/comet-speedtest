@@ -120,18 +120,20 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         upload: phase,
         latency: { idleRequests: 1, timeoutMs: 15000 },
         sampling: network.receipts
-          ? { warmupMs: 500, capMs: 3500, minMeasuredMs: network.minimum ?? 500 }
-          : {
-              intervalMs: 100,
-              capMs: network.silent
-                ? network.phase === "upload"
-                  ? 4000
-                  : 2400
-                : (network.firstByteMs ?? 0) > 0
-                  ? 500
-                  : 200,
-              warmupMs: (network.warmup ?? 0) * 100,
-            },
+          ? { warmupMs: 500, capMs: 8000, minMeasuredMs: network.minimum ?? 500 }
+          : network.stream
+            ? { intervalMs: 250, warmupMs: 2000, capMs: 3000 }
+            : {
+                intervalMs: 100,
+                capMs: network.silent
+                  ? network.phase === "upload"
+                    ? 4000
+                    : 2400
+                  : (network.firstByteMs ?? 0) > 0
+                    ? 500
+                    : 200,
+                warmupMs: (network.warmup ?? 0) * 100,
+              },
       };
       stubNetwork(this.trace, network);
     }
@@ -400,6 +402,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       ReceiptShape: this.network?.receipts ?? 0,
       ReceiptPhase: this.network?.phase ?? "upload",
       SkipIdle: this.network?.skipIdle ? 1 : 0,
+      Stream: this.network?.stream ? 1 : 0,
       // Tenths of a millisecond; a large value when receipts carry no server RTT.
       ServerRttTenths:
         this.network?.serverRttMs === undefined
@@ -778,6 +781,11 @@ interface Network {
   minimum?: number;
   /** HTTP status of the PUT check; 0 drops the connection. Default 204. */
   put?: number;
+  /**
+   * The first worker reports 100 kB per 250 ms bin through the 2 s warmup,
+   * then 250 kB: a line that rose since warmup.
+   */
+  stream?: boolean;
 }
 
 // Record browser inputs independently of the engine's
@@ -822,23 +830,26 @@ function stubNetwork(trace: TraceLine[], network: Network) {
       const falling = [50, 58, 58, 55, 55, 52, 52];
       const swinging = [50, 70, 70, 30, 30];
       if (network.receipts === 2) received += falling[i - 1] ?? 55;
-      else if (network.receipts === 3) received += 500 + 10 * i;
+      else if (network.receipts === 3) received += 500 + 3 * i;
       else if (network.receipts === 4) received += swinging[i - 1] ?? 50;
-      // Two extra bytes early and one short last receipt separate whole bins
-      // (2,004 bit/s), the shifted window (2,000) and the clipped rate, whose
-      // end stays on the last receipt (1,993).
-      else if (network.receipts === 5 && i === 2) received += 52;
-      else if (network.receipts === 5 && i === 11) received += 49;
+      // Shape 5 counts in units of 10 kB, so its bins hold 1 MB and its rate
+      // moves its edges. One extra unit early and a last receipt two units
+      // short separate the rate from the first measured receipt (19.97
+      // Mbit/s), the shifted window (20.00) and the clipped rate, whose end
+      // stays on the last receipt (19.93).
+      else if (network.receipts === 5 && i === 4) received += 51;
+      else if (network.receipts === 5 && i === 17) received += 48;
       else received += 50;
       if (network.errors?.includes(i)) {
         trace.push({ k: "404", r: i, p });
         return new Response(null, { status: 404 });
       }
       const serverMs = 200 * i;
-      trace.push({ k: "receipt", r: serverMs, p, a: received });
+      const reported = network.receipts === 5 ? received * 10_000 : received;
+      trace.push({ k: "receipt", r: serverMs, p, a: reported });
       // Only script 8's workers report responses, and its server registers none.
       return Response.json({
-        bytes: received,
+        bytes: reported,
         serverMs,
         nowMs: serverMs + 1,
         requests: 0,
@@ -907,6 +918,26 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         else ready();
         if (network.firstByteMs) setTimeout(send, network.firstByteMs);
         else send();
+        if (network.stream && workerId.endsWith("-0")) {
+          // Mid-bin reports until the phase stops the worker.
+          const start = performance.now();
+          const report = () => {
+            if (!this.onmessage) return;
+            const elapsed = performance.now() - start;
+            const size = elapsed < 2000 ? 100_000 : 250_000;
+            bytes += size;
+            trace.push({ k: "bytes", r: 1, p: network.phase, a: bytes });
+            this.emit({
+              type: "bytes",
+              phase: network.phase,
+              workerId,
+              bytes: size,
+              at: performance.now(),
+            });
+            setTimeout(report, 250);
+          };
+          setTimeout(report, 125);
+        }
       }
       private emit(data: WorkerEvent) {
         this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
@@ -991,18 +1022,22 @@ const networks: Record<string, Network> = {
     firstByteMs: 100,
     errors: [1, 2, 3],
   },
-  "missing first receipt switches at the startup deadline": {
+  "an upload without a first receipt fails at the startup deadline": {
     phase: "upload",
     budget: 5000,
     receipts: 1,
     errors: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   },
-  "a stalled poll gets two seconds": { phase: "upload", budget: 5000, receipts: 7 },
-  "a stalled poll gets six idle round trips": {
+  "a stalled poll gets three two-second timeouts": {
     phase: "upload",
     budget: 5000,
     receipts: 7,
-    idleRttMs: 600,
+  },
+  "a stalled poll gets three timeouts of six idle round trips": {
+    phase: "upload",
+    budget: 5000,
+    receipts: 7,
+    idleRttMs: 400,
   },
   "eight idle RTTs allow a late first receipt": {
     phase: "upload",
@@ -1015,9 +1050,9 @@ const networks: Record<string, Network> = {
     phase: "upload",
     budget: 5000,
     receipts: 1,
-    minimum: 1500,
+    minimum: 5000,
   },
-  "flat receipts stop after three measured bins": {
+  "flat receipts stop 4.5 seconds after the first byte": {
     phase: "upload",
     budget: 5000,
     receipts: 1,
@@ -1032,16 +1067,17 @@ const networks: Record<string, Network> = {
     budget: 5000,
     receipts: 4,
   },
-  // The ramp delivers 6,900 bytes before the time cap.
-  "rising receipts run to the cap": { phase: "upload", budget: 10000, receipts: 3 },
+  // The ramp delivers 16,485 bytes before the time cap. Its bins vary by
+  // less than 5%, so only the cumulative tolerance keeps it running.
+  "rising receipts run to the cap": { phase: "upload", budget: 50000, receipts: 3 },
   "the run budget precedes stability and ends the rate on the last receipt": {
     phase: "upload",
-    budget: 5000,
-    runBudgetMs: 3000,
+    budget: 100_000_000,
+    runBudgetMs: 4500,
     minimum: 2000,
     receipts: 5,
   },
-  "three consecutive receipt errors select the worker timeline": {
+  "three consecutive receipt errors fail an upload with one measured bin": {
     phase: "upload",
     budget: 5000,
     receipts: 1,
@@ -1053,7 +1089,7 @@ const networks: Record<string, Network> = {
     receipts: 1,
     errors: [2, 3, 5, 6],
   },
-  "download receipts stop after three measured bins": {
+  "download receipts stop 4.5 seconds after the first byte": {
     phase: "download",
     budget: 5000,
     receipts: 1,
@@ -1101,6 +1137,11 @@ const networks: Record<string, Network> = {
     blocked: ["a", "l"],
   },
   "upload reaches its cap during warmup": { phase: "upload", budget: 2, warmup: 2 },
+  "a rate that rose since warmup extends the phase until its mean holds": {
+    phase: "upload",
+    budget: 100_000_000,
+    stream: true,
+  },
   "failed streams cannot retry after exhausting the upload budget": {
     phase: "upload",
     budget: 4,

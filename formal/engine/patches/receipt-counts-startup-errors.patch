@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -120,6 +120,7 @@ export class Receipts {
+@@ -204,6 +204,7 @@ export class Receipts {
        } catch {
          // The server returns 404 until it counts the first byte.
          // During startup only the deadline can disable receipts.
 +        if (!this.latest && !signal.aborted && ++this.errors === 3) this.deadline = performance.now();
          if (!this.latest || signal.aborted) continue;
-         this.errors++;
+         this.errors = request.signal.aborted ? 3 : this.errors + 1;
          if (this.failed) {

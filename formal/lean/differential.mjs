@@ -238,6 +238,29 @@ const kinds = {
       opt(rate.bitsPerSecond),
     ];
   },
+  // The plain rate reads only the first measured reading and the last.
+  plainRate() {
+    const firstAt = random() * 5000;
+    const lastAt = firstAt + pick([0, random() * 8000]);
+    const firstBytes = int(0, 10000000);
+    const lastBytes = firstBytes + int(0, 1000000000);
+    const rate = new ArrivalRate(pick([0, 500, 1500]));
+    rate.record(firstAt, firstBytes);
+    const between = Array.from({ length: lastAt > firstAt ? int(0, 4) : 0 }, () => [
+      firstAt + random() * (lastAt - firstAt),
+      int(firstBytes, lastBytes),
+    ]).toSorted(([a], [b]) => a - b);
+    let bytes = firstBytes;
+    for (const [at, total] of between) {
+      bytes = Math.max(bytes, total);
+      rate.record(at, bytes);
+    }
+    rate.record(lastAt, lastBytes);
+    return [
+      `A ${[firstBytes, lastBytes, firstAt, lastAt].map(hex).join(" ")}`,
+      opt(rate.plainBitsPerSecond),
+    ];
+  },
   assessRates() {
     const warmup = int(0, 6);
     const config = {

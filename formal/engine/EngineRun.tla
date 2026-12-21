@@ -44,15 +44,22 @@ CONSTANTS
   \* @type: Set(Str);
   EmitChoices      \* adapter callbacks to explore (EmitKinds)
 
-\* A third consecutive failure ends polling for this phase.
-\* @type: (Set(Int), Int) => Bool;
-ReceiptFailure(errors, i) ==
-  i >= 3 /\ i \in errors /\ i-1 \in errors /\ i-2 \in errors
+\* After the first receipt, a third consecutive failure ends polling for this
+\* phase. A poll that runs out three timeouts fails as three failures would.
+\* @type: (Set(Int), Set(Int), Int) => Bool;
+ReceiptFailure(errors, timeouts, i) ==
+  \/ i \in timeouts
+  \/ i >= 3 /\ i \in errors /\ i-1 \in errors /\ i-2 \in errors
 
-\* Once falling, stability cannot finish the phase before the cap.
-\* @type: (Bool, Bool, Bool, Bool, Bool) => Str;
-StopReason(limited, budget, capped, falling, stable) ==
+\* Once falling, stability cannot finish the phase before the cap. A phase
+\* extended past its normal end (budget or cap) while its rate moved ignores
+\* both until its mean holds or the extension deadline passes (`held`), and
+\* then reports the cap.
+\* @type: (Bool, Bool, Bool, Bool, Bool, Bool, Bool) => Str;
+StopReason(limited, budget, capped, falling, stable, extended, held) ==
   CASE limited -> "dataLimit"
+    [] extended /\ held -> IF falling THEN "trend" ELSE "cap"
+    [] extended -> IF stable /\ ~falling THEN "stable" ELSE ""
     [] budget -> "budget"
     [] capped -> IF falling THEN "trend" ELSE "cap"
     [] stable /\ ~falling -> "stable"
@@ -318,12 +325,15 @@ PhaseFail(r, withPartial) ==
           /\ UNCHANGED <<sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt,
                          resets>>
 
-\* A transport failure can coincide with the last byte report. An
-\* exhausted upload budget precludes a second attempt.
-FailedAtLimit(r) ==
+\* Failures the upload fallback cannot fix. A transport failure can coincide
+\* with the last byte report, and an exhausted budget precludes a second
+\* attempt ("fail-at-limit"). An upload whose server counts gave out
+\* transferred fine, and a retry cannot recover them ("fail-uncounted").
+FailedNoRetry(r, kind) ==
   /\ pc[r] = "phase" /\ cur[r] \in Throughput /\ ~ab[r]
+  /\ kind = "fail-uncounted" => cur[r] = "upload"
   /\ SettleState(r, "error", done[r])
-  /\ out' = <<Settlement(r, "fail-at-limit"), Terminal(r, "error")>>
+  /\ out' = <<Settlement(r, kind), Terminal(r, "error")>>
   /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done,
                  cur, attempt, ab, tr, tr0, stickyAt, resets>>
 
@@ -379,7 +389,8 @@ Next ==
   \/ Stop
   \/ \E s \in Sinks : \E k \in EmitChoices : Emit(s, k)
   \/ \E r \in Runs :
-       \/ NoTargets(r) \/ PhaseLimit(r) \/ FailedAtLimit(r)
+       \/ NoTargets(r) \/ PhaseLimit(r)
+       \/ \E k \in {"fail-at-limit", "fail-uncounted"} : FailedNoRetry(r, k)
        \/ Reject(r) \/ Advance(r) \/ PhaseOk(r) \/ Finish(r) \/ Return(r)
        \/ \E w \in BOOLEAN : PhaseFail(r, w)
 
@@ -418,18 +429,23 @@ TypeOK ==
 
 \* Exhaust the finite inputs to both guards used by EngineTrace.
 ReceiptFallback == calls = 0 =>
-  \A errors \in SUBSET (1..4) :
-    ReceiptFailure(errors,4) <=> (2..4) \subseteq errors
+  \A errors, timeouts \in SUBSET (1..4) :
+    errors \cap timeouts = {} =>
+      (ReceiptFailure(errors,timeouts,4) <=> (4 \in timeouts \/ (2..4) \subseteq errors))
 
 StopPriority == calls = 0 =>
-  \A limit, budget, cap, trend, stable \in BOOLEAN :
-    LET reason == StopReason(limit,budget,cap,trend,stable) IN
+  \A limit, budget, cap, trend, stable, ext, held \in BOOLEAN :
+    LET reason == StopReason(limit,budget,cap,trend,stable,ext,held)
+        \* The normal end, or the end of an extension.
+        ends == IF ext THEN held ELSE ~budget /\ cap
+        running == IF ext THEN ~held ELSE ~budget /\ ~cap
+    IN
       /\ (reason = "dataLimit") <=> limit
-      /\ (reason = "budget") <=> (~limit /\ budget)
-      /\ (reason = "stable") <=> (~limit /\ ~budget /\ ~cap /\ ~trend /\ stable)
-      /\ (reason = "trend") <=> (~limit /\ ~budget /\ cap /\ trend)
-      /\ (reason = "cap") <=> (~limit /\ ~budget /\ cap /\ ~trend)
-      /\ (reason = "") <=> (~limit /\ ~budget /\ ~cap /\ (trend \/ ~stable))
+      /\ (reason = "budget") <=> (~limit /\ ~ext /\ budget)
+      /\ (reason = "stable") <=> (~limit /\ running /\ ~trend /\ stable)
+      /\ (reason = "trend") <=> (~limit /\ ends /\ trend)
+      /\ (reason = "cap") <=> (~limit /\ ends /\ ~trend)
+      /\ (reason = "") <=> (~limit /\ running /\ (trend \/ ~stable))
 
 \* The engine never has two runs in flight; a second run() is rejected.
 SingleActiveRun ==

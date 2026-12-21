@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -324,7 +324,6 @@
-     } catch (error) {
+@@ -349,7 +349,6 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
        if (
          request.signal.aborted ||
+         error instanceof UncountedUploadError ||
 -        request.progress.dataLimit.reached ||
          request.uploadTransport !== "fetch-stream" ||
          !this.config.test.upload.allowFallback ||

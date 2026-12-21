@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -123,7 +123,7 @@
-       : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+@@ -234,7 +234,7 @@ export class MeasurementRun {
+         : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
      const throughput: ThroughputResult = {
        bitsPerSecond:
 -        rate ??

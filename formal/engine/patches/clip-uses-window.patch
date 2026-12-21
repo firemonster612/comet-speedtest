@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -119,7 +119,7 @@
-       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
-       measuredWindowCount === 0;
-     const rate = clipped
--      ? this.serverRate.clippedBitsPerSecond
-+      ? this.serverRate.bitsPerSecond
-       : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+@@ -230,7 +230,7 @@ export class MeasurementRun {
+     const rate = sparse
+       ? plain
+       : clipped
+-        ? this.serverRate.clippedBitsPerSecond
++        ? this.serverRate.bitsPerSecond
+         : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
      const throughput: ThroughputResult = {
        bitsPerSecond:

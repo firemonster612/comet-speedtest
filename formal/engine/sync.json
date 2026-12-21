@@ -1,19 +1,23 @@
 {
   "coveredFiles": {
-    "packages/core/src/engine/SpeedTestEngine.ts": "459268893350119ec8cbbb7a76db9fcdd48a49f3a948b8cb290181032b467217",
+    "packages/core/src/engine/SpeedTestEngine.ts": "0823eec0d3b14dba16b0739d669da83159f8f86c24bd083c9e967d281eb03807",
     "packages/core/src/engine/lifecycle.ts": "00890d43084f212f5543252e14213d28dd30e62c38b7f3fec79fff06a778b01e",
-    "packages/core/src/engine/runHelpers.ts": "60990bc8d137ad21a51215dde387fd9e2378cd52c0490d7c3b564dc4ac9058b7",
-    "packages/core/src/engine/phases.ts": "1518c23cafafbe54c497f2a1d87bc193e7e4a848b7aba2de4d11db44d6742e84",
-    "packages/core/src/engine/phaseResult.ts": "1d6b99fdf142d84888d95740d6457ede01905b23a2c4242b3bb420ddf7c4d7d8",
-    "packages/core/src/engine/throughputWorkers.ts": "3af74363dcd1a13ed0524ad54285f92ce37150fd2aed4933fa196e35759848e1",
-    "packages/core/src/engine/phaseTargets.ts": "7d20f2fd662316cb49a79197f044d4496e88f684de2af0e4cb76754350e97bf6",
+    "packages/core/src/engine/runHelpers.ts": "5e17dbabeda4b08fbf05f30aac9d8375f32092a0d6cc3dbd750113b75bbcbfc8",
+    "packages/core/src/engine/phases.ts": "5881d151ca6093f14748c18b5da024e3cc7d67b9a470e782bf1cba2414a11334",
+    "packages/core/src/engine/phaseResult.ts": "60e99bf50ff81cc67363d88c2b640d2f02e0aaf0db814bd91d834713b584206b",
+    "packages/core/src/engine/throughputWorkers.ts": "874ddd17510d7707a3c0a2cd862a05f796f4c09101c240c97d2299bc61e1674a",
+    "packages/core/src/engine/phaseTargets.ts": "70468e9cf54f20afc24cdfb2ad6975ff4895a8815ddd817b6a11bbc7679c4a0d",
     "packages/core/src/engine/eventBus.ts": "9aebfc3d23a524b72afe6ae59a5f2b9d4a4956ea6ca2f9bf63e19a28e3270cd8",
     "packages/core/src/config/selection.ts": "565c24936d0ae5fcb8cf06181cf34d34ba194860f472c2bf3aa1a36832e48b64",
     "packages/core/src/transport/registry.ts": "0002276cd923474bbdadbf6425c5cda8b94f418d71f64d695b921e9b806a4860",
-    "packages/core/src/engine/receipts.ts": "4d4a85d85d61777499da99aba3954588ba81daf1ff2fa814e0e5e28d55341968",
-    "packages/core/src/sampling/measurementRun.ts": "7377592abe50677c3035471b61168c4882e8fa2bf98e33e42c2fc76ae25e7ff8",
-    "packages/core/src/sampling/steadyState.ts": "a003fa7a459a8c39d80bd9da65c309629aaf00fddcf9689ad125a1a6d8bb642a",
+    "packages/core/src/engine/receipts.ts": "3bf10ad566617bd32e0dae60a5ec770c727fc6452e9162dfe6c17fdc5b6522db",
+    "packages/core/src/sampling/measurementRun.ts": "141d0ef609c17402aac870c88d5bad0d868a68500672c9e26023e90459010a84",
+    "packages/core/src/sampling/steadyState.ts": "ac399d1c53a93a13879bfb46acddccc1eb9e94df7a0775884f762efb5cf78195",
     "packages/core/src/engine/workerStartup.ts": "baf7fc6d4a7baa56a0a765046c7a7f5bd578449c85b83d37425d86159dc12001",
-    "packages/core/src/upload/uploadMethod.ts": "8be594a652e674ec40a0a1d2749283b13ef79dc3539eb1b23fbac7beb8437017"
+    "packages/core/src/upload/uploadMethod.ts": "8be594a652e674ec40a0a1d2749283b13ef79dc3539eb1b23fbac7beb8437017",
+    "packages/core/src/engine/budget.ts": "b12299126207b535ade0c8c8620b5514656c20072193dae048830d2b8716f927",
+    "packages/core/src/engine/downloadWave.ts": "d8e2c3f45bf79753fc8e5b2837aea874e2f8d26b4fd583ba461ab42d520632ad",
+    "packages/core/src/sampling/variation.ts": "a5403d49faafb1bdea4bfd20994a4087ea9afc5f8ca69696def796185fb4131f",
+    "packages/core/src/sampling/windows.ts": "2f576c377567585dc5007fdd41a0858319ecad2c8bd893a7b7b72443a38f8202"
   }
 }

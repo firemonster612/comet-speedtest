@@ -15,7 +15,11 @@
     "packages/core/src/sampling/measurementRun.ts",
     "packages/core/src/sampling/steadyState.ts",
     "packages/core/src/engine/workerStartup.ts",
-    "packages/core/src/upload/uploadMethod.ts"
+    "packages/core/src/upload/uploadMethod.ts",
+    "packages/core/src/engine/budget.ts",
+    "packages/core/src/engine/downloadWave.ts",
+    "packages/core/src/sampling/variation.ts",
+    "packages/core/src/sampling/windows.ts"
   ],
   "traces": {
     "recorder": "src/__tests__/trace/engine.trace.test.ts",
@@ -111,10 +115,22 @@
       "replace": "i-1 \\in errors"
     },
     {
+      "property": "ReceiptFallback",
+      "change": "A timed-out poll counts as one failure.",
+      "find": "  \\/ i \\in timeouts\n",
+      "replace": ""
+    },
+    {
       "property": "StopPriority",
       "change": "A stable estimate overrides the trend latch.",
       "find": "stable /\\ ~falling -> \"stable\"",
       "replace": "stable -> \"stable\""
+    },
+    {
+      "property": "StopPriority",
+      "change": "The cap ends a phase extended while its rate moves.",
+      "find": "    [] extended -> IF stable",
+      "replace": "    [] extended /\\ ~capped -> IF stable"
     }
   ],
   "codePatches": [
@@ -229,7 +245,7 @@
     {
       "kind": "mutation",
       "patch": "patches/late-receipt-fallback.patch",
-      "scenario": "three consecutive receipt errors select the worker timeline",
+      "scenario": "three consecutive receipt errors fail an upload with one measured bin",
       "change": "Polling continues past the third consecutive error."
     },
     {
@@ -241,19 +257,19 @@
     {
       "kind": "mutation",
       "patch": "patches/receipt-uses-local-clock.patch",
-      "scenario": "flat receipts stop after three measured bins",
+      "scenario": "flat receipts stop 4.5 seconds after the first byte",
       "change": "Receipt bins use the client sampling interval."
     },
     {
       "kind": "mutation",
       "patch": "patches/receipt-ignores-id.patch",
-      "scenario": "flat receipts stop after three measured bins",
+      "scenario": "flat receipts stop 4.5 seconds after the first byte",
       "change": "Each upload port uses a different id."
     },
     {
       "kind": "mutation",
       "patch": "patches/receipt-splice.patch",
-      "scenario": "three consecutive receipt errors select the worker timeline",
+      "scenario": "three consecutive download receipt errors select the worker timeline",
       "change": "Fallback keeps the server timeline."
     },
     {
@@ -271,7 +287,7 @@
     {
       "kind": "mutation",
       "patch": "patches/ignore-stability.patch",
-      "scenario": "flat receipts stop after three measured bins",
+      "scenario": "flat receipts stop 4.5 seconds after the first byte",
       "change": "Stability fails to end the phase."
     },
     {
@@ -325,7 +341,7 @@
     {
       "kind": "mutation",
       "patch": "patches/receipt-extends-startup.patch",
-      "scenario": "missing first receipt switches at the startup deadline",
+      "scenario": "an upload without a first receipt fails at the startup deadline",
       "change": "Polling continues past the 3000 ms startup deadline."
     },
     {
@@ -355,8 +371,8 @@
     {
       "kind": "mutation",
       "patch": "patches/short-rtt-cap.patch",
-      "scenario": "eight idle RTTs allow a late first receipt",
-      "change": "End the phase before ten round trips of measurement."
+      "scenario": "a stalled poll gets three timeouts of six idle round trips",
+      "change": "Allow only ten round trips after the warmup, not thirty."
     },
     {
       "kind": "mutation",
@@ -481,13 +497,13 @@
     {
       "kind": "mutation",
       "patch": "patches/receipt-timeout-floor.patch",
-      "scenario": "a stalled poll gets two seconds",
+      "scenario": "a stalled poll gets three two-second timeouts",
       "change": "Shorten the two-second receipt timeout."
     },
     {
       "kind": "mutation",
       "patch": "patches/receipt-timeout-rtt.patch",
-      "scenario": "a stalled poll gets six idle round trips",
+      "scenario": "a stalled poll gets three timeouts of six idle round trips",
       "change": "Ignore the loaded path allowance for receipt polls."
     },
     {
@@ -525,6 +541,30 @@
       "change": "Workers after the first use PUT whatever the check decided.",
       "patch": "patches/method-differs-after-first-worker.patch",
       "scenario": "a refused PUT check moves every XHR worker to POST"
+    },
+    {
+      "kind": "mutation",
+      "change": "A phase never runs past its normal end.",
+      "patch": "patches/no-extension.patch",
+      "scenario": "a rate that rose since warmup extends the phase until its mean holds"
+    },
+    {
+      "kind": "mutation",
+      "change": "A stable stop needs only the ramp, not 3.5 seconds after it.",
+      "patch": "patches/early-stable.patch",
+      "scenario": "flat receipts stop 4.5 seconds after the first byte"
+    },
+    {
+      "kind": "mutation",
+      "change": "A slow upload's rate moves its edges to the reading furthest ahead.",
+      "patch": "patches/slow-upload-moves-edges.patch",
+      "scenario": "rising receipts run to the cap"
+    },
+    {
+      "kind": "regression",
+      "change": "35191b6: an upload whose receipts gave out was retried over XHR, which could not recover them and reported a streaming failure.",
+      "patch": "patches/uncounted-upload-retried.patch",
+      "scenario": "an upload without a first receipt fails at the startup deadline"
     }
   ]
 }

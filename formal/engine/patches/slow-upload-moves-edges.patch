@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
+--- a/packages/core/src/sampling/measurementRun.ts
++++ b/packages/core/src/sampling/measurementRun.ts
+@@ -226,7 +226,7 @@ export class MeasurementRun {
+         ? this.serverRate.plainBitsPerSecond
+         : null;
+     const sparse =
+-      plain !== null && (plain * this.sampling.intervalMs) / 8000 < BLOCK_BYTES;
++      false && plain !== null && (plain * this.sampling.intervalMs) / 8000 < BLOCK_BYTES;
+     const rate = sparse
+       ? plain
+       : clipped
