@@ -302,6 +302,12 @@ they arrive. Both timestamps use the server's monotonic clock in milliseconds.
 `serverMs` marks the last read. Return 400 for malformed IDs and an empty
 404 for unknown or expired IDs. Allow the same browser origins as the probes.
 
+Both upload and download receipts can include `minRttMs`, the smallest TCP
+round-trip time across sockets registered to this `cometTest`. Report it in
+milliseconds to one decimal place and omit it until a socket is registered.
+Comet uses it to [detect TCP proxies](core.md#tcp-proxies-and-download-counting).
+A suspected proxy leaves upload counting unchanged.
+
 A 404 before the first receipt means the sink may still be waiting for
 bytes. Starting at the first worker progress report, Comet allows 3 seconds
 or eight idle round trips, whichever is longer, for the first successful
@@ -318,11 +324,12 @@ before a usable pair arrives. When a configured endpoint falls back,
 
 Set `targets.downloadReceipts` to a download counter on the latency origin,
 for example `https://probe.example.com/speedtest/download/receipts`. Comet
-adds `cometTest=<runId>` to every download request and polls the counter
-exactly as it polls [upload receipts](#upload-receipts), with the same
+adds `cometTest=<runId>` to every download request. If the fastest successful
+idle probe took less than 36 ms, Comet counts in the browser and skips
+download polls. Otherwise it polls the counter as it polls [upload receipts](#upload-receipts), with the same
 response, startup grace, error and fallback rules. Each download receipt also
 carries `requests`, the number of this test's download requests the server
-registered, for example `{"bytes":420000,"serverMs":1340,"nowMs":1343,"requests":6}`.
+registered, for example `{"bytes":420000,"serverMs":1340,"nowMs":1343,"requests":6,"minRttMs":41.2}`.
 Register a request before sending its response. If a receipt reports fewer
 requests than had responded before Comet sent the poll, the server missed a
 download and would count low, so Comet switches to browser counts with

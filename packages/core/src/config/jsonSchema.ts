@@ -147,11 +147,12 @@ const targetsSchema: JsonSchemaNode = {
     downloadReceipts: {
       ...targetUrl,
       description:
-        "Download byte counter on the probe origin: bytes each test's sockets delivered, from the server's TCP counters.",
+        "TCP download counter on the probe origin. Comet skips polls below 36 ms minimum idle RTT and checks receipt minRttMs for TCP proxies.",
     },
     uploadReceipts: {
       ...targetUrl,
-      description: "Upload byte counter on the probe origin.",
+      description:
+        "Upload byte counter on the probe origin. Optional receipt minRttMs reports TCP proxy suspicion without changing upload counting.",
     },
     latency: {
       ...targetUrl,

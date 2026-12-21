@@ -21,6 +21,10 @@ async function measure({
   progressMs = 1,
   sinkMs = 0,
   idleRttMs = 0,
+  minRttMs,
+  lead = 0,
+  idleSamples,
+  endpoint = true,
   registered = 2,
   freezeAfter,
 }: {
@@ -34,12 +38,19 @@ async function measure({
   progressMs?: number;
   sinkMs?: number;
   idleRttMs?: number;
+  idleSamples?: number[];
+  minRttMs?: number;
+  lead?: number;
+  endpoint?: boolean;
   /** Download requests the server reports registered; each worker makes one. */
   registered?: number;
   /** From this poll on, the server repeats this poll's reading while time moves on. */
   freezeAfter?: number;
 }) {
   vi.useFakeTimers();
+  const now = performance.now.bind(performance);
+  let fractionalMs = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now() + fractionalMs);
   const ids = new Set<string | null>();
   let polls = 0;
   const pollTimes: number[] = [];
@@ -49,7 +60,9 @@ async function measure({
     // The upload endpoint accepts the PUT check.
     if (method === "PUT") return new Response(null, { status: 204 });
     if (new URL(url).pathname === "/idle") {
-      await new Promise((resolve) => setTimeout(resolve, idleRttMs));
+      const delay = idleSamples?.shift() ?? idleRttMs;
+      await new Promise((resolve) => setTimeout(resolve, Math.floor(delay)));
+      fractionalMs += delay % 1;
       return new Response(null, { status: 204 });
     }
     pollTimes.push(performance.now() - idleRttMs);
@@ -77,7 +90,8 @@ async function measure({
     const serverMs = 50_000 + reading * 240;
     const bytes = reading * 300 - (reading === holdAt ? 250 : 0);
     return Response.json({
-      bytes,
+      bytes: bytes + lead,
+      minRttMs,
       serverMs,
       nowMs: 50_000 + polls * 240 + 1,
       requests: registered,
@@ -116,16 +130,16 @@ async function measure({
         latency: "https://probe.test/idle",
         download: ["https://a.test/d", "https://b.test/d"],
         upload: ["https://a.test/u", "https://b.test/u"],
-        [`${phase}Receipts`]: "https://probe.test/receipts",
+        [`${phase}Receipts`]: endpoint ? "https://probe.test/receipts" : undefined,
       },
       test: {
         selection: {
-          phases: idleRttMs ? ["idle-latency", phase] : [phase],
+          phases: idleRttMs || idleSamples ? ["idle-latency", phase] : [phase],
           loadedLatency: false,
         },
         download: { workers: 2, maxBytes: maxBytes ?? null },
         upload: { workers: 2, transport: "xhr-chunked", maxBytes: maxBytes ?? null },
-        latency: { idleRequests: 1, reachabilityCheck: false },
+        latency: { idleRequests: idleSamples?.length ?? 1, reachabilityCheck: false },
       },
       result: { includeRawSamples: true },
     },
@@ -144,7 +158,7 @@ async function measure({
   const run = engine.run();
   await vi.runAllTimersAsync();
   const result = await run;
-  expect(peak).toBe(1);
+  expect(peak).toBeLessThanOrEqual(1);
   expect(ids.size).toBe(1);
   expect([...ids][0]).toMatch(/^[\w-]{21}[AQgw]$/);
   expect(times).toEqual([...times].sort((a, b) => a - b));
@@ -358,7 +372,15 @@ it.each([
       targets: { download: "/d", upload: "/u" },
     }).test;
     const run = new MeasurementRun("download", sampling, false, () => 0);
-    const receipts = new Receipts(run, "download", "https://probe.test/r", 0, 0);
+    const receipts = new Receipts(
+      run,
+      "download",
+      "https://probe.test/r",
+      0,
+      0,
+      undefined,
+      2,
+    );
     const stop = new AbortController();
     receipts.responded();
     const polling = receipts.poll(stop.signal, 0);
@@ -387,4 +409,113 @@ it("falls back when download receipts stop bringing new readings", async () => {
       },
     },
   });
+});
+
+it.each([20, 35.9])(
+  "skips download polls for a minimum of %f ms despite a higher median",
+  async (min) => {
+    expect(
+      await measure({ phase: "download", idleSamples: [60, min, 70] }),
+    ).toMatchObject({
+      ok: true,
+      polls: 0,
+      result: {
+        diagnostics: {
+          downloadCounting: "client",
+          downloadCountingFallback: { reason: "short-path", atMs: 0 },
+          proxy: {
+            browserMinRttMs: expect.closeTo(min),
+            serverRttMs: null,
+            detected: false,
+          },
+        },
+      },
+    });
+  },
+);
+
+it("reports an absent download endpoint", async () => {
+  expect(
+    await measure({ phase: "download", idleRttMs: 40, endpoint: false }),
+  ).toMatchObject({
+    polls: 0,
+    result: {
+      diagnostics: { downloadCountingFallback: { reason: "no-receipts", atMs: 0 } },
+    },
+  });
+});
+
+it.each([
+  [36, 11],
+  [40, 17],
+  [40, 12],
+])(
+  "keeps direct downloads on receipts at %i ms with %i ms TCP RTT",
+  async (idleRttMs, minRttMs) => {
+    expect(
+      await measure({ phase: "download", idleRttMs, minRttMs, lead: 20_000_000 }),
+    ).toMatchObject({
+      ok: true,
+      result: {
+        diagnostics: {
+          downloadCounting: "server",
+          downloadCountingFallback: null,
+          proxy: { browserMinRttMs: idleRttMs, serverRttMs: minRttMs, detected: false },
+        },
+      },
+    });
+  },
+);
+
+it("switches a proxied download to worker counts on the first receipt", async () => {
+  expect(
+    await measure({ phase: "download", idleRttMs: 40, minRttMs: 0.2 }),
+  ).toMatchObject({
+    polls: 1,
+    result: {
+      download: { bitsPerSecond: 16000 },
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "proxy-suspected", atMs: 251 },
+        proxy: { browserMinRttMs: 40, serverRttMs: 0.2, detected: true },
+      },
+    },
+  });
+});
+
+it.each([
+  [40, 0.2, true],
+  [18, 0.01, false],
+] as const)(
+  "flags proxies without switching upload counting at %i ms",
+  async (idleRttMs, minRttMs, detected) => {
+    expect(await measure({ idleRttMs, minRttMs })).toMatchObject({
+      result: {
+        diagnostics: {
+          uploadCounting: "server",
+          proxy: { browserMinRttMs: idleRttMs, serverRttMs: minRttMs, detected },
+        },
+      },
+    });
+  },
+);
+
+it.each([
+  [3468, false],
+  [16_003_900, false],
+  [16_003_901, true],
+] as const)("checks old sink lead of %i bytes after warmup", async (lead, detected) => {
+  // At the first warm receipt, workers have 7000 bytes and the server has 3900 plus lead.
+  // At 2000 B/s and 40 ms, 4.6 BDP is 368 bytes and the limit is 16,000,800.
+  const result = await measure({ phase: "download", idleRttMs: 40, lead });
+  expect(result).toMatchObject({
+    result: {
+      diagnostics: {
+        downloadCounting: detected ? "client" : "server",
+        downloadCountingFallback: detected ? { reason: "proxy-suspected" } : null,
+        proxy: { browserMinRttMs: 40, serverRttMs: null, detected },
+      },
+    },
+  });
+  expect(result.polls).toBeGreaterThanOrEqual(12);
 });

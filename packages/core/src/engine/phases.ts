@@ -67,6 +67,7 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   uploadMethod?: UploadMethod;
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
+    proxy?: SpeedTestDiagnostics["proxy"];
     workers: SpeedTestDiagnostics["workers"][ThroughputPhase];
     origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
     dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
@@ -94,10 +95,20 @@ export async function runWorkerPhase(
     holdbackSpanMs(options.idleRttMs),
     options.phase === "download" ? 0 : undefined,
   );
-  const url = endpoint && withTestId(endpoint, options.runId);
-  const receipts = url
-    ? new Receipts(run, options.phase, url, sampling.warmupMs, progress.startedAt)
-    : null;
+  const minimum = progress.proxy?.browserMinRttMs;
+  const shortPath = options.phase === "download" && minimum != null && minimum < 36;
+  const receipts =
+    endpoint && !shortPath
+      ? new Receipts(
+          run,
+          options.phase,
+          withTestId(endpoint, options.runId),
+          sampling.warmupMs,
+          progress.startedAt,
+          progress.proxy,
+          workerTargets.length,
+        )
+      : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
   const workers = new WorkerPool((event) => {
@@ -332,6 +343,11 @@ export async function runWorkerPhase(
   const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
   if (receipts && result.counting === "client") {
     result.countingFallback = receipts.fallback();
+  } else if (!receipts && options.phase === "download") {
+    result.countingFallback = {
+      reason: shortPath ? "short-path" : "no-receipts",
+      atMs: 0,
+    };
   }
   if (receipts?.firstReceiptAt != null) {
     result.receiptsStartMs = receipts.firstReceiptAt - progress.startedAt;

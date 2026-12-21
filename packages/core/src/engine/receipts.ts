@@ -1,6 +1,7 @@
 import type {
   CountingFallback,
   SpeedSample,
+  SpeedTestDiagnostics,
   ThroughputPhase,
 } from "../results/resultTypes";
 import type { MeasurementRun } from "../sampling/measurementRun";
@@ -17,6 +18,7 @@ interface Receipt {
   bytes: number;
   serverMs: number;
   nowMs: number;
+  minRttMs?: number;
   /** Download receipts: requests the server registered for this test. */
   requests?: number;
 }
@@ -37,6 +39,7 @@ export class Receipts {
   // Align warmup and the chart to client events. Rates always use
   // differences between the original server timestamps.
   private clockOffset = 0;
+  private warmAt = Infinity;
   private responses = 0;
   /** Responses the latest accepted receipt covered. */
   private checked = 0;
@@ -49,6 +52,8 @@ export class Receipts {
     private readonly url: string,
     private readonly warmupMs: number,
     private readonly startedAt: number,
+    private readonly proxy: SpeedTestDiagnostics["proxy"],
+    private readonly connections: number,
   ) {}
 
   get failed(): boolean {
@@ -73,8 +78,34 @@ export class Receipts {
     };
   }
 
+  private checkProxy(receipt: Receipt, warmedUp: boolean): void {
+    const proxy = this.proxy;
+    if (!proxy || proxy.serverRttMs !== null) return;
+    const { browserMinRttMs } = proxy;
+    const { minRttMs } = receipt;
+    if (minRttMs !== undefined && Number.isFinite(minRttMs) && minRttMs >= 0) {
+      proxy.serverRttMs = minRttMs;
+      proxy.detected =
+        browserMinRttMs !== null &&
+        minRttMs < 0.3 * browserMinRttMs &&
+        browserMinRttMs - minRttMs >= 25;
+    } else if (this.phase === "download" && warmedUp && browserMinRttMs !== null) {
+      const estimate = this.run.downloadLead(receipt.bytes, browserMinRttMs);
+      if (estimate)
+        proxy.detected =
+          estimate.lead > 10 * estimate.bdp + 8_000_000 * this.connections;
+    }
+    if (proxy.detected && this.phase === "download") {
+      this.failure = {
+        reason: "proxy-suspected",
+        atMs: performance.now() - this.startedAt,
+      };
+    }
+  }
+
   async poll(signal: AbortSignal, idleRttMs: number): Promise<void> {
     const progressAt = performance.now();
+    this.warmAt = progressAt + this.warmupMs;
     // Receipt requests share the saturated link. Allow for queueing
     // without extending the phase or the overall test budget.
     const pollTimeout = Math.max(2000, Math.ceil(6 * idleRttMs));
@@ -145,11 +176,13 @@ export class Receipts {
           this.baseline = receipt;
         }
         const at = serverMs + this.clockOffset;
-        const warm = progressAt + this.warmupMs;
+        const warm = this.warmAt;
+        this.latest = receipt;
+        this.checkProxy(receipt, at >= warm);
+        if (this.failure) return;
         if (at >= this.run.workerStart && at >= warm - this.run.serverSpanMs) {
           this.run.serverRate.record(serverMs, bytes, at >= warm);
         }
-        this.latest = receipt;
       } catch {
         // The server returns 404 until it counts the first byte.
         // During startup only the deadline can disable receipts.
@@ -184,12 +217,15 @@ export class Receipts {
       let response: Response | undefined;
       try {
         response = await fetch(this.url, { signal: request.signal, cache: "no-store" });
-        const { requests } = (await response.json()) as Receipt;
+        const receipt: Receipt = await response.json();
+        const { requests } = receipt;
         if (!response.ok || !Number.isSafeInteger(requests))
           throw new Error("Invalid receipt");
         if (requests! < responded) {
           const atMs = performance.now() - this.startedAt;
           this.failure = { reason: "registration-mismatch", atMs };
+        } else {
+          this.checkProxy(receipt, receipt.serverMs + this.clockOffset >= this.warmAt);
         }
       } catch {
         const atMs = performance.now() - this.startedAt;

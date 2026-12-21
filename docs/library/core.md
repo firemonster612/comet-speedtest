@@ -582,11 +582,15 @@ fetch-stream again.
   [download receipts](config.md#download-receipts) and
   [upload receipts](config.md#upload-receipts), and `client` otherwise.
 - `downloadCountingFallback` and `uploadCountingFallback` explain why a
-  configured receipt endpoint gave way to browser counting. Each is `null` if
-  receipts held, were disabled or the test skipped that direction. For example,
+  phase used browser counting. Each is `null` if receipts held or the test
+  skipped that direction. Uploads also report `null` without an endpoint. For example,
   `{ reason: "http-429", status: 429, atMs: 4250 }` means the server
   rate-limited the poll that triggered fallback 4.25 seconds after the phase
   started.
+  - `short-path` skips download polls below 36 ms minimum idle RTT.
+  - `no-receipts` means no download counter was configured on a longer or unknown path.
+  - `proxy-suspected` switches the download to browser counts when the
+    [proxy check](#tcp-proxies-and-download-counting) fires.
   - `no-first-receipt` means the startup grace period expired.
   - After the first receipt, the third consecutive failure determines the
     reason. HTTP responses give `http-429` or `http-error` and include `status`.
@@ -619,6 +623,39 @@ fetch-stream again.
   recoverable ones that did not fail the whole run.
 - `submission` - present only if a submission was attempted; carries `ok` and an
   optional `status`/`message`.
+
+### TCP proxies and download counting
+
+A TCP proxy or load balancer that terminates the connection can acknowledge
+bytes while they still sit in its buffer. The server then counts those bytes
+before the browser receives them. Serve the test directly for reliable server
+counts. A proxy near the browser can have almost the same RTT as the browser
+and escape detection.
+
+Comet records `diagnostics.proxy` for throughput runs. `browserMinRttMs` is
+the fastest successful idle HTTP probe. The first phase with receipts supplies
+`serverRttMs` from the first valid `minRttMs`. Missing times are `null`.
+Comet sets `detected` when the server RTT is below 0.3 times the browser
+minimum and the gap is at least 25 ms. A download then uses the full worker
+timeline and reports `proxy-suspected`. Uploads keep server counting.
+
+Across 414 direct runs, the lowest ratio on paths with added delay was 0.428.
+At zero added delay, ratios fell nearly to zero because HTTP processing took
+longer than the TCP round trip. Even with sixfold CPU throttling, the gap on
+those paths stayed below 25 ms. Neither threshold alone was reliable. Together
+they flagged none of the 414 runs.
+
+At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below 36 ms
+Comet skips download polls. Browser counts stayed within 1% on every short
+path in the original test grid except wifi300, which also missed with server
+counts. If idle probes were skipped or all failed, Comet keeps polling a
+configured counter without an RTT comparison.
+
+For older counters without `minRttMs`, Comet checks each download receipt
+after warmup. It flags a lead over ten times the bandwidth-delay product
+plus 8 MB per connection. It uses the last two browser bins for the rate
+and the minimum idle RTT for the delay. Direct runs reached 9.2 times the
+bandwidth-delay product. This check catches only large proxy buffers.
 
 ## Result Records
 

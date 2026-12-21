@@ -46,8 +46,12 @@ export function budgetDeadlines(
 export function phaseProgress(
   diagnostics: SpeedTestDiagnostics,
   phase: ThroughputPhase,
+  browserMinRttMs: number | null = null,
 ) {
+  diagnostics.proxy ??= { browserMinRttMs, serverRttMs: null, detected: false };
+  // Only the first phase with a successful receipt supplies the proxy observation.
   return {
+    proxy: diagnostics.downloadReceiptsStartMs === null ? diagnostics.proxy : undefined,
     startedAt: nowMs(),
     workers: diagnostics.workers[phase],
     origins: diagnostics.origins[phase],

@@ -109,6 +109,9 @@ export interface CountingFallback {
     | "network"
     | "timeout"
     | "invalid-receipt"
+    | "short-path"
+    | "proxy-suspected"
+    | "no-receipts"
     | "no-first-receipt"
     | "insufficient-receipts"
     /** The server registered fewer download requests than had responded. */
@@ -135,7 +138,13 @@ export interface SpeedTestDiagnostics {
    * sockets, SACKed data included, rather than the browser's in-order reads.
    */
   downloadCounting: "server" | "client";
-  /** Null unless a configured receipt endpoint gave way to browser counts. */
+  /** First phase with receipts. Missing RTTs are null. */
+  proxy?: {
+    serverRttMs: number | null;
+    browserMinRttMs: number | null;
+    detected: boolean;
+  };
+  /** Why the download used browser counts. */
   downloadCountingFallback?: CountingFallback | null;
   /** Elapsed from download phase start to the first successful receipt. */
   downloadReceiptsStartMs: number | null;

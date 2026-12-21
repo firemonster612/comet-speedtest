@@ -59,6 +59,20 @@ export class MeasurementRun {
     }
   }
 
+  /** Compare cumulative counts using the last two complete browser bins. */
+  downloadLead(
+    serverBytes: number,
+    rttMs: number,
+  ): { lead: number; bdp: number } | null {
+    const bins = this.collector.getSamples();
+    const first = bins.at(-2);
+    const last = bins.at(-1);
+    if (!first || !last) return null;
+    const bytesPerMs =
+      (first.bytes + last.bytes) / (first.durationMs + last.durationMs);
+    return { lead: serverBytes - this.clientBytes, bdp: bytesPerMs * rttMs };
+  }
+
   /** A worker sent its first bytes; earlier lead-in readings ran without it. */
   joined(): void {
     this.clientRate.dropLeadIn();
