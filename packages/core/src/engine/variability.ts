@@ -9,7 +9,7 @@ export function variability(
   direction: ThroughputPhase,
   idle: LatencyResult | null,
 ) {
-  if (!phase) return null;
+  if (!phase || phase.unmeasured) return null;
   const rates = blocks(
     (phase.throughput.windows ?? [])
       .filter((w) => !w.warmup)

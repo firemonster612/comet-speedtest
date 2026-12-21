@@ -1,4 +1,8 @@
-import type { SpeedSample, SpeedTestResult } from "@comet-speedtest/core";
+import type {
+  SpeedSample,
+  SpeedTestDiagnostics,
+  SpeedTestResult,
+} from "@comet-speedtest/core";
 import { scoreConnectionQuality } from "@comet-speedtest/core";
 import { useMemo } from "react";
 
@@ -13,12 +17,16 @@ export function WidgetResultsPanel({
   scaleMaxMbps,
   metrics,
   labels,
+  unmeasured,
+  unmeasuredNote,
 }: {
   displayedResult: SpeedTestResult | null;
   samples: SpeedSample[];
   scaleMaxMbps: number;
   metrics: MetricValues;
   labels: MetricLabels;
+  unmeasured: SpeedTestDiagnostics["unmeasured"] | undefined;
+  unmeasuredNote: string;
 }) {
   const bufferbloat = displayedResult?.bufferbloat ?? null;
   const idleJitterMs = displayedResult?.latency.idle?.jitterMs ?? null;
@@ -39,6 +47,10 @@ export function WidgetResultsPanel({
       downloadBufferbloat={bufferbloat?.download ?? null}
       jitter={jitter}
       labels={labels}
+      notes={{
+        download: unmeasured?.download ? unmeasuredNote : "",
+        upload: unmeasured?.upload ? unmeasuredNote : "",
+      }}
       uploadBufferbloat={bufferbloat?.upload ?? null}
       values={metrics}
     >

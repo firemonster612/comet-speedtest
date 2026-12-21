@@ -231,10 +231,10 @@ Stable(t) ==
 \* The worker timeline has no bytes after warmup and cannot be stable.
 Reason(t) == StopReason(Limited, BudgetHit(t), t*Width >= TotalMs, ReceiptShape = 2 /\ t >= 4, Stable(t), FALSE, FALSE)
 EndTick == CHOOSE t \in 1..Ticks : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
-\* An upload whose receipts gave out keeps two measured server bins, or fails:
+\* An upload whose receipts gave out keeps two measured server bins, or has no value:
 \* its browser count includes bytes still waiting to be sent.
-\* A download counted in the browser at under one 250 kB block a bin fails the
-\* same way: its browser count reads high on a line that slow. Its browser rate
+\* A download counted in the browser at under one 250 kB block a bin has none
+\* either: its browser count reads high on a line that slow. Its browser rate
 \* runs between the worker reports from warmup on; only trickled bytes are that
 \* sparse. A download beside its server without a proxy counts in the browser
 \* as a short path does, at any rate.
@@ -243,14 +243,15 @@ Client == ReceiptShape = 0 \/ (SwitchedAt(EndTick) /\ ~Kept)
 SlowDownload == ReceiptPhase = "download" /\ Cardinality({m \in Trickle : m >= WarmMs}) >= 2
                 /\ ~(Beside /\ ~Proxied)
 \* A server-counted upload under one block a bin whose receipts carried under
-\* one block in all fails too: its server counts move in lumps.
+\* one block in all has none either: its server counts move in lumps.
+\* These runs have one direction, so each then fails.
 \* A line is slow under one block a bin of at least 500 ms.
 LastRead == LastGood(Seen(EndTick))
 SlowWidth == IF Width > 500 THEN Width ELSE 500
 PerBin == (((Scale*(Received(LastRead) - Received(First))) \div (LastRead-First)) * SlowWidth) \div 200
 Thin == ReceiptPhase = "upload" /\ ~Client
         /\ PerBin < 250000 /\ Scale*(Received(LastRead) - Received(First)) < 250000
-\* An upload whose receipts gave out fails only on a slow line: the rate
+\* An upload whose receipts gave out has no value only on a slow line: the rate
 \* across its receipts once they carried one block, else the bodies of
 \* answered requests since the first byte. With neither the line counts as
 \* slow. Elsewhere it counts in the browser.
@@ -359,7 +360,7 @@ PhaseEnd(o) ==
                     [] TimedOut -> "fail"
                     [] WorkerFailures = 1 -> "fail-at-limit"
                     [] Limited -> "limit"
-                    [] Uncounted -> IF ReceiptPhase = "upload" THEN "fail-uncounted" ELSE "fail"
+                    [] Uncounted -> "unmeasured"
                     [] OTHER -> "ok"
   IN IF e.k # expected THEN Unexpected
      ELSE IF e.p = "idle-latency" THEN <<Value("ok", e.p, 0)>> \o Tail(o)
@@ -433,7 +434,7 @@ Observed(o) ==
   ELSE CASE k = "target-unreachable" ->
               IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
          [] k = "phase-start" -> PhaseStart(o[1])
-         [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit", "fail-uncounted"} -> PhaseEnd(o)
+         [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit", "unmeasured"} -> PhaseEnd(o)
          [] k = "result" -> PlanReport \o WorkerReport \o RateEvent \o ReceiptFallbackEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
          [] k \in EmitKinds -> Unexpected
          [] OTHER -> o

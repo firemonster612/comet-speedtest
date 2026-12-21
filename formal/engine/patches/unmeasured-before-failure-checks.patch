@@ -1,0 +1,16 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -363,6 +363,12 @@
+     loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
+     httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
+   };
++  if (receipts?.unmeasured(dataLimit.reached)) {
++    return buildThroughputPhaseResult({
++      ...completed,
++      unmeasured: receipts.unmeasured(dataLimit.reached),
++    });
++  }
+   if (options.signal.aborted) {
+     throw new PartialThroughputPhaseError(
+       "Run aborted",

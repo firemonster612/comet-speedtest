@@ -120,11 +120,11 @@ describe("@comet-speedtest/core engine integration", () => {
       { capabilities: { fetchRequestStreaming: false } },
     );
     const events: string[] = [];
-    const completedDownloadBits: number[] = [];
+    const completedDownloadBits: (number | undefined)[] = [];
     engine.on("phase-start", (event) => events.push(event.phase));
     engine.on("phase-complete", (event) => {
       if (event.phase === "download") {
-        completedDownloadBits.push(event.result.bitsPerSecond);
+        completedDownloadBits.push(event.result?.bitsPerSecond);
       }
     });
     engine.on("result", () => events.push("result"));

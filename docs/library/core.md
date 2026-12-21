@@ -178,6 +178,7 @@ The events and their payloads:
 - `phase-complete` - `{ phase, result }`. One phase finished. `result` is a
   `ThroughputResult` for download/upload phases, or a `LatencyResult` for
   `idle-latency`. Check `event.phase` and TypeScript narrows `result` to match.
+  A direction that couldn't be measured reliably has `result: null`.
 - `result` - `{ result }`. The run completed successfully. `result` is the full
   `SpeedTestResult`. This fires only on success.
 - `error` - `{ error }`. The run failed or was stopped. `error` is a
@@ -321,7 +322,7 @@ if (!outcome.ok) {
   // and others.
   console.error(outcome.error.code, outcome.error.message);
 
-  // partial holds whatever phases finished before the failure, or null.
+  // partial holds the phases measured before the failure, or null.
   if (outcome.partial?.completedPhases.download) {
     console.log("Download finished before the failure.");
   }
@@ -415,7 +416,7 @@ interface SpeedTestResult {
 ### Throughput buckets are nullable
 
 `download` and `upload` are `ThroughputResult | null`. They are `null` when the
-phase did not run (you deselected it) or failed before producing a final result.
+phase did not run (you deselected it) or couldn't be measured reliably.
 Never read `.bitsPerSecond` without checking first:
 
 ```ts
@@ -426,6 +427,37 @@ function toMbps(t: ThroughputResult | null): number | null {
 const downloadMbps = toMbps(result.download);
 const uploadMbps = toMbps(result.upload);
 ```
+
+### When one direction can't be measured
+
+On a very slow line the server may count too little to give a reliable rate.
+That direction is `null`, and the run still completes with the other one, the
+latencies and the bufferbloat grade. `result.diagnostics.unmeasured` tells a
+direction that couldn't be measured from one you deselected:
+
+```ts
+const { unmeasured } = result.diagnostics;
+if (unmeasured.upload) {
+  // "no-reliable-count" or "too-little-data"
+  showUploadNote(unmeasured.upload);
+}
+```
+
+- `no-reliable-count`: the server's counts stopped, never came or can't be
+  trusted, and browser counts read too high on a line this slow.
+  `downloadCountingFallback` or `uploadCountingFallback` says what happened.
+- `too-little-data`: the server counted under 250 kB in all.
+
+A run in which no selected direction could be measured fails with the last
+one's code, `upload-failed` or `download-failed`. Its `partial.diagnostics`
+carries the same reasons. Failures that aren't about reliability, such as an
+unreachable server or no data at all, still fail the run whatever the other
+direction measured.
+
+Live `sample` events and the hook's `samples` for an unmeasured direction can
+read far too high. Leave them out of a chart of the finished run.
+[Quality scores](#scoring-connection-quality) and plan comparisons that need
+the missing direction are `unknown`.
 
 `bitsPerSecond` is bits per second. Divide by `1_000_000` for Mbps (decimal
 megabits, the usual unit for advertised speeds), or by `1_048_576` if you want
@@ -509,6 +541,9 @@ so `upload` is `null`).
 a support ticket or a bug report:
 
 - `testSelection` - the phases and loaded-latency flags the run used.
+- `unmeasured.download` / `unmeasured.upload` - why a direction that ran has no
+  value, or `null`. See
+  [When one direction can't be measured](#when-one-direction-cant-be-measured).
 - `requestedTransports` / `actualTransports` - the transport you asked for versus
   the one that ran (`"fetch-stream"` or `"xhr-chunked"`), per direction.
 - `fallbackReasons` - why a transport fell back, if it did.
@@ -612,19 +647,20 @@ fetch-stream again.
     long paths, whose bins are wider), browser counts read high: an upload's
     include bytes still in socket buffers, and a slow download's read 22%
     high at 0.25 Mbit/s. So with receipts configured, a slow upload whose
-    polling stops keeps two or more measured server bins or the run fails
-    with `upload-failed`, and a slow download whose polling stops fails with
-    `download-failed`. Faster lines fall back to browser counts with the
+    polling stops keeps two or more measured server bins or has no value, and a
+    slow download whose polling stops has none. Faster lines fall back to browser counts with the
     reason, as before. An upload's speed for this comes from what the server
     confirmed: the receipts' rate once they carried 250 kB, else the bodies of
     XHR requests the server answered. With neither, the line counts as slow,
     so an HTTPS/HTTP/2 (streaming) upload whose receipt service never answers
     reports no value. A byte limit that ended the phase early still falls
-    back. A slow upload counts from the phase's first receipt, and fails when
-    its receipts carry under 250 kB in all, since a rate across a few lumpy
-    readings can read 50% high. The whole run fails in these cases. The
-    error's `message` is plain ("Couldn't measure your upload speed reliably
-    on this connection."), and the counting reason is in `error.cause.cause`.
+    back. A slow upload counts from the phase's first receipt, and has no value
+    when its receipts carry under 250 kB in all, since a rate across a few lumpy
+    readings can read 50% high. `diagnostics.unmeasured` then gives the reason
+    ([When one direction can't be measured](#when-one-direction-cant-be-measured)).
+    If that leaves the run without a measured direction, it fails with a plain
+    `message` ("Couldn't measure your upload speed reliably on this
+    connection.") and the counting reason in `error.cause.cause`.
   - When polling stops but the phase keeps its measured server bins,
     `uploadCountingFallback` still gives the reason.
   - `registration-mismatch` means a download receipt reported fewer
@@ -685,6 +721,11 @@ Wi-Fi power save, a slow latency endpoint), so the download counts in the
 browser as on a short path, reports `short-path`, and keeps its result on a
 slow line too. A proxy on a jittery path whose fastest probe is under 36 ms
 therefore also counts in the browser. Uploads keep server counting.
+
+A direct path to a nearby server whose latency endpoint takes 36 ms or more on
+every probe looks the same as a proxied one, since Comet compares only HTTP
+probe times with the server's RTT. On a slow line that download has no value
+(`no-reliable-count`), and the run completes with the upload.
 
 Across 414 direct runs, the lowest ratio on paths with added delay was 0.428.
 At zero added delay, ratios fell nearly to zero because HTTP processing took
@@ -981,6 +1022,9 @@ const failingUpload: DeterministicPhaseAdapter = {
 // resolves to { ok: false, error: { code: "upload-failed" } }.
 ```
 
+To simulate a direction that couldn't be measured, return the synthetic result
+with a reason: `{ ...(await synthetic.runPhase(options)), unmeasured: "too-little-data" }`.
+
 Keep these helpers in test code: the root `createSpeedTest` intentionally does
 not accept an adapter, so production paths cannot quietly run against synthetic
 data.
@@ -1064,7 +1108,7 @@ own measurement flow. Most apps never need them.
 ## Common mistakes
 
 - **Reading `result.download.bitsPerSecond` without a null check.** `download`
-  and `upload` are `null` for skipped or failed phases. Always guard.
+  and `upload` are `null` for skipped and unmeasured directions. Always guard.
 - **Wrapping `run()` in `try/catch` to handle measurement failures.** Those are
   returned as `{ ok: false }`. The only thing `run()` throws for is starting a
   second concurrent run, which rejects with a `RunActiveError`

@@ -32,6 +32,7 @@ export function ResultReadout({
   downloadBufferbloat,
   uploadBufferbloat,
   jitter = null,
+  notes,
   children,
 }: {
   values: MetricValues;
@@ -39,6 +40,8 @@ export function ResultReadout({
   downloadBufferbloat?: DirectionBufferbloat | null;
   uploadBufferbloat?: DirectionBufferbloat | null;
   jitter?: ResolvedJitter | null;
+  /** Text shown in place of a direction's missing number. */
+  notes?: Record<"download" | "upload", string>;
   children?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -69,11 +72,13 @@ export function ResultReadout({
               label={labels.download}
               direction="download"
               value={values.downloadBps}
+              note={notes?.download}
             />
             <Reading
               label={labels.upload}
               direction="upload"
               value={values.uploadBps}
+              note={notes?.upload}
             />
           </div>
         </Signal>
@@ -136,10 +141,12 @@ function Reading({
   label,
   value,
   direction,
+  note,
 }: {
   label: string;
   value: number | null;
   direction: "download" | "upload";
+  note: string | undefined;
 }) {
   const parts = speedParts(value);
   const Arrow = direction === "download" ? ArrowDown : ArrowUp;
@@ -154,10 +161,14 @@ function Reading({
         {label}
         <MetricInfo label={label}>{metricInfo[direction]}</MetricInfo>
       </div>
-      <div className="ls-reading">
-        <strong className="ls-digits">{parts?.value ?? "--"}</strong>
-        <span className="font-medium">{parts?.unit ?? "Mbps"}</span>
-      </div>
+      {note ? (
+        <p className="ls-unmeasured">{note}</p>
+      ) : (
+        <div className="ls-reading">
+          <strong className="ls-digits">{parts?.value ?? "--"}</strong>
+          <span className="font-medium">{parts?.unit ?? "Mbps"}</span>
+        </div>
+      )}
     </div>
   );
 }

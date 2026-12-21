@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/runHelpers.ts b/packages/core/src/engine/runHelpers.ts
+--- a/packages/core/src/engine/runHelpers.ts
++++ b/packages/core/src/engine/runHelpers.ts
+@@ -308,7 +308,7 @@
+   result: ThroughputPhaseResult,
+ ): void {
+   const { testSelection, unmeasured } = diagnostics;
+-  if (testSelection.phases.every((p) => p === "idle-latency" || unmeasured[p]))
++  if (testSelection.phases.some((p) => p === "upload" && unmeasured[p]))
+     throw unmeasuredError(phase, result);
+ }
+ 

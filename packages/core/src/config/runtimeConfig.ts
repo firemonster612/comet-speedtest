@@ -69,6 +69,7 @@ export interface RuntimeContent {
   checkingLabel?: string;
   variedDownloadNote?: string;
   variedUploadNote?: string;
+  unmeasuredNote?: string;
 }
 
 export interface RuntimeTargets {

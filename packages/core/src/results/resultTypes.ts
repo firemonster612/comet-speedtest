@@ -4,6 +4,14 @@ import type {
   RuntimeTestSelectionConfig,
   SpeedTestRunPhase,
 } from "../config";
+import type {
+  CountingFallback,
+  UnmeasuredReason,
+  UploadMethod,
+  UploadMethodFallback,
+} from "./countingTypes";
+
+export type * from "./countingTypes";
 
 export type SpeedTestPhase = "idle-latency" | "download" | "upload" | "finalize";
 export type ThroughputPhase = "download" | "upload";
@@ -102,41 +110,10 @@ export interface CapabilityReport {
 }
 
 export type StopReason = "stable" | "cap" | "trend" | "budget" | "dataLimit";
-export interface CountingFallback {
-  reason:
-    | "http-429"
-    | "http-error"
-    | "network"
-    | "timeout"
-    | "invalid-receipt"
-    | "short-path"
-    | "proxy-suspected"
-    | "no-receipts"
-    | "no-first-receipt"
-    | "insufficient-receipts"
-    /** The server registered fewer download requests than had responded. */
-    | "registration-mismatch"
-    /** Three download receipts in a row brought no new reading. */
-    | "stale-receipts"
-    /** The server said it can't count this test; `detail` gives its reason. */
-    | "server-uncounted";
-  status?: number;
-  /** The server's reason, such as `shared-connection`, with `server-uncounted`. */
-  detail?: string;
-  /** Elapsed from phase start to the switch to browser counting. */
-  atMs: number;
-}
-
-export type UploadMethod = "PUT" | "POST";
-
-/** Why the PUT check failed and XHR uploads used POST. */
-export interface UploadMethodFallback {
-  reason: "http-error" | "network" | "timeout";
-  status?: number;
-}
-
 export interface SpeedTestDiagnostics {
   stopReason: Record<ThroughputPhase, StopReason | null>;
+  /** Set when the direction ran but its `result` value is `null`. */
+  unmeasured: Record<ThroughputPhase, UnmeasuredReason | null>;
   /**
    * `server` when download receipts counted what reached the client's
    * sockets, SACKed data included, rather than the browser's in-order reads.
@@ -306,7 +283,8 @@ export type SpeedTestEvent =
   | { type: "window"; window: SpeedWindow }
   | { type: "latency-sample"; sample: LatencySample }
   | { type: "phase-complete"; phase: "idle-latency"; result: LatencyResult }
-  | { type: "phase-complete"; phase: ThroughputPhase; result: ThroughputResult }
+  /** `result` is `null` when the direction couldn't be measured reliably. */
+  | { type: "phase-complete"; phase: ThroughputPhase; result: ThroughputResult | null }
   | { type: "result"; result: SpeedTestResult }
   | { type: "error"; error: SpeedTestError };
 

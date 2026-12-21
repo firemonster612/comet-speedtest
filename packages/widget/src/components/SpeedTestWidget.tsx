@@ -10,7 +10,7 @@ import type {
 } from "@comet-speedtest/core";
 import { useSpeedTest } from "@comet-speedtest/core/react";
 import { Check, RotateCcw, Server, Square } from "lucide-react";
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 
 import { useSpeedTestView } from "../hooks/useSpeedTestView";
 import { useThemeRoot } from "../hooks/useTheme";
@@ -75,7 +75,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
       const reading =
         event.phase === "idle-latency"
           ? { idle: event.result.medianMs }
-          : { [event.phase]: event.result.bitsPerSecond };
+          : { [event.phase]: event.result?.bitsPerSecond ?? null };
       setFinished((current) => ({ ...current, ...reading }));
     });
     return engine;
@@ -104,11 +104,19 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
     : controller;
   const active = status === "running";
 
+  const diagnostics = result?.diagnostics ?? partial?.diagnostics;
+  const unmeasured = diagnostics?.unmeasured;
+  // An unmeasured direction's live samples read too high to show with the result.
+  const samples = useMemo(
+    () => controller.samples.filter((sample) => !unmeasured?.[sample.phase]),
+    [controller.samples, unmeasured],
+  );
+
   const view = useSpeedTestView({
     state: controller.state,
     result,
     partial,
-    samples: controller.samples,
+    samples,
     config: controller.config,
     labels: { download: content.downloadLabel, upload: content.uploadLabel },
   });
@@ -119,7 +127,6 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
       : null;
   const hasReadings =
     result || (partial && Object.values(view.metrics).some((value) => value !== null));
-  const diagnostics = result?.diagnostics ?? partial?.diagnostics;
   const launch = !active && !hasReadings && !visibleError;
 
   const statusText =
@@ -260,7 +267,9 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
                 uploadLatency: `${content.uploadLabel} latency`,
               }}
               metrics={view.metrics}
-              samples={controller.samples}
+              samples={samples}
+              unmeasured={unmeasured}
+              unmeasuredNote={content.unmeasuredNote}
               scaleMaxMbps={view.scaleMaxMbps}
             />
           ) : null}

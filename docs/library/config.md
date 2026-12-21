@@ -323,9 +323,11 @@ consecutive errors, including 404s) or the phase ends before a usable pair
 arrives, Comet keeps two or more measured receipt bins. Otherwise a fast
 upload falls back to browser counts, and a slow one (under about 4 Mbit/s, by
 the receipts once they carried 250 kB, else by the XHR requests the server
-answered) fails the run with `upload-failed`. With neither, the line counts as
+answered) has no value, and
+[`diagnostics.unmeasured`](core.md#when-one-direction-cant-be-measured) gives the
+reason. With neither, the line counts as
 slow, so an HTTPS/HTTP/2 (streaming) upload whose receipt service never answers
-fails at any speed: the browser counts bytes handed to socket buffers, many times
+has no value at any speed: the browser counts bytes handed to socket buffers, many times
 what arrived on a slow line. A byte limit that ended the upload early also
 falls back. `diagnostics.uploadCountingFallback` reports why and when polling
 stopped, also when the measured bins were kept.
@@ -600,6 +602,10 @@ varied during the test, between {low} and {high}.") or
 and {high}."). The widget formats both percentiles with the same precision and
 units as the headline. If both directions varied, it shows the download note.
 Set a note to `""` to hide it.
+
+When a direction [couldn't be measured](core.md#when-one-direction-cant-be-measured),
+the widget shows `content.unmeasuredNote` in place of its number. It defaults to
+"Couldn't measure on this connection." Set it to `""` to show `--` instead.
 
 If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
 more than 10% from the first to the last third of its measured bins, the widget

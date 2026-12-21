@@ -3,10 +3,10 @@ import type {
   SpeedSample,
   SpeedTestDiagnostics,
   ThroughputPhase,
+  UnmeasuredReason,
 } from "../results/resultTypes";
 import type { MeasurementRun } from "../sampling/measurementRun";
 import { bitsPerSecond } from "../sampling/sampleCollector";
-import { BLOCK_BYTES } from "../sampling/variation";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import type { ThroughputPhaseResult } from "./phaseResult";
 import { proxyBeside, SHORT_PATH_MS } from "./proxyRule";
@@ -16,9 +16,6 @@ export function withTestId(target: string, runId: string): string {
   url.searchParams.set("cometTest", runId);
   return url.href;
 }
-
-/** The upload transferred, but the server's counts of it didn't arrive. */
-export class UncountedUploadError extends Error {}
 
 interface Receipt {
   bytes: number;
@@ -298,30 +295,18 @@ export class Receipts {
    * whose receipts carried under one block reports none either: its lumps can
    * read 50% high. A byte limit only ends a fast phase early.
    */
-  uncounted(limitReached: boolean): Error | null {
+  unmeasured(limitReached: boolean): UnmeasuredReason | null {
     if (limitReached) return null;
-    const message = `Couldn't measure your ${this.phase} speed reliably on this connection.`;
-    const reason = () => this.fallback().reason;
     if (this.phase === "download") {
       // Browser counts are the short-path basis, as in 0.7.0.
       return this.run.slowBrowserDownload && this.failure?.reason !== "short-path"
-        ? new Error(message, {
-            cause: `The server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
-          })
+        ? "no-reliable-count"
         : null;
     }
     if (!this.run.keepReceipts()) {
-      return this.run.slowUpload
-        ? new UncountedUploadError(message, {
-            cause: `The server's counts of received bytes stopped (${reason()}) on a slow line, where browser counts include bytes still waiting to be sent.`,
-          })
-        : null;
+      return this.run.slowUpload ? "no-reliable-count" : null;
     }
-    return this.run.thinUpload
-      ? new UncountedUploadError(message, {
-          cause: `The server counted under ${BLOCK_BYTES} bytes across the upload, too few for a reliable rate on a line this slow.`,
-        })
-      : null;
+    return this.run.thinUpload ? "too-little-data" : null;
   }
 
   /**

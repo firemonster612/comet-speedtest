@@ -104,7 +104,9 @@ VARIABLES
   \* @type: Int -> Set(Str);
   entered,    \* phases (and "finalize") the run emitted phase-start for
   \* @type: Int -> Set(Str);
-  done,       \* phases whose phase-complete was emitted
+  done,       \* phases whose transfer finished, with or without a value
+  \* @type: Int -> Set(Str);
+  miss,       \* done directions without a value (diagnostics.unmeasured)
   \* @type: Int -> Str;
   cur,        \* phase the run is awaiting ("" when none)
   \* @type: Int -> Int;
@@ -124,12 +126,12 @@ VARIABLES
   \* @type: Int -> Str;
   outc,       \* settled status: "" | "complete" | "error" | "aborted"
   \* @type: Int -> Set(Str);
-  partial,    \* completed phases in the returned PartialResult
+  partial,    \* phases with a value in the returned PartialResult
   \* @type: Seq($obs);
   out         \* what this step made observable
 
 engine == <<status, active, calls, sticky, fetchOk, xhrOk, allowFb>>
-runVars == <<pc, sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt, resets,
+runVars == <<pc, sel, entered, done, miss, cur, attempt, ab, tr, tr0, stickyAt, resets,
              terms, outc, partial>>
 vars == <<engine, runVars, out>>
 
@@ -175,6 +177,7 @@ Init ==
   /\ sel = [r \in Runs |-> {}]
   /\ entered = [r \in Runs |-> {}]
   /\ done = [r \in Runs |-> {}]
+  /\ miss = [r \in Runs |-> {}]
   /\ cur = [r \in Runs |-> ""]
   /\ attempt = [r \in Runs |-> 0]
   /\ ab = [r \in Runs |-> FALSE]
@@ -197,7 +200,13 @@ SettleState(r, kind, keep) ==
   /\ terms' = [terms EXCEPT ![r] = @ + 1]
   /\ partial' = [partial EXCEPT ![r] = IF kind = "complete" THEN {} ELSE keep]
 
-Terminal(r, kind) == Obs(IF kind = "complete" THEN "result" ELSE "error", r, kind)
+\* The finished phases that have a value.
+Valued(r) == done[r] \ miss[r]
+
+\* A result names the phases it has a value for.
+Terminal(r, kind) ==
+  IF kind = "complete" THEN [Obs("result", r, kind) EXCEPT !.ps = Valued(r)]
+  ELSE Obs("error", r, kind)
 
 Settle(r, kind, keep) == SettleState(r, kind, keep) /\ out' = <<Terminal(r, kind)>>
 
@@ -215,12 +224,12 @@ Call(s) ==
   /\ IF status = "running"
      THEN /\ pc' = [pc EXCEPT ![r] = "rejecting"]
           /\ out' = <<[Obs("call", r, "") EXCEPT !.ps = s]>>
-          /\ UNCHANGED <<status, active, sel, entered, done, cur, attempt, ab, tr,
+          /\ UNCHANGED <<status, active, sel, entered, done, miss, cur, attempt, ab, tr,
                          tr0, stickyAt, resets, terms, outc, partial>>
      ELSE IF s = Invalid
      THEN /\ SettleState(r, "error", {})
           /\ out' = <<[Obs("call", r, "") EXCEPT !.ps = s], Terminal(r, "error")>>
-          /\ UNCHANGED <<sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt, resets>>
+          /\ UNCHANGED <<sel, entered, done, miss, cur, attempt, ab, tr, tr0, stickyAt, resets>>
      ELSE /\ status' = "running"
           /\ active' = r
           /\ pc' = [pc EXCEPT ![r] = "started"]
@@ -229,14 +238,14 @@ Call(s) ==
           /\ tr0' = [tr0 EXCEPT ![r] = UploadTransport]
           /\ stickyAt' = [stickyAt EXCEPT ![r] = sticky]
           /\ out' = <<[Obs("call", r, "") EXCEPT !.ps = s], Obs("start", r, "")>>
-          /\ UNCHANGED <<entered, done, cur, attempt, ab, resets, terms, outc, partial>>
+          /\ UNCHANGED <<entered, done, miss, cur, attempt, ab, resets, terms, outc, partial>>
 
 \* The RunActiveError rejection reaches the caller.
 Reject(r) ==
   /\ pc[r] = "rejecting"
   /\ pc' = [pc EXCEPT ![r] = "rejected"]
   /\ out' = <<Obs("rejected", r, "")>>
-  /\ UNCHANGED <<engine, sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt,
+  /\ UNCHANGED <<engine, sel, entered, done, miss, cur, attempt, ab, tr, tr0, stickyAt,
                  resets, terms, outc, partial>>
 
 \* The engine calling the adapter: runIdleLatency or runPhase (attempt a).
@@ -247,9 +256,9 @@ NoTargets(r) ==
   /\ pc[r] = "started" /\ ~ab[r]
   /\ entered[r] = {}
   /\ ("upload" \in sel[r] => tr[r] # "none")
-  /\ SettleState(r, "error", done[r])
+  /\ SettleState(r, "error", Valued(r))
   /\ out' = <<Obs("target-unreachable", r, ""), Terminal(r, "error")>>
-  /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done,
+  /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done, miss,
                  cur, attempt, ab, tr, tr0, stickyAt, resets>>
 
 (* After "start" or a phase-complete: throwIfAborted, then (right after
@@ -261,8 +270,8 @@ Advance(r) ==
   /\ pc[r] = "started"
   /\ UNCHANGED <<sticky, fetchOk, xhrOk, allowFb, calls>>
   /\ IF ab[r] \/ (entered[r] = {} /\ "upload" \in sel[r] /\ tr[r] = "none")
-     THEN /\ Fail(r, done[r])
-          /\ UNCHANGED <<sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt,
+     THEN /\ Fail(r, Valued(r))
+          /\ UNCHANGED <<sel, entered, done, miss, cur, attempt, ab, tr, tr0, stickyAt,
                          resets>>
      ELSE /\ entered' = [entered EXCEPT ![r] = @ \cup {p}]
           /\ out' = <<Obs("phase-start", r, p)>>
@@ -273,7 +282,7 @@ Advance(r) ==
              ELSE /\ pc' = [pc EXCEPT ![r] = "phase"]
                   /\ cur' = [cur EXCEPT ![r] = p]
                   /\ attempt' = [attempt EXCEPT ![r] = 1]
-          /\ UNCHANGED <<status, active, sel, done, ab, tr, tr0, stickyAt, resets,
+          /\ UNCHANGED <<status, active, sel, done, miss, ab, tr, tr0, stickyAt, resets,
                          terms, outc, partial>>
 
 \* The adapter settling run r's call in flight ("ok", "fail", "fail-partial").
@@ -281,18 +290,38 @@ Settlement(r, kind) == [Obs(kind, r, cur[r]) EXCEPT !.a = attempt[r]]
 
 (* The adapter call for cur[r] resolves (observed first), and the engine
    emits phase-complete. A successful xhr retry after the runtime fallback
-   makes later runs start on xhr. *)
+   makes later runs start on xhr.
+   A direction can transfer data but have no reliable rate ("unmeasured"):
+   its phase-complete carries no value (a = 1) and the run goes on, unless
+   that leaves no selected direction with a value (requireMeasured). *)
 PhaseComplete(r, kind) ==
+  LET p == cur[r]
+      missed == IF kind = "unmeasured" THEN {p} ELSE {}
+      none == missed # {} /\ sel[r] \cap Throughput \subseteq miss[r] \cup missed
+      failed == IF ab[r] THEN "aborted" ELSE "error"
+  IN
   /\ pc[r] = "phase"
-  /\ pc' = [pc EXCEPT ![r] = "started"]
+  /\ miss' = [miss EXCEPT ![r] = @ \cup missed]
   /\ done' = [done EXCEPT ![r] = @ \cup {cur[r]}]
   /\ cur' = [cur EXCEPT ![r] = ""]
   /\ sticky' = (sticky \/ (cur[r] = "upload" /\ resets[r] > 0))
-  /\ out' = <<Settlement(r, kind), Obs("phase-complete", r, cur[r])>>
-  /\ UNCHANGED <<status, active, calls, fetchOk, xhrOk, allowFb, sel, entered,
-                 attempt, ab, tr, tr0, stickyAt, resets, terms, outc, partial>>
+  /\ UNCHANGED <<calls, fetchOk, xhrOk, allowFb, sel, entered, attempt, ab, tr,
+                 tr0, stickyAt, resets>>
+  /\ IF none
+     THEN /\ SettleState(r, failed, Valued(r))
+          /\ out' = <<Settlement(r, kind), Terminal(r, failed)>>
+     ELSE /\ pc' = [pc EXCEPT ![r] = "started"]
+          /\ out' = <<Settlement(r, kind),
+                      [Obs("phase-complete", r, p) EXCEPT !.a = Cardinality(missed)]>>
+          /\ UNCHANGED <<status, active, terms, outc, partial>>
 
 PhaseOk(r) == PhaseComplete(r, "ok")
+
+\* The server's counts of a slow direction gave out or carried too little. The
+\* transfer worked, so it isn't a failure and an upload isn't retried.
+PhaseUnmeasured(r) ==
+  /\ cur[r] \in Throughput
+  /\ PhaseComplete(r, "unmeasured")
 
 \* Even a short warmup window yields a result when the byte limit ends a phase.
 PhaseLimit(r) ==
@@ -318,30 +347,27 @@ PhaseFail(r, withPartial) ==
           /\ resets' = [resets EXCEPT ![r] = @ + 1]
           /\ attempt' = [attempt EXCEPT ![r] = 2]
           /\ out' = <<settled, Obs("phase-reset", r, p), Invoke(r, p, 2)>>
-          /\ UNCHANGED <<status, active, pc, sel, entered, done, cur, ab, tr0,
+          /\ UNCHANGED <<status, active, pc, sel, entered, done, miss, cur, ab, tr0,
                          stickyAt, terms, outc, partial>>
-     ELSE /\ SettleState(r, kind, done[r] \cup (IF withPartial THEN {p} ELSE {}))
+     ELSE /\ SettleState(r, kind, Valued(r) \cup (IF withPartial THEN {p} ELSE {}))
           /\ out' = <<settled, Terminal(r, kind)>>
-          /\ UNCHANGED <<sel, entered, done, cur, attempt, ab, tr, tr0, stickyAt,
+          /\ UNCHANGED <<sel, entered, done, miss, cur, attempt, ab, tr, tr0, stickyAt,
                          resets>>
 
-\* Failures the upload fallback cannot fix. A transport failure can coincide
-\* with the last byte report, and an exhausted budget precludes a second
-\* attempt ("fail-at-limit"). An upload whose server counts gave out
-\* transferred fine, and a retry cannot recover them ("fail-uncounted").
-FailedNoRetry(r, kind) ==
+\* A failure the upload fallback cannot fix: a transport failure can coincide
+\* with the last byte report, and an exhausted budget precludes a second attempt.
+FailedAtLimit(r) ==
   /\ pc[r] = "phase" /\ cur[r] \in Throughput /\ ~ab[r]
-  /\ kind = "fail-uncounted" => cur[r] = "upload"
-  /\ SettleState(r, "error", done[r])
-  /\ out' = <<Settlement(r, kind), Terminal(r, "error")>>
-  /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done,
+  /\ SettleState(r, "error", Valued(r))
+  /\ out' = <<Settlement(r, "fail-at-limit"), Terminal(r, "error")>>
+  /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done, miss,
                  cur, attempt, ab, tr, tr0, stickyAt, resets>>
 
 \* After phase-start "finalize": build the result, throwIfAborted, settle.
 Finish(r) ==
   /\ pc[r] = "final"
-  /\ IF ab[r] THEN Fail(r, done[r]) ELSE Settle(r, "complete", {})
-  /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done, cur,
+  /\ IF ab[r] THEN Fail(r, Valued(r)) ELSE Settle(r, "complete", {})
+  /\ UNCHANGED <<calls, sticky, fetchOk, xhrOk, allowFb, sel, entered, done, miss, cur,
                  attempt, ab, tr, tr0, stickyAt, resets>>
 
 (* run()'s promise resolves with the outcome. Nothing reads a returned run's
@@ -356,6 +382,7 @@ Return(r) ==
   /\ entered' = [entered EXCEPT ![r] = {}]
   /\ cur' = [cur EXCEPT ![r] = ""]
   /\ done' = [done EXCEPT ![r] = {}]
+  /\ miss' = [miss EXCEPT ![r] = {}]
   /\ attempt' = [attempt EXCEPT ![r] = 0]
   /\ ab' = [ab EXCEPT ![r] = FALSE]
   /\ tr' = [tr EXCEPT ![r] = "none"]
@@ -370,7 +397,7 @@ Return(r) ==
 Stop ==
   /\ ab' = IF active = 0 THEN ab ELSE [ab EXCEPT ![active] = TRUE]
   /\ out' = <<Obs("stop", 0, "")>>
-  /\ UNCHANGED <<engine, pc, sel, entered, done, cur, attempt, tr, tr0, stickyAt,
+  /\ UNCHANGED <<engine, pc, sel, entered, done, miss, cur, attempt, tr, tr0, stickyAt,
                  resets, terms, outc, partial>>
 
 (* An adapter calls one of the callbacks it was given (sample, window or
@@ -389,8 +416,7 @@ Next ==
   \/ Stop
   \/ \E s \in Sinks : \E k \in EmitChoices : Emit(s, k)
   \/ \E r \in Runs :
-       \/ NoTargets(r) \/ PhaseLimit(r)
-       \/ \E k \in {"fail-at-limit", "fail-uncounted"} : FailedNoRetry(r, k)
+       \/ NoTargets(r) \/ PhaseLimit(r) \/ PhaseUnmeasured(r) \/ FailedAtLimit(r)
        \/ Reject(r) \/ Advance(r) \/ PhaseOk(r) \/ Finish(r) \/ Return(r)
        \/ \E w \in BOOLEAN : PhaseFail(r, w)
 
@@ -416,6 +442,7 @@ TypeOK ==
   /\ pc \in [Runs -> {"idle", "rejecting", "rejected", "settled", "returned"} \cup Running]
   /\ sel \in [Runs -> SUBSET (RunPhases \cup Invalid)]
   /\ done \in [Runs -> SUBSET RunPhases]
+  /\ miss \in [Runs -> SUBSET Throughput]
   /\ cur \in [Runs -> RunPhases \cup {""}]
   /\ attempt \in [Runs -> 0..2]
   /\ ab \in [Runs -> BOOLEAN]
@@ -504,18 +531,25 @@ EmitOnlyWhileOpen ==
     LET r == out[1].r IN
     pc[r] = "phase" /\ cur[r] = out[1].p /\ attempt[r] = out[1].a
 
-(* A failed run's partial result keeps every completed phase and never names
-   a phase that did not start. *)
+(* A failed run's partial result keeps every completed phase that has a value
+   and never names a phase that did not start or has none. *)
 PartialSound ==
   \A r \in Runs :
     outc[r] \in {"error", "aborted"} =>
-      /\ done[r] \subseteq partial[r]
-      /\ partial[r] \subseteq entered[r]
+      /\ Valued(r) \subseteq partial[r]
+      /\ partial[r] \subseteq entered[r] \ miss[r]
+
+(* A run goes on, and completes, only while a selected direction has a value or
+   can still get one. *)
+CompleteHasValue ==
+  \A r \in Runs :
+    IsRunning(r) \/ outc[r] = "complete" =>
+      sel[r] \cap Throughput = {} \/ ~(sel[r] \cap Throughput \subseteq miss[r])
 
 Safety ==
   /\ SingleActiveRun /\ OneTerminalPerRun /\ ReleasedBeforeTerminal
   /\ StoppedRunNeverSucceeds /\ PhaseOrder /\ FallbackSound /\ StickyFallback
-  /\ EmitOnlyWhileOpen /\ PartialSound
+  /\ EmitOnlyWhileOpen /\ PartialSound /\ CompleteHasValue
 
 \* Liveness: every started run settles and returns; every rejection arrives.
 EveryRunSettles ==
@@ -542,7 +576,7 @@ ConstInit ==
 
 \* A run record before run() starts it, after a rejection, or after Return.
 Blank(r) ==
-  /\ sel[r] = {} /\ entered[r] = {} /\ done[r] = {} /\ cur[r] = ""
+  /\ sel[r] = {} /\ entered[r] = {} /\ done[r] = {} /\ miss[r] = {} /\ cur[r] = ""
   /\ attempt[r] = 0 /\ ~ab[r] /\ tr[r] = "none" /\ tr0[r] = "none"
   /\ ~stickyAt[r] /\ resets[r] = 0 /\ outc[r] = "" /\ partial[r] = {}
 
@@ -553,6 +587,7 @@ RunShape(r) ==
   /\ IsRunning(r) => sel[r] \in Selections \ {Invalid} /\ outc[r] = ""
   /\ pc[r] = "settled" => outc[r] # ""
   /\ done[r] \subseteq entered[r]
+  /\ miss[r] \subseteq done[r]
   /\ resets[r] > 0 => "upload" \in entered[r]
   /\ pc[r] = "started" => entered[r] = done[r]
   /\ pc[r] = "phase" =>
@@ -592,5 +627,6 @@ W_StopBeforeFirstPhase ==
 W_LateEmitDropped == ~(Len(out) = 1 /\ out[1].k \in EmitKinds)
 W_PartialAfterStop == ~\E r \in Runs : outc[r] = "aborted" /\ partial[r] # {}
 W_StickyRun == ~\E r \in Runs : stickyAt[r] /\ pc[r] = "settled"
+W_OneDirectionMissing == ~\E r \in Runs : outc[r] = "complete" /\ miss[r] # {}
 W_InvalidSelection == ~\E r \in Runs : sel[r] = {} /\ pc[r] = "settled"
 =============================================================================

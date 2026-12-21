@@ -1,14 +1,18 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -199,4 +199,3 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+@@ -205,11 +205,12 @@
+       }
+ 
        if (selection.phases.includes("upload")) {
 -        this.enterPhase("upload", signal);
 -        uploadResult = await this.runUploadWithRuntimeFallback(
 +        const uploading = this.runUploadWithRuntimeFallback(
            request("upload"),
-@@ -204,2 +203,4 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+           diagnostics,
          );
 +        this.enterPhase("upload", signal);
 +        uploadResult = await uploading;
-         recordPhase(diagnostics, "upload", uploadResult);
+         complete("upload", uploadResult);
+       }
+ 
