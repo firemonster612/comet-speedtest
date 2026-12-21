@@ -198,7 +198,7 @@ export class Receipts {
         this.latest = receipt;
         this.checkProxy(receipt, at >= warm);
         if (this.failure) return;
-        if (at >= this.run.workerStart && at >= warm - this.run.serverSpanMs) {
+        if (at >= this.run.workerStart) {
           this.run.serverRate.record(serverMs, bytes, at >= warm);
         }
       } catch {
@@ -256,16 +256,27 @@ export class Receipts {
   }
 
   /**
-   * An upload these receipts didn't cover: its browser count includes bytes
-   * still in socket buffers, many times what arrived on a slow line, so it
-   * keeps two measured server bins or reports none. A byte limit only ends a
-   * fast upload early, where browser counts hold.
+   * A phase these receipts didn't cover. An upload's browser count includes
+   * bytes still in socket buffers, many times what arrived on a slow line, so
+   * it keeps two measured server bins or reports none. A slow download's
+   * browser count read 22% high at 0.25 Mbit/s, so it reports none. A byte
+   * limit only ends a fast phase early, where browser counts hold.
    */
-  uncountedUpload(limitReached: boolean): UncountedUploadError | null {
-    if (this.phase !== "upload" || limitReached || this.run.keepReceipts()) return null;
-    return new UncountedUploadError(
-      `Couldn't measure the upload: the server's counts of received bytes stopped (${this.fallback().reason}), and browser counts include bytes still waiting to be sent.`,
-    );
+  uncounted(limitReached: boolean): Error | null {
+    if (limitReached) return null;
+    const reason = () => this.fallback().reason;
+    if (this.phase === "upload") {
+      return this.run.keepReceipts()
+        ? null
+        : new UncountedUploadError(
+            `Couldn't measure the upload: the server's counts of received bytes stopped (${reason()}), and browser counts include bytes still waiting to be sent.`,
+          );
+    }
+    return this.run.slowBrowserDownload
+      ? new Error(
+          `Couldn't measure the download: the server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
+        )
+      : null;
   }
 
   // A missed poll extends the next bin. Never invent a zero-duration rate

@@ -1,7 +1,7 @@
 import type { LatencyResult, ThroughputPhase } from "../results/resultTypes";
 import { percentileFromSorted, sortNumbersInPlace } from "../sampling/percentile";
 import { rateVariability } from "../sampling/steadyState";
-import { blocks } from "../sampling/variation";
+import { blocks, variationShows } from "../sampling/variation";
 import type { ThroughputPhaseResult } from "./phaseResult";
 
 export function variability(
@@ -27,10 +27,9 @@ export function variability(
   const median = percentileFromSorted(rates, 50);
   const spread =
     low !== null && high !== null && median > 0 ? (high - low) / median : 0;
-  // On long paths, upload request cycles can vary even on a steady line.
+  // A fall the phase couldn't run past is a level change its bins may not show.
   const varied =
-    rates.length >= 3 &&
-    spread >= 0.15 &&
-    (direction === "download" || (idle?.medianMs != null && idle.medianMs < 100));
+    ((rates.length >= 3 && spread >= 0.15) || phase.declined === true) &&
+    variationShows(direction, idle?.medianMs ?? Infinity);
   return { ...variation, low, high, varied };
 }

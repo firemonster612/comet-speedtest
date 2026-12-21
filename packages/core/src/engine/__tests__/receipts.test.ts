@@ -29,6 +29,7 @@ async function measure({
   freezeAfter,
   transport = "xhr-chunked",
   scale = 1,
+  browserBytes = phase === "download" ? 200_000 : 500,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -51,6 +52,8 @@ async function measure({
   transport?: "xhr-chunked" | "fetch-stream";
   /** Multiplies receipt bytes: 1 is 10 kbit/s, 1000 is 10 Mbit/s. */
   scale?: number;
+  /** Bytes each worker reports every 500 ms: downloads default to 6.4 Mbit/s. */
+  browserBytes?: number;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -124,7 +127,7 @@ async function measure({
           setTimeout(
             () =>
               this.onmessage?.({
-                data: { type: "bytes", phase, workerId, bytes: 500, at },
+                data: { type: "bytes", phase, workerId, bytes: browserBytes, at },
               } as MessageEvent<WorkerEvent>),
             at,
           );
@@ -390,11 +393,11 @@ it("counts downloads from receipts, and only in-order counts move the window end
   expect(held.ok && held.result.download?.bitsPerSecond).toBeGreaterThan(10000);
 });
 
-it("counts a slow upload across its whole window, moving no edge to a lump", async () => {
-  // At 10 kbit/s a bin holds far less than one block, so the short read at the
-  // window start stays the start, as it would on a download.
+it("counts a slow upload from its first receipt, moving no edge to a lump", async () => {
+  // At 10 kbit/s a bin holds far less than one block: the rate runs from the
+  // phase's first receipt, not from the short read at the measured start.
   const slow = await measure({ holdAt: 13 });
-  expect(slow.ok && slow.result.upload?.bitsPerSecond).toBeGreaterThan(10000);
+  expect(slow.ok && slow.result.upload?.bitsPerSecond).toBe(10000);
 });
 
 it("falls back to browser download counts with a reason", async () => {
@@ -411,6 +414,21 @@ it("falls back to browser download counts with a reason", async () => {
       },
     },
   });
+});
+
+it("reports no download rate when receipts never came on a slow line", async () => {
+  // Browser counts read 22% high on a 0.25 Mbit/s download: no fallback to them.
+  const slow = await measure({
+    phase: "download",
+    idleRttMs: 40,
+    progressMs: 900,
+    sinkMs: 5000,
+    browserBytes: 500,
+  });
+  expect(slow.ok).toBe(false);
+  expect(!slow.ok && slow.error.message).toMatch(
+    /Couldn't measure the download.*no-first-receipt/,
+  );
 });
 
 it("falls back when the server registered fewer downloads than responded", async () => {
@@ -585,7 +603,7 @@ it("switches a proxied download to worker counts on the first receipt", async ()
   ).toMatchObject({
     polls: 1,
     result: {
-      download: { bitsPerSecond: 16000 },
+      download: { bitsPerSecond: 6_400_000 },
       diagnostics: {
         downloadCounting: "client",
         downloadCountingFallback: { reason: "proxy-suspected", atMs: 251 },
@@ -614,11 +632,11 @@ it.each([
 
 it.each([
   [3468, false],
-  [16_003_900, false],
-  [16_003_901, true],
+  [19_116_100, false],
+  [19_116_101, true],
 ] as const)("checks old sink lead of %i bytes after warmup", async (lead, detected) => {
-  // At the first warm receipt, workers have 7000 bytes and the server has 3900 plus lead.
-  // At 2000 B/s and 40 ms, 4.6 BDP is 368 bytes and the limit is 16,000,800.
+  // At the first warm receipt, workers have 2,800,000 bytes and the server has 3900
+  // plus lead. At 800 B/ms and 40 ms, 10 BDP is 320,000 bytes and the limit is 16,320,000.
   const result = await measure({ phase: "download", idleRttMs: 40, lead });
   expect(result).toMatchObject({
     result: {

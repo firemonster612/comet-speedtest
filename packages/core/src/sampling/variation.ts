@@ -1,4 +1,4 @@
-import type { SpeedSample } from "../results/resultTypes";
+import type { SpeedSample, ThroughputPhase } from "../results/resultTypes";
 import { finalBitsPerSecond } from "./windows";
 
 // Rate cycles slower than a phase (satellite handovers, a busy cell) make any
@@ -16,6 +16,15 @@ const WARMUP_BLOCK_MS = 700;
 export const SETTLE_MS = 3000;
 /** Movement allowed beyond this many standard errors of a block. */
 const SETTLE_ERRORS = 3;
+
+/**
+ * Whether bins can show a slow rate change. On long paths upload request
+ * cycles vary even on a steady line, so there an upload is neither flagged
+ * as varied nor extended.
+ */
+export function variationShows(phase: ThroughputPhase, idleRttMs: number): boolean {
+  return phase === "download" || idleRttMs < 100;
+}
 
 interface Block {
   endedAtMs: number;
@@ -44,6 +53,17 @@ export function blocks(
 }
 
 const rate = (block: Block) => (block.bytes * 8000) / block.durationMs;
+
+/** Mean rate of the second half of the measured span; Infinity without one. */
+export function latestLevel(samples: readonly SpeedSample[]): number {
+  const measured = samples.filter((sample) => !sample.warmup);
+  const first = measured[0];
+  const last = measured.at(-1);
+  if (!first || !last) return Infinity;
+  const middle = (first.startedAtMs + last.endedAtMs) / 2;
+  const late = measured.filter((sample) => sample.startedAtMs >= middle);
+  return late.length > 0 ? finalBitsPerSecond(late) : Infinity;
+}
 
 /**
  * Whether the line ran at another level during warmup, after the ramp, than in

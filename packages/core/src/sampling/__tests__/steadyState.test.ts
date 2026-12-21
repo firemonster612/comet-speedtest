@@ -119,3 +119,18 @@ it("leaves a decline that began in warmup to settle on its own", () => {
     extendsAt([200, 190, 180, 170, 160, 150, 140, 130, 120, 112, 106, 102, 100]),
   ).toBe(false);
 });
+
+it("reports a fall it doesn't run past at no more than the latest level", () => {
+  // A satellite line steps from 210 to 172 inside the measured bins: the fall
+  // reads as one that settles on its own, so the phase ends on time.
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  for (const count of [20, 210, 210, 210, 210, 210, 211, 188, 172, 172, 172, 172]) {
+    now += 500;
+    run.record({ workerId: "w", bytes: count * 10_000, at: now });
+    run.sample(now, undefined, false, false);
+  }
+  expect(run.extend(now)).toBe(false);
+  expect(run.declined).toBe(true);
+  expect(run.finish().throughput.bitsPerSecond).toBe(27_520_000);
+});

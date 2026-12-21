@@ -12,6 +12,7 @@ import type {
 } from "../results/resultTypes";
 import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
+import { variationShows } from "../sampling/variation";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
@@ -265,8 +266,11 @@ export async function runWorkerPhase(
     const ceiling =
       progress.startedAt +
       Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
+    // Only a phase whose variation can show runs past its normal end.
     const extensionDeadline = Math.min(
-      options.extendDeadline ?? -Infinity,
+      variationShows(options.phase, options.idleRttMs)
+        ? (options.extendDeadline ?? -Infinity)
+        : -Infinity,
       progress.startedAt + (throughputConfig.maxDurationMs ?? Infinity),
     );
     const deadline = () =>
@@ -345,7 +349,7 @@ export async function runWorkerPhase(
     loadedLatency.stop("phase complete");
   }
   if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
-  if (receipts) thrown ??= receipts.uncountedUpload(dataLimit.reached);
+  if (receipts) thrown ??= receipts.uncounted(dataLimit.reached);
 
   const completed = {
     phase: options.phase,

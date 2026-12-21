@@ -45,7 +45,7 @@ export class ArrivalRate {
 
   constructor(private readonly spanMs = 0) {}
 
-  /** `measured` is false for lead-in readings up to `spanMs` before the window. */
+  /** `measured` is false for readings before the window. */
   record(at: number, totalBytes: number, measured = true): void {
     const last = this.readings.at(-1);
     if (last?.at === at) last.bytes = totalBytes;
@@ -62,9 +62,9 @@ export class ArrivalRate {
     return this.rate(true);
   }
 
-  /** The rate from the first measured reading to the last, no edge moved. */
+  /** The rate from the first reading, measured or not, to the last, no edge moved. */
   get plainBitsPerSecond(): number | null {
-    const first = this.readings[this.first];
+    const first = this.readings[0];
     const last = this.readings.at(-1)!;
     if (!first || last.at <= first.at) return null;
     return bitsPerSecond(last.bytes - first.bytes, last.at - first.at);

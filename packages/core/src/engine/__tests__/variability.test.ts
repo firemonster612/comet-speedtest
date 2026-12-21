@@ -11,7 +11,7 @@ const config = normalizeConfig({
   test: { sampling: { warmupMs: 500 } },
 });
 
-function measure(rates: number[], idleMs: number | null = 20) {
+function measure(rates: number[], idleMs: number | null = 20, declined = false) {
   function phase(direction: "download" | "upload") {
     const run = new MeasurementRun(direction, config.test.sampling, false, () => 0);
     for (const [index, mbps] of [1, ...rates].entries()) {
@@ -24,6 +24,7 @@ function measure(rates: number[], idleMs: number | null = 20) {
       loadedLatency: null,
       workersStarted: 1,
       workerErrors: [],
+      declined,
     };
   }
   return buildSuccessResult({
@@ -93,4 +94,9 @@ it("includes the 15% threshold in both directions", () => {
 
 it("stores no range without measured bins", () => {
   expect(measure([]).download).toMatchObject({ low: null, high: null, varied: false });
+});
+
+it("flags a download that fell and couldn't run on, though its bins hold still", () => {
+  expect(measure([100, 100, 100, 100], 20, true).download?.varied).toBe(true);
+  expect(measure([100, 100, 100, 100], 20, false).download?.varied).toBe(false);
 });

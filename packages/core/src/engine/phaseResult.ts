@@ -24,6 +24,8 @@ export interface ThroughputPhaseResult {
   httpProtocol?: string | null;
   /** The phase ran past its normal end because the rate changed slowly. */
   extended?: boolean;
+  /** The download fell since warmup and reports its latest level. */
+  declined?: boolean;
 }
 
 export class PartialThroughputPhaseError extends Error {
@@ -61,6 +63,7 @@ export function buildThroughputPhaseResult(input: {
     stopReason,
     counting,
     extended: input.run.extendedAt !== null,
+    declined: input.run.declined,
     workersStarted: input.workersStarted,
     httpProtocol: input.httpProtocol,
     loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,

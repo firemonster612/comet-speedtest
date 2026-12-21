@@ -8,7 +8,7 @@ import type {
 } from "../results/resultTypes";
 import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
-import { BLOCK_BYTES, moving, SETTLE_MS, warmupLevel } from "./variation";
+import { BLOCK_BYTES, latestLevel, moving, SETTLE_MS, warmupLevel } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 /**
@@ -50,6 +50,12 @@ export class MeasurementRun {
   extendedAt: number | null = null;
   /** The extension covers a rise since warmup, not a moving mean. */
   private risen = false;
+  /**
+   * A download fell since warmup and ended at its normal end. Its rate is no
+   * higher than its latest level: a satellite line's step down reads as a
+   * settling fall, and a mean across the step read 11% over the line's mean.
+   */
+  declined = false;
   stopReason: StopReason | null = null;
 
   constructor(
@@ -168,6 +174,7 @@ export class MeasurementRun {
       this.risen = level === "below";
       if (this.risen || moving(samples, movingShare)) this.extendedAt = at;
     }
+    this.declined = declining && this.extendedAt === null && this.phase === "download";
     return this.extendedAt !== null;
   }
 
@@ -192,6 +199,22 @@ export class MeasurementRun {
   keepReceipts(): boolean {
     if (this.receipts.filter((bin) => !bin.warmup).length >= 2) this.server = true;
     return this.server;
+  }
+
+  /** A download counted in the browser at under one block a bin. */
+  get slowBrowserDownload(): boolean {
+    return (
+      this.phase === "download" &&
+      !this.server &&
+      this.sparse(this.clientRate.bitsPerSecond)
+    );
+  }
+
+  private sparse(bitsPerSecond: number | null): boolean {
+    return (
+      bitsPerSecond !== null &&
+      (bitsPerSecond * this.sampling.intervalMs) / 8000 < BLOCK_BYTES
+    );
   }
 
   /**
@@ -219,25 +242,28 @@ export class MeasurementRun {
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
     // A slow upload's bins hold a few dozen packets each, so moving the window's
-    // ends to the reading furthest ahead chases lumps (+17% at 0.5 Mbit/s):
-    // under one block a bin, its receipts count across the whole window.
+    // ends to the reading furthest ahead chases lumps (+17% at 0.5 Mbit/s), and
+    // a window that starts in the catch-up after slow start reads high (+19%):
+    // under one block a bin, its receipts count from the phase's first one.
     const plain =
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
-    const sparse =
-      plain !== null && (plain * this.sampling.intervalMs) / 8000 < BLOCK_BYTES;
-    const rate = sparse
+    const rate = this.sparse(plain)
       ? plain
       : clipped
         ? this.serverRate.clippedBitsPerSecond
         : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
-      bitsPerSecond:
+      bitsPerSecond: Math.min(
+        this.declined ? latestLevel(samples) : Infinity,
         rate ??
-        finalBitsPerSecond(
-          measuredFromWarmup ? samples.map((s) => ({ ...s, warmup: false })) : samples,
-        ),
+          finalBitsPerSecond(
+            measuredFromWarmup
+              ? samples.map((s) => ({ ...s, warmup: false }))
+              : samples,
+          ),
+      ),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),
       sampleIntervalMs: this.sampling.intervalMs,
