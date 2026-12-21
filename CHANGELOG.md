@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `indeterminateProgress` to `SpeedTestWidget` so hosts can hide the estimated percentage during variable-length tests.
+
 ## 0.7.0 - 2026-12-21
 
 ### What changed for users

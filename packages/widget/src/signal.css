@@ -114,6 +114,12 @@
     transition: color 260ms ease;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .ls-spinner {
+      animation: ls-spin-arc 1.2s linear infinite;
+    }
+  }
+
   .ls-arc {
     transition: stroke-dashoffset 240ms ease-out;
   }
@@ -150,6 +156,12 @@
   .ls-results .ls-ribbon svg {
     stroke-width: 1;
     animation: ls-rest 360ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  }
+}
+
+@keyframes ls-spin-arc {
+  to {
+    stroke-dashoffset: -100;
   }
 }
 

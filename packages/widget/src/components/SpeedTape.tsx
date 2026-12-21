@@ -12,7 +12,7 @@ export function SpeedTape({
   labels,
 }: {
   hero: SpeedTestHero;
-  progress: number;
+  progress: number | null;
   finished: FinishedReadings;
   labels: { idle: string; download: string; upload: string };
 }) {
@@ -22,7 +22,7 @@ export function SpeedTape({
         <div className={`ls-meter ls-${hero.tone}`}>
           <svg
             aria-label="Test progress"
-            aria-valuenow={progress}
+            aria-valuenow={progress ?? undefined}
             className="absolute inset-0 size-full -rotate-90"
             fill="none"
             role="progressbar"
@@ -31,14 +31,14 @@ export function SpeedTape({
           >
             <circle cx="50" cy="50" r="48" stroke="var(--border)" />
             <circle
-              className="ls-arc"
+              className={progress === null ? "ls-spinner" : "ls-arc"}
               cx="50"
               cy="50"
               pathLength="100"
               r="48"
               stroke="currentColor"
-              strokeDasharray="100"
-              strokeDashoffset={100 - progress}
+              strokeDasharray={progress === null ? "25 75" : "100"}
+              strokeDashoffset={progress === null ? undefined : 100 - progress}
               strokeLinecap="round"
             />
           </svg>
@@ -46,9 +46,11 @@ export function SpeedTape({
           {hero.tone !== "idle" ? (
             <LiveSpeed key={hero.tone} value={hero.value} />
           ) : null}
-          <span className="mt-2 text-sm text-muted-foreground tabular-nums">
-            {progress}%
-          </span>
+          {progress !== null ? (
+            <span className="mt-2 text-sm text-muted-foreground tabular-nums">
+              {progress}%
+            </span>
+          ) : null}
         </div>
       </Signal>
       <dl className="ls-sheet flex min-h-14 flex-wrap justify-center gap-x-8 gap-y-2 text-center text-sm">
