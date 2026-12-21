@@ -32,6 +32,7 @@ export function ResultReadout({
   downloadBufferbloat,
   uploadBufferbloat,
   jitter = null,
+  belowSpeeds,
   children,
 }: {
   values: MetricValues;
@@ -39,6 +40,7 @@ export function ResultReadout({
   downloadBufferbloat?: DirectionBufferbloat | null;
   uploadBufferbloat?: DirectionBufferbloat | null;
   jitter?: ResolvedJitter | null;
+  belowSpeeds?: ReactNode;
   children?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -77,6 +79,7 @@ export function ResultReadout({
             />
           </div>
         </Signal>
+        {belowSpeeds != null ? <div className="ls-slot">{belowSpeeds}</div> : null}
 
         <dl className="ls-idle-latency">
           <Timing

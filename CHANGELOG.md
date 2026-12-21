@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added an optional `belowSpeeds` slot to `SpeedTestWidget` for host content between the speed readings and idle latency.
+
 ## 0.7.0 - 2026-12-21
 
 ### What changed for users
