@@ -87,18 +87,20 @@ export interface LineEvidence {
 }
 
 /**
- * Whether the line's rate changes slowly (a satellite handover, a busy cell),
- * read from every bin after the ramp. A steady line's rate doesn't rise after
- * slow start. It can fall: a policer's burst ends, or loss sets the speed. But
- * neither fills a queue, as a line that slowed down does. A line that both rose
- * and fell "swings"; one that "changes" may have its next step still ahead.
+ * Whether the line's rate changes slowly (a satellite handover, a busy cell).
+ * A steady line's rate doesn't rise after slow start. It can fall: a policer's
+ * burst ends, or loss sets the speed. But neither fills a queue, as a line that
+ * slowed down does. Slow start never outruns the line, so a fall from the ramp
+ * counts too. A line that both rose and fell "swings"; one that "changes" may
+ * have its next step still ahead.
  */
 export function lineChange(
+  ramp: readonly SpeedSample[],
   samples: readonly SpeedSample[],
   { shows, told, queueMs }: LineEvidence,
 ): "swings" | "changes" | null {
   let low = Infinity;
-  let high = 0;
+  let high = Math.max(0, ...levels(ramp));
   let rose = false;
   let fell = false;
   for (const level of shows ? levels(samples) : []) {

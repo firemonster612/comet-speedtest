@@ -163,6 +163,12 @@ it("runs on after a step down with a full queue and averages every bin after the
   expect(mbps).toBeGreaterThan(21);
 });
 
+it("counts a fall from slow start as a change: slow start never outruns the line", () => {
+  const bins = [144, 88, ...seconds(57, 14)];
+  expect(runLine(bins, { queueMs: 49 }).changing).toBe(true);
+  expect(runLine(bins, { queueMs: 1 }).changing).toBe(false);
+});
+
 it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
   const bins = [150, ...seconds(290, 2), ...seconds(96, 12)];
   expect(runLine(bins, { queueMs: 1 })).toEqual({
