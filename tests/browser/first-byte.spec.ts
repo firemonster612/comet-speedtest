@@ -19,7 +19,10 @@ test("idle latency extends the first-byte deadline for a slow download", async (
             loadedLatency: { download: false, upload: false },
           },
           latency: { idleRequests: 2, reachabilityCheck: false },
-          download: { workers: 1, firstByteTimeoutMs: 200 },
+          // A 500 ms pause before every 512 kB response is a pulse train that
+          // aliases against the bins and can read as a moving rate: the phase
+          // would run on to the extended budget, past this test's wait.
+          download: { workers: 1, firstByteTimeoutMs: 200, maxDurationMs: 4000 },
           sampling: { intervalMs: 150, warmupMs: 0, capMs: 1200 },
         },
       },
