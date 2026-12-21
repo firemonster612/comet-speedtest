@@ -18,7 +18,7 @@
     "packages/core/src/engine/budget.ts": "4b8aecc959ad2ff86b21ffcbfbcec89b1f67dd35af3b0a9a43b588e0fc3c28bb",
     "packages/core/src/engine/downloadWave.ts": "d8e2c3f45bf79753fc8e5b2837aea874e2f8d26b4fd583ba461ab42d520632ad",
     "packages/core/src/engine/loadedLatency.ts": "f569235767158be8096177bd7b8b336ae0918124faf9b1983420ec6b4427a59b",
-    "packages/core/src/sampling/variation.ts": "fc7201c728f4b2d553f47b748dde02fc8f1e3dd692b76f603feb4be55652ea6e",
+    "packages/core/src/sampling/variation.ts": "44a795e68a11a6d2d815b03fb309ece47dc8d4725b6fbcb4b27fda33c360d194",
     "packages/core/src/sampling/windows.ts": "c47bf71eee0741957a5c1e409cd0d57e1826c68d121678667add74a9ba9e323e",
     "packages/core/src/engine/proxyRule.ts": "d3f42d4a46d6c3887eb2268c36572f5df33ca890d95352abba1387b509d85ffd",
     "packages/core/src/upload/xhrChunkedUploadWorker.ts": "cd138561d8822199b49450f303c727facf1d069ead399f60469fbbbcc0347877"
