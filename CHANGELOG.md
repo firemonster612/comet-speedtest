@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.1
+## Unreleased
 
 ### What changed for users
 
