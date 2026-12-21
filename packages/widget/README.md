@@ -73,6 +73,7 @@ Update the widget by bumping the package version.
 | `onStart`              | `({ runId }) => void`                                | Called once a run has started. `runId` is the engine's id for the run, the same one `result.runId` carries. |
 | `onResult`             | `(result: SpeedTestResult) => void \| Promise<void>` | Called with each completed run's result.                                                                    |
 | `onError`              | `(error: SpeedTestError) => void`                    | Reports check errors and timeouts, run failures and deliberate stops (`"aborted"`).                         |
+| `belowSpeeds`          | `ReactNode`                                          | Optional content between speed readings and idle latency.                                                   |
 | `children`             | `ReactNode`                                          | The slot. See below.                                                                                        |
 
 To ignore deliberate stops, check the code: `if (error.code !== "aborted") report(error)`.
@@ -174,6 +175,12 @@ carries its own `comet` scope and draws with Comet's default palette for the
 chosen scheme.
 
 ## The slot
+
+Use `belowSpeeds` to show a related measurement alongside the test results,
+for example `<SpeedTestWidget config={config} belowSpeeds={<RouterSpeed />} />`.
+It appears between the speed readings and idle latency whenever the widget
+shows readings, including partial results. It has the same CSS isolation as
+the children slot. Omit it to keep the default layout.
 
 `children` render below the results, inside the widget root. They share its
 width (the same column as the results sheet), its spacing and its theme tokens,

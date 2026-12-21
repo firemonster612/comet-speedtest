@@ -1,6 +1,6 @@
 import type { SpeedSample, SpeedTestResult } from "@comet-speedtest/core";
 import { scoreConnectionQuality } from "@comet-speedtest/core";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 
 import type { MetricValues } from "../hooks/useSpeedTestView";
 import { ConnectionQualitySummary } from "./ConnectionQualitySummary";
@@ -8,12 +8,14 @@ import { type MetricLabels, type ResolvedJitter, ResultReadout } from "./ResultR
 import { SampleChart } from "./SampleChart";
 
 export function WidgetResultsPanel({
+  belowSpeeds,
   displayedResult,
   samples,
   scaleMaxMbps,
   metrics,
   labels,
 }: {
+  belowSpeeds?: ReactNode;
   displayedResult: SpeedTestResult | null;
   samples: SpeedSample[];
   scaleMaxMbps: number;
@@ -36,6 +38,7 @@ export function WidgetResultsPanel({
 
   return (
     <ResultReadout
+      belowSpeeds={belowSpeeds}
       downloadBufferbloat={bufferbloat?.download ?? null}
       jitter={jitter}
       labels={labels}

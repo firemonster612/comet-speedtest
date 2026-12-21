@@ -4,6 +4,35 @@ import { describe, expect, it } from "vitest";
 import { ResultReadout } from "./ResultReadout";
 
 describe("ResultReadout", () => {
+  it("places host content in a scoped slot between speeds and latency", () => {
+    const markup = renderToString(
+      <ResultReadout
+        belowSpeeds={<aside>Router speed</aside>}
+        labels={{
+          download: "Down",
+          upload: "Up",
+          idleLatency: "Idle",
+          downloadLatency: "Down latency",
+          uploadLatency: "Up latency",
+        }}
+        values={{
+          downloadBps: 100,
+          uploadBps: null,
+          idleLatencyMs: 1,
+          downloadLatencyMs: null,
+          uploadLatencyMs: null,
+        }}
+      />,
+    );
+    expect(markup).toContain('<div class="ls-slot"><aside>Router speed</aside></div>');
+    expect(markup.indexOf("Router speed")).toBeGreaterThan(
+      markup.indexOf('data-comet-metric="upload"'),
+    );
+    expect(markup.indexOf("Router speed")).toBeLessThan(
+      markup.indexOf('data-comet-metric="idle-latency"'),
+    );
+  });
+
   it("renders accessible info controls for each result measurement", () => {
     const markup = renderToString(
       <ResultReadout
@@ -27,6 +56,7 @@ describe("ResultReadout", () => {
       />,
     );
 
+    expect(markup).not.toContain("ls-slot");
     expect(markup).toContain('aria-label="About Download"');
     expect(markup).toContain('aria-label="About Upload"');
     expect(markup).toContain('aria-label="About Latency"');

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Keep result readings at three digits when rounding crosses a boundary, including the switch from Mbps to Gbps.
+- Added an optional `belowSpeeds` slot to `SpeedTestWidget` for host content between the speed readings and idle latency.
 
 ## 0.7.0 - 2026-12-21
 
