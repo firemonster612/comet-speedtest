@@ -23,9 +23,11 @@ async function runWithSlow(page: Page, slow: "download" | "upload") {
           latency: "/fixture/latency",
         },
         test: {
-          download: { workers: 1 },
+          // On a busy machine a moving rate would extend a phase for many seconds.
+          download: { workers: 1, maxDurationMs: capMs },
           upload: {
             workers: 1,
+            maxDurationMs: capMs,
             transport: "xhr-chunked",
             fallbackChunkSizeBytes: 65536,
           },
