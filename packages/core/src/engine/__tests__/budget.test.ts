@@ -169,8 +169,8 @@ it("allows each phase to receive data after two idle probes time out", async () 
       latency: { idle: { medianMs: 40 } },
       diagnostics: { stopReason: { download: "budget", upload: "budget" } },
       download: { bytesTransferred: 4000 },
-      // After a slow download, the upload keeps to the four-worker minimum.
-      upload: { bytesTransferred: 4000 },
+      // After a very slow download, the upload shares the line between two sockets.
+      upload: { bytesTransferred: 2000 },
     },
   });
 });

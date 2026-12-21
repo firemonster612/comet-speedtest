@@ -12,13 +12,9 @@ import { finalBitsPerSecond } from "./windows";
 const BLOCK_BYTES = 250_000;
 /** Warmup blocks also span at least this long. */
 const WARMUP_BLOCK_MS = 700;
-/** A warmup block this far from the measured rate shows the line moved. */
-const LEVEL_GAP = 0.15;
-/** A measured mean that moved less than this share... */
-const SETTLE_TOLERANCE = 0.02;
-/** ...over this long has settled. */
-const SETTLE_MS = 3000;
-/** Or less than this many standard errors of a block, whichever is wider. */
+/** Over this long, the measured mean's movement tells a slow change. */
+export const SETTLE_MS = 3000;
+/** Movement allowed beyond this many standard errors of a block. */
 const SETTLE_ERRORS = 2;
 
 interface Block {
@@ -57,6 +53,7 @@ const rate = (block: Block) => (block.bytes * 8000) / block.durationMs;
 export function warmupLevel(
   samples: readonly SpeedSample[],
   rampMs: number,
+  gap: number,
 ): "above" | "below" | null {
   const measured = finalBitsPerSecond(samples);
   const first = samples[0];
@@ -65,19 +62,19 @@ export function warmupLevel(
     (sample) => sample.warmup && sample.startedAtMs >= first.startedAtMs + rampMs,
   );
   const levels = blocks(warmup, BLOCK_BYTES, WARMUP_BLOCK_MS).map(rate);
-  if (levels.some((level) => level < (1 - LEVEL_GAP) * measured)) return "below";
-  if (levels.some((level) => level > (1 + LEVEL_GAP) * measured)) return "above";
+  if (levels.some((level) => level < (1 - gap) * measured)) return "below";
+  if (levels.some((level) => level > (1 + gap) * measured)) return "above";
   return null;
 }
 
 /**
- * The running mean of the measured bins still moves: over the last few
- * seconds it changed by more than 2% and by more than block-to-block noise
- * explains. A steady line or a cycle much shorter than the window holds still;
- * a step inside the window, or a slow cycle, keeps moving it. Too few blocks to
- * tell (a slow line) count as still.
+ * The running mean of the measured bins moved over the last few seconds by
+ * more than `share` of it and more than block-to-block noise explains. A
+ * steady line holds still, and a cycle much shorter than the window barely
+ * moves it; a step inside the window or a slow cycle moves it a lot. Too few
+ * blocks to tell (a slow line) count as still.
  */
-export function moving(samples: readonly SpeedSample[]): boolean {
+export function moving(samples: readonly SpeedSample[], share: number): boolean {
   const measured = blocks(samples.filter((sample) => !sample.warmup));
   if (measured.length < 3) return false;
   const rates = measured.map(rate);
@@ -98,7 +95,7 @@ export function moving(samples: readonly SpeedSample[]): boolean {
   }
   const latest = means.at(-1)!;
   const allowed = Math.max(
-    SETTLE_TOLERANCE * latest,
+    share * latest,
     (SETTLE_ERRORS * noise) / Math.sqrt(measured.length),
   );
   return Math.max(...means) - Math.min(...means) > allowed;

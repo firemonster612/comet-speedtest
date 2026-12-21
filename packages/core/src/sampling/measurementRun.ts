@@ -8,7 +8,7 @@ import type {
 } from "../results/resultTypes";
 import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
-import { moving, warmupLevel } from "./variation";
+import { moving, SETTLE_MS, warmupLevel } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 /**
@@ -23,6 +23,15 @@ export function holdbackSpanMs(idleRttMs: number): number {
 
 /** Satellite lines hold one rate for a few seconds at a time. */
 const steadySpanMs = 4000;
+/** Warmup this far from the measured rate rules out a stable stop. */
+const unstableGap = 0.1;
+// At the normal end, a phase runs on if its measured mean moved this much over
+// the last few seconds (a Wi-Fi cycle of a few seconds moved it 7-10.5% in the
+// farm, a satellite or cellular cycle 11-32%), or if the line rose this much
+// since warmup. It ends once the mean moves less than `settledShare`.
+const extendShare = 0.11;
+const risenGap = 0.25;
+const settledShare = 0.02;
 
 export class MeasurementRun {
   private readonly collector: SampleCollector;
@@ -123,7 +132,7 @@ export class MeasurementRun {
     if (
       assessment === "stable" &&
       (at - this.startedAt < this.rampMs + steadySpanMs ||
-        warmupLevel(this.samples(), this.rampMs))
+        warmupLevel(this.samples(), this.rampMs, unstableGap))
     ) {
       assessment = null;
     }
@@ -140,20 +149,35 @@ export class MeasurementRun {
   }
 
   /**
-   * At the normal end of the phase: run on while the measured mean still moves,
-   * unless the rate has fallen since warmup (it settles on its own). Returns
-   * whether the phase is extended.
+   * At the normal end of the phase: run on if the rate changes more slowly
+   * than the window averages, unless it has fallen since warmup (slow start
+   * overshooting a lossy line, or a policer's burst: it settles on its own).
+   * Returns whether the phase is extended.
    */
   extend(at: number): boolean {
     const samples = this.samples();
-    const declining = this.falling && warmupLevel(samples, this.rampMs) === "above";
-    if (this.extendedAt === null && !declining && moving(samples)) this.extendedAt = at;
+    const level = warmupLevel(samples, this.rampMs, risenGap);
+    const declining =
+      this.falling && warmupLevel(samples, this.rampMs, unstableGap) === "above";
+    if (
+      this.extendedAt === null &&
+      !declining &&
+      (level === "below" || moving(samples, extendShare))
+    )
+      this.extendedAt = at;
     return this.extendedAt !== null;
   }
 
-  /** An extended phase may end: its measured mean stopped moving. */
+  /** An extended phase ran a few seconds more and its measured mean holds. */
   get settled(): boolean {
-    return this.extendedAt !== null && !moving(this.samples());
+    const samples = this.samples();
+    const last = samples.at(-1);
+    return (
+      this.extendedAt !== null &&
+      last !== undefined &&
+      last.endedAtMs - this.extendedAt >= SETTLE_MS &&
+      !moving(samples, settledShare)
+    );
   }
 
   /**

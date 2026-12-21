@@ -79,3 +79,43 @@ it("does not stop on a flat step after warmup ran at another level", () => {
     durationMs: 8000,
   });
 });
+
+// Feeds 500 ms bins (tens of kilobytes each, 100 is 16 Mbit/s) without stopping
+// and asks, at the end, whether the phase would run past its normal end.
+function extendsAt(bins: number[]) {
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  for (const count of bins) {
+    now += 500;
+    run.record({ workerId: "w", bytes: count * 10_000, at: now });
+    run.sample(now, undefined, false, false);
+  }
+  return run.extend(now);
+}
+
+it("extends a phase whose line rose by a quarter since warmup", () => {
+  expect(
+    extendsAt([20, 100, 100, 100, 100, 100, 150, 150, 150, 150, 150, 150, 150]),
+  ).toBe(true);
+});
+
+it("extends a phase whose measured mean is still moving", () => {
+  expect(extendsAt([20, 100, 100, 100, 100, 100, 150, 150, 150, 70, 70, 70, 70])).toBe(
+    true,
+  );
+});
+
+it("leaves a steady line and a fast cycle at their normal end", () => {
+  expect(
+    extendsAt([20, 100, 100, 100, 100, 100, 100, 101, 99, 100, 100, 100, 100]),
+  ).toBe(false);
+  expect(extendsAt([20, 100, 120, 80, 120, 80, 120, 80, 120, 80, 120, 80, 120])).toBe(
+    false,
+  );
+});
+
+it("leaves a decline that began in warmup to settle on its own", () => {
+  expect(
+    extendsAt([200, 190, 180, 170, 160, 150, 140, 130, 120, 112, 106, 102, 100]),
+  ).toBe(false);
+});

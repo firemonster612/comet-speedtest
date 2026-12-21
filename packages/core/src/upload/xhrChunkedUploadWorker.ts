@@ -4,9 +4,13 @@ import { runMeasurementWorker } from "../workers/workerRuntime";
 import { nextAdaptiveUploadBytes } from "./uploadHelpers";
 
 // A socket idles for one round trip while the server answers each request.
-// Requests lasting ten round trips keep that idle time near 10%.
+// Requests lasting ten round trips keep that idle time near 10%. From 200 ms
+// the other sockets no longer cover the gaps (a 300 ms upload left 2-3% of the
+// line idle), so requests last thirty round trips there.
 const MIN_XHR_CHUNK_MS = 500;
 const XHR_CHUNK_RTTS = 10;
+const LONG_PATH_MS = 200;
+const LONG_PATH_CHUNK_RTTS = 30;
 
 function sendChunk(
   method: UploadMethod,
@@ -49,7 +53,9 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
   if (!bodies?.length || !method) {
     throw new Error("XHR upload needs the shared request bodies and method");
   }
-  const targetMs = Math.max(MIN_XHR_CHUNK_MS, XHR_CHUNK_RTTS * (job.idleRttMs ?? 0));
+  const rttMs = job.idleRttMs ?? 0;
+  const rtts = rttMs >= LONG_PATH_MS ? LONG_PATH_CHUNK_RTTS : XHR_CHUNK_RTTS;
+  const targetMs = Math.max(MIN_XHR_CHUNK_MS, rtts * rttMs);
   // The body whose size is nearest the adaptive target, on a log scale.
   const nearest = (bytes: number) =>
     bodies.reduce((best, body) =>
