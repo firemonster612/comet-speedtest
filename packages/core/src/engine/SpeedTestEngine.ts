@@ -45,6 +45,7 @@ import {
   runWorkerPhase,
 } from "./phases";
 import { countOrigins, planPhases, planWorkers, probeOrigins } from "./phaseTargets";
+import { UncountedUploadError } from "./receipts";
 import {
   applyUploadProtocol,
   buildFailureOutcome,
@@ -344,8 +345,10 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     try {
       return await run(request);
     } catch (error) {
+      // Receipts that didn't arrive don't come back over XHR.
       if (
         request.signal.aborted ||
+        error instanceof UncountedUploadError ||
         request.progress.dataLimit.reached ||
         request.uploadTransport !== "fetch-stream" ||
         !this.config.test.upload.allowFallback ||
@@ -362,10 +365,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.fallbackReasons.push(reason);
       this.state = updateProgress(this.state, { latestSample, latestLatencySample });
       this.emitEvent({ type: "phase-reset", phase: "upload", reason });
-      const upload = await run({
-        ...request,
-        uploadTransport: "xhr-chunked",
-      });
+      const upload = await run({ ...request, uploadTransport: "xhr-chunked" });
       this.fetchUploadFailure = failure;
       return upload;
     }

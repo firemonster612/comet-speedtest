@@ -23,6 +23,9 @@ export function withTestId(target: string, runId: string): string {
   return url.href;
 }
 
+/** The upload transferred, but the server's counts of it didn't arrive. */
+export class UncountedUploadError extends Error {}
+
 interface Receipt {
   bytes: number;
   serverMs: number;
@@ -258,9 +261,9 @@ export class Receipts {
    * keeps two measured server bins or reports none. A byte limit only ends a
    * fast upload early, where browser counts hold.
    */
-  uncountedUpload(limitReached: boolean): Error | null {
+  uncountedUpload(limitReached: boolean): UncountedUploadError | null {
     if (this.phase !== "upload" || limitReached || this.run.keepReceipts()) return null;
-    return new Error(
+    return new UncountedUploadError(
       `Couldn't measure the upload: the server's counts of received bytes stopped (${this.fallback().reason}), and browser counts include bytes still waiting to be sent.`,
     );
   }

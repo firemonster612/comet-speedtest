@@ -27,6 +27,7 @@ async function measure({
   endpoint = true,
   registered = 2,
   freezeAfter,
+  transport = "xhr-chunked",
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -46,6 +47,7 @@ async function measure({
   registered?: number;
   /** From this poll on, the server repeats this poll's reading while time moves on. */
   freezeAfter?: number;
+  transport?: "xhr-chunked" | "fetch-stream";
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -55,10 +57,14 @@ async function measure({
   let polls = 0;
   const pollTimes: number[] = [];
   let pending = 0;
+  let puts = 0;
   let peak = 0;
   vi.stubGlobal("fetch", async (url: string, { signal, method }: RequestInit) => {
     // The upload endpoint accepts the PUT check.
-    if (method === "PUT") return new Response(null, { status: 204 });
+    if (method === "PUT") {
+      puts++;
+      return new Response(null, { status: 204 });
+    }
     if (new URL(url).pathname === "/idle") {
       const delay = idleSamples?.shift() ?? idleRttMs;
       await new Promise((resolve) => setTimeout(resolve, Math.floor(delay)));
@@ -138,7 +144,7 @@ async function measure({
           loadedLatency: false,
         },
         download: { workers: 2, maxBytes: maxBytes ?? null },
-        upload: { workers: 2, transport: "xhr-chunked", maxBytes: maxBytes ?? null },
+        upload: { workers: 2, transport, maxBytes: maxBytes ?? null },
         latency: { idleRequests: idleSamples?.length ?? 1, reachabilityCheck: false },
       },
       result: { includeRawSamples: true },
@@ -147,7 +153,7 @@ async function measure({
       capabilities: {
         xhrUpload: true,
         workers: true,
-        fetchRequestStreaming: false,
+        fetchRequestStreaming: transport === "fetch-stream",
         fetchResponseStreaming: true,
         abortController: true,
       },
@@ -162,7 +168,7 @@ async function measure({
   expect(ids.size).toBe(1);
   expect([...ids][0]).toMatch(/^[\w-]{21}[AQgw]$/);
   expect(times).toEqual([...times].sort((a, b) => a - b));
-  return { polls, pollTimes, ...result };
+  return { polls, pollTimes, puts, ...result };
 }
 
 it("uses the server clock across ports and resets the error streak on success", async () => {
@@ -233,6 +239,19 @@ it("falls back after the warmup plus eight RTTs without a first receipt", async 
 it("reports no upload rather than browser counts when its receipts never arrive", async () => {
   expect(await measure({ progressMs: 900, sinkMs: 5000 })).toMatchObject({
     ok: false,
+    error: {
+      code: "upload-failed",
+      message: expect.stringContaining("(no-first-receipt)"),
+    },
+  });
+});
+
+it("doesn't retry a streaming upload over XHR when only its receipts failed", async () => {
+  expect(
+    await measure({ progressMs: 900, sinkMs: 5000, transport: "fetch-stream" }),
+  ).toMatchObject({
+    ok: false,
+    puts: 0,
     error: {
       code: "upload-failed",
       message: expect.stringContaining("(no-first-receipt)"),
