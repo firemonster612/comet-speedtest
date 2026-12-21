@@ -595,8 +595,10 @@ fetch-stream again.
   started.
   - `short-path` skips download polls below 36 ms median idle RTT, or when
     idle latency was not measured, because the proxy check cannot verify those paths.
-    The median decides because jitter drags a 45 ms path's minimum below 36 ms;
-    the proxy check itself still uses the minimum.
+    The median decides because jitter drags a 45 ms path's minimum below 36 ms.
+    A download also switches to `short-path` after its first receipt when the
+    server's RTT is far below the median but the fastest probe took under 36 ms
+    (see the [proxy check](#tcp-proxies-and-download-counting)).
   - `no-receipts` means no download counter was configured on a longer or unknown path.
   - `proxy-suspected` switches the download to browser counts when the
     [proxy check](#tcp-proxies-and-download-counting) fires.
@@ -614,7 +616,7 @@ fetch-stream again.
     with `upload-failed`, and a slow download whose polling stops fails with
     `download-failed`. Faster lines fall back to browser counts with the
     reason, as before. An upload's speed for this comes from what the server
-    confirmed: the receipts' rate across two readings, else the bodies of
+    confirmed: the receipts' rate once they carried 250 kB, else the bodies of
     XHR requests the server answered. With neither, the line counts as slow,
     so an HTTPS/HTTP/2 (streaming) upload whose receipt service never answers
     reports no value. A byte limit that ended the phase early still falls

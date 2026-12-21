@@ -13,15 +13,15 @@
 
 - 72-cell suite: 46 of 50 steady directions within -3%/+1.5% on every run, and 4 of 4 speed-changing directions within 10% and flagged. Held-out set: 35 of 36 steady and 3 of 6 speed-changing.
 - Frozen confirmation sets, run once on the release candidate core (dcf98c6, before the review fixes, and not rerun since; every completed direction there counted on the server or as a short path without a fallback, which the fixes leave unchanged): steady lines 21 of 24 directions; lines under 1 Mbit/s 8 of 24 (14 gave no value); speed-changing lines 8 of 24. The same sets on 0.7.0 with the same server: 21, 9 (5 over-reads above +10%) and 3 (9 over-reads).
-- Over-reads above +10%: 5 on the confirmation sets, all on speed-changing lines whose steps last longer than the stop rule's 3.5 s span (a 5 s satellite step: +36.5%; a 6 s swing: up to +43%). None on the 72-cell suite; one held-out satellite download read +27% unflagged in a later run on the review-fix core (b620030, 1 of 3), the same step-longer-than-span limit.
+- Over-reads above +10%: 5 on the confirmation sets, all on speed-changing lines whose steps last longer than the stop rule's 3.5 s span (a 5 s satellite step: +36.5%; a 6 s swing: up to +43%). None on the 72-cell suite; one held-out satellite download, whose steps last 3 s, read +27% unflagged in a later run on the review-fix core (b620030, 1 of 3): it stopped inside one step.
 - HTTPS/HTTP/2 held-out set: the same as 0.7.0's HTTP/2 row cell for cell.
-- Test time: steady lines with up to 50 ms of delay take at most about 15 s (policed lines up to about 16 s); above 50 ms, a median of 13.7 s, a 90th percentile of 24.8 s and at most 30.8 s. Speed-changing lines take up to 28.8 s.
+- Test time: steady lines with up to 50 ms of delay take at most about 15 s (policed lines up to about 16 s); above 50 ms, a median of 13.7 s, a 90th percentile of 24.8 s and at most 30.8 s on the 72-cell and held-out suites (a 0.15 Mbit/s line with 800 ms of delay took up to 40.8 s). Speed-changing lines take up to 28.8 s.
 
 ### Known limits
 
-- Speed-changing lines whose steps outlast the stop rule (about 3.5 s after the first second) can stop inside one step, unflagged, and read that step: a 5 s satellite step read +36.5% and a 6 s swing up to +43% (8 of 24 speed-changing confirmation directions pass). Sub-second Wi-Fi steps average out and can go unflagged while reading correctly.
+- Speed-changing lines whose steps last about 3 s or more can stop inside one step, unflagged, and read that step: a 3 s satellite step read +27%, a 5 s one +36.5% and a 6 s swing up to +43% (8 of 24 speed-changing confirmation directions pass). Sub-second Wi-Fi steps average out and can go unflagged while reading correctly.
 - Cellular-style lines read low: down to -44% on downloads and -28% on uploads in 2 of 3 runs.
-- Satellite-style downloads read up to about 34% low and are flagged when they fall.
+- Satellite-style downloads read up to about 34% low, usually flagged when they fall (the -34% run was not).
 - Lines at or under about 0.3 Mbit/s upload usually report no value, and the whole test fails with them, as does a slow download whose server counts never arrive. Very slow uploads (0.05 Mbit/s) can instead report a value about 38% low, when a single receipt reading slips past the thin-receipt rule. With HTTPS/HTTP/2 uploads, a server whose receipt service is down reports no upload value at any speed.
 - Uploads with 400 ms or more of delay read low (50 Mbit/s with 600 ms: about -55% to -60%), and lossy uploads read low as before.
 - Over HTTP/2, lossy uploads read 34% to 79% low (few TCP connections), the same as 0.7.0.
