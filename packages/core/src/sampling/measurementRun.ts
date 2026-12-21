@@ -220,15 +220,20 @@ export class MeasurementRun {
 
   /**
    * An upload's rate as the server confirmed it is slow: the receipts' rate
-   * across two readings, else the bodies of answered requests. With neither,
-   * nothing shows the line is fast, so it counts as slow.
+   * once they carried one block (two lumpy readings can read either way),
+   * else the bodies of answered requests. With neither, nothing shows the
+   * line is fast, so it counts as slow.
    */
   get slowUpload(): boolean {
     const answered =
       this.uploadedAt > this.startedAt
         ? bitsPerSecond(this.uploadedBytes, this.uploadedAt - this.startedAt)
         : null;
-    const confirmed = this.serverRate.plainBitsPerSecond ?? answered;
+    const receipts =
+      this.serverRate.countedBytes >= BLOCK_BYTES
+        ? this.serverRate.plainBitsPerSecond
+        : null;
+    const confirmed = receipts ?? answered;
     return confirmed === null || this.slow(confirmed);
   }
 

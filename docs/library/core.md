@@ -673,18 +673,25 @@ and escape detection.
 Comet records `diagnostics.proxy` for throughput runs. `browserMinRttMs` is
 the fastest successful idle HTTP probe. The first phase with receipts supplies
 `serverRttMs` from the first valid `minRttMs`. Missing times are `null`.
-Comet sets `detected` when the server RTT is below 0.3 times the browser's
-median idle RTT and the gap is at least 25 ms. The median is the same value
-the short-path gate reads: jitter drags a path's minimum low, so a jittery
-45 ms path with a 30 ms minimum and a proxy 10 ms from the server is still
-detected. A download then uses the full worker timeline and reports
-`proxy-suspected`. Uploads keep server counting.
+Comet compares the server RTT with the browser's median idle RTT, the same
+value the short-path gate reads, because jitter drags a path's minimum low.
+When the server RTT is below 0.3 times the median and at least 25 ms shorter,
+a download uses the full worker timeline. If even the fastest probe took
+36 ms or more, Comet sets `detected` and reports `proxy-suspected`. Below
+that, HTTP time alone can open the same gap on a direct path (a busy phone,
+Wi-Fi power save, a slow latency endpoint), so the download counts in the
+browser as on a short path, reports `short-path`, and keeps its result on a
+slow line too. A proxy on a jittery path whose fastest probe is under 36 ms
+therefore also counts in the browser. Uploads keep server counting.
 
 Across 414 direct runs, the lowest ratio on paths with added delay was 0.428.
 At zero added delay, ratios fell nearly to zero because HTTP processing took
 longer than the TCP round trip. Even with sixfold CPU throttling, the gap on
 those paths stayed below 25 ms. Neither threshold alone was reliable. Together
-they flagged none of the 414 runs.
+they flagged none of the 414 runs. That evidence used the fastest probe,
+which is why `proxy-suspected` also needs the fastest probe at 36 ms or more.
+On 790 farm runs, including jittery satellite and cellular lines, the median
+rule changed no run's counting.
 
 At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below a
 36 ms median idle RTT Comet skips download polls. Browser counts stayed within 1% on every short

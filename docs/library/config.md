@@ -322,8 +322,10 @@ endpoint, Comet counts uploads in the browser. If polling stops (three
 consecutive errors, including 404s) or the phase ends before a usable pair
 arrives, Comet keeps two or more measured receipt bins. Otherwise a fast
 upload falls back to browser counts, and a slow one (under about 4 Mbit/s, by
-the receipts or by the XHR requests the server answered) fails the run with
-`upload-failed`: the browser counts bytes handed to socket buffers, many times
+the receipts once they carried 250 kB, else by the XHR requests the server
+answered) fails the run with `upload-failed`. With neither, the line counts as
+slow, so an HTTPS/HTTP/2 (streaming) upload whose receipt service never answers
+fails at any speed: the browser counts bytes handed to socket buffers, many times
 what arrived on a slow line. A byte limit that ended the upload early also
 falls back. `diagnostics.uploadCountingFallback` reports why and when polling
 stopped, also when the measured bins were kept.

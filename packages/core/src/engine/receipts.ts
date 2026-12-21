@@ -9,7 +9,7 @@ import { bitsPerSecond } from "../sampling/sampleCollector";
 import { BLOCK_BYTES } from "../sampling/variation";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import type { ThroughputPhaseResult } from "./phaseResult";
-import { proxyBeside } from "./proxyRule";
+import { proxyBeside, SHORT_PATH_MS } from "./proxyRule";
 
 export function withTestId(target: string, runId: string): string {
   const url = new URL(target);
@@ -111,7 +111,17 @@ export class Receipts {
     const { minRttMs } = receipt;
     if (minRttMs !== undefined && Number.isFinite(minRttMs) && minRttMs >= 0) {
       proxy.serverRttMs = minRttMs;
-      proxy.detected = browserRttMs !== null && proxyBeside(minRttMs, browserRttMs);
+      const beside = browserRttMs !== null && proxyBeside(minRttMs, browserRttMs);
+      // Under a 36 ms fastest probe, HTTP time alone can open the same gap on a
+      // direct path (a busy phone, Wi-Fi power save): count in the browser, as
+      // on a short path, without calling it a proxy.
+      proxy.detected = beside && proxy.browserMinRttMs! >= SHORT_PATH_MS;
+      if (beside && !proxy.detected && this.phase === "download") {
+        this.failure = {
+          reason: "short-path",
+          atMs: performance.now() - this.startedAt,
+        };
+      }
     } else if (this.phase === "download" && warmedUp && browserRttMs !== null) {
       const estimate = this.run.downloadLead(receipt.bytes, browserRttMs);
       if (estimate)
@@ -293,7 +303,8 @@ export class Receipts {
     const message = `Couldn't measure your ${this.phase} speed reliably on this connection.`;
     const reason = () => this.fallback().reason;
     if (this.phase === "download") {
-      return this.run.slowBrowserDownload
+      // Browser counts are the short-path basis, as in 0.7.0.
+      return this.run.slowBrowserDownload && this.failure?.reason !== "short-path"
         ? new Error(message, {
             cause: `The server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
           })

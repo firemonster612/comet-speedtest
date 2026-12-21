@@ -307,6 +307,14 @@ it.each([
   },
 );
 
+it("trusts receipts as evidence only once they carried a block", async () => {
+  // Two readings at 5 Mbit/s, 150 kB apart: too few to outrank answered bodies
+  // at 16 kbit/s, so the upload counts as slow.
+  expect(
+    await measure({ progressMs: 900, errors: [3, 4, 5], scale: 500, answered: 1000 }),
+  ).toMatchObject({ ok: false, error: { code: "upload-failed" } });
+});
+
 it("reports no upload rather than browser counts when its receipts never arrive", async () => {
   expect(await measure({ progressMs: 900, sinkMs: 5000 })).toMatchObject({
     ok: false,
@@ -659,33 +667,81 @@ it("counts on the server when jitter drags only the minimum under 36 ms", async 
   );
 });
 
-it("still suspects a proxy beside the server on that jittery path", async () => {
+// The proxy check reads the median idle RTT, as the short-path gate does, but
+// only calls it a proxy when even the fastest probe took 36 ms: below that,
+// HTTP time alone can open the gap on a direct path, so it counts in the
+// browser as on a short path.
+it.each([
+  [
+    "a direct path whose HTTP probes are slow (fast line)",
+    [12, 38, 40, 41, 44],
+    3,
+    200_000,
+  ],
+  [
+    "a direct path whose HTTP probes are slow (slow line)",
+    [12, 38, 40, 41, 44],
+    3,
+    10_000,
+  ],
+  [
+    "a proxy on a jittery path whose fastest probe is under 36 ms",
+    [30, 48, 60],
+    10,
+    200_000,
+  ],
+] satisfies [string, number[], number, number][])(
+  "counts %s in the browser as a short path",
+  async (_, idleSamples, minRttMs, browserBytes) => {
+    const result = await measure({
+      phase: "download",
+      idleSamples,
+      minRttMs,
+      browserBytes,
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      result: {
+        diagnostics: {
+          downloadCounting: "client",
+          downloadCountingFallback: { reason: "short-path" },
+          proxy: { serverRttMs: minRttMs, detected: false },
+        },
+      },
+    });
+    expect(result.ok && result.result.download?.bitsPerSecond).toBeGreaterThan(0);
+  },
+);
+
+it("suspects a proxy on a jittery path whose fastest probe took 36 ms or more", async () => {
   expect(
-    await measure({ phase: "download", idleSamples: [60, 35, 45], minRttMs: 0.2 }),
+    await measure({ phase: "download", idleSamples: [37, 48, 60], minRttMs: 0.2 }),
   ).toMatchObject({
     ok: true,
     result: {
       diagnostics: {
         downloadCounting: "client",
         downloadCountingFallback: { reason: "proxy-suspected" },
-        proxy: { browserMinRttMs: 35, serverRttMs: 0.2, detected: true },
+        proxy: { browserMinRttMs: 37, serverRttMs: 0.2, detected: true },
       },
     },
   });
 });
 
-it("suspects a carrier proxy 10 ms from the server on a jittery path", async () => {
-  // Minimum 30 ms, median 48 ms: the median gate counts on the server, so the
-  // proxy check reads the median too (10 ms is not under 0.3 x 30 ms).
+it("keeps server counting on a satellite-like path whose server RTT matches", async () => {
   expect(
-    await measure({ phase: "download", idleSamples: [30, 48, 60], minRttMs: 10 }),
+    await measure({
+      phase: "download",
+      idleSamples: [39, 46, 47, 48, 53],
+      minRttMs: 36,
+    }),
   ).toMatchObject({
     ok: true,
     result: {
       diagnostics: {
-        downloadCounting: "client",
-        downloadCountingFallback: { reason: "proxy-suspected" },
-        proxy: { browserMinRttMs: 30, serverRttMs: 10, detected: true },
+        downloadCounting: "server",
+        downloadCountingFallback: null,
+        proxy: { serverRttMs: 36, detected: false },
       },
     },
   });
