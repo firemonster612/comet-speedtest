@@ -279,27 +279,33 @@ it("falls back after the warmup plus eight RTTs without a first receipt", async 
 it.each([
   ["receipts at 1 Gbit/s", { errors: [3, 4, 5], scale: 100_000 }],
   ["answered requests at 16 Mbit/s", { sinkMs: 5000, answered: 1_000_000 }],
-] as const)("falls back to browser counts on a fast upload: %s", async (_, options) => {
-  expect(await measure({ progressMs: 900, ...options })).toMatchObject({
-    ok: true,
-    result: {
-      diagnostics: {
-        uploadCounting: "client",
-        uploadCountingFallback: { reason: expect.any(String) },
+] satisfies [string, Parameters<typeof measure>[0]][])(
+  "falls back to browser counts on a fast upload: %s",
+  async (_, options) => {
+    expect(await measure({ progressMs: 900, ...options })).toMatchObject({
+      ok: true,
+      result: {
+        diagnostics: {
+          uploadCounting: "client",
+          uploadCountingFallback: { reason: expect.any(String) },
+        },
       },
-    },
-  });
-});
+    });
+  },
+);
 
 it.each([
   ["receipts at 10 kbit/s", { errors: [3, 4, 5], scale: 1 }],
   ["answered requests at 16 kbit/s", { sinkMs: 5000, answered: 1000 }],
-] as const)("reports no rate for a slow upload: %s", async (_, options) => {
-  expect(await measure({ progressMs: 900, ...options })).toMatchObject({
-    ok: false,
-    error: { code: "upload-failed" },
-  });
-});
+] satisfies [string, Parameters<typeof measure>[0]][])(
+  "reports no rate for a slow upload: %s",
+  async (_, options) => {
+    expect(await measure({ progressMs: 900, ...options })).toMatchObject({
+      ok: false,
+      error: { code: "upload-failed" },
+    });
+  },
+);
 
 it("reports no upload rather than browser counts when its receipts never arrive", async () => {
   expect(await measure({ progressMs: 900, sinkMs: 5000 })).toMatchObject({
