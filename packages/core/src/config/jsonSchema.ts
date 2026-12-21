@@ -1,12 +1,14 @@
 import { defaultRuntimeConfig } from "./defaults";
 import {
   runtimeSectionFields,
-  testFieldDefault,
-  testSectionFields,
   themePaletteKeys,
   themeStyleKeys,
   type RuntimeFieldSpec,
   type RuntimeObjectSection,
+} from "./runtimeSchema";
+import {
+  testFieldDefault,
+  testSectionFields,
   type TestFieldSpec,
   type TestSection,
 } from "./schema";
@@ -71,10 +73,10 @@ function testFieldNode(field: TestFieldSpec): JsonSchemaNode {
   }
   if (field.key === "workers") {
     node.description =
-      "Defaults to one worker per reachable origin, with at least 4 and at most 32.";
+      "Set a fixed worker count. By default each phase uses one worker per reachable origin, with at least 4 and at most 32.";
   } else if (field.key === "maxBytes") {
     node.description =
-      "Defaults to 1 GB per phase, or 250 MB on cellular or Save-Data. Set null for no limit.";
+      "Defaults to six seconds at the warmup rate, at least 1 GB and at most autoMaxBytes. Cellular and Save-Data use up to 250 MB. Set null for no limit.";
   } else {
     node.default = testFieldDefault(field);
   }
@@ -142,9 +144,15 @@ const targetsSchema: JsonSchemaNode = {
       description: "URL or ordered list of URLs that drain and discard POST bodies.",
       default: defaultRuntimeConfig.targets.upload,
     },
+    downloadReceipts: {
+      ...targetUrl,
+      description:
+        "TCP download counter on the probe origin. Comet skips polls below 36 ms minimum idle RTT and checks receipt minRttMs for TCP proxies.",
+    },
     uploadReceipts: {
       ...targetUrl,
-      description: "Upload byte counter on the probe origin.",
+      description:
+        "Upload byte counter on the probe origin. Optional receipt minRttMs reports TCP proxy suspicion without changing upload counting.",
     },
     latency: {
       ...targetUrl,

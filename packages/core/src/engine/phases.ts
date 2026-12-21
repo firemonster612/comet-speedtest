@@ -1,48 +1,31 @@
 import type { NormalizedSpeedTestConfig } from "../config";
-import { absolutePhaseLimitMs } from "../config/defaults";
+import { absolutePhaseLimitMs, automaticByteFloor } from "../config/defaults";
 import { LatencyCollector } from "../latency/latencyProbe";
 import type {
   LatencyResult,
   LatencySample,
   SpeedSample,
   SpeedTestDiagnostics,
-  SpeedTestError,
   SpeedWindow,
-  StopReason,
   ThroughputPhase,
-  ThroughputResult,
+  UploadMethod,
 } from "../results/resultTypes";
-import { MeasurementRun } from "../sampling/measurementRun";
+import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
-import { createWorker } from "../workers/createWorker";
+import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { nowMs } from "./lifecycle";
+import {
+  buildThroughputPhaseResult,
+  PartialThroughputPhaseError,
+  type ThroughputPhaseResult,
+} from "./phaseResult";
 import { countOrigins, pageProtocol } from "./phaseTargets";
-import { UploadReceipts, withTestId } from "./uploadReceipts";
-
-export interface ThroughputPhaseResult {
-  throughput: ThroughputResult;
-  stopReason?: StopReason | null;
-  uploadCounting?: "client" | "server";
-  uploadReceiptsStartMs?: number | null;
-  loadedLatency: LatencyResult | null;
-  workersStarted: number;
-  workerErrors: SpeedTestError[];
-  /** HTTP protocol the phase's requests used, when known. */
-  httpProtocol?: string | null;
-}
-
-export class PartialThroughputPhaseError extends Error {
-  readonly partialPhaseResult: ThroughputPhaseResult;
-
-  constructor(message: string, partialPhaseResult: ThroughputPhaseResult) {
-    super(message);
-    this.name = "PartialThroughputPhaseError";
-    this.partialPhaseResult = partialPhaseResult;
-  }
-}
+import { Receipts, SHORT_PATH_MS, withTestId } from "./receipts";
+import { startWorkers } from "./throughputWorkers";
+import { WorkerStartup } from "./workerStartup";
 
 export interface PhaseEventSink {
   sample: (sample: SpeedSample) => void;
@@ -80,8 +63,12 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   idleRttMs: number;
   budgetDeadline?: number;
   uploadTransport: "fetch-stream" | "xhr-chunked";
+  /** XHR uploads send POST unless the engine's PUT check passed. */
+  uploadMethod?: UploadMethod;
   /** Shared by both attempts of a streaming upload that falls back to XHR. */
   progress: {
+    proxy?: SpeedTestDiagnostics["proxy"];
+    workers: SpeedTestDiagnostics["workers"][ThroughputPhase];
     origins: SpeedTestDiagnostics["origins"][ThroughputPhase];
     dataLimit: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
     startedAt: number;
@@ -98,22 +85,44 @@ export async function runWorkerPhase(
   let budgetReached = false;
   const { dataLimit } = progress;
   const wait = composeAbortSignal({ signal: options.signal });
-  const endpoint = options.phase === "upload" && options.config.targets.uploadReceipts;
+  const endpoint = options.config.targets[`${options.phase}Receipts`];
   const sampling = samplingForPath(options.config.test.sampling, options.idleRttMs);
   const run = new MeasurementRun(
     options.phase,
     sampling,
     options.config.result.includeRawSamples,
     nowMs,
+    holdbackSpanMs(options.idleRttMs),
+    options.phase === "download" ? 0 : undefined,
   );
-  const receipts = endpoint
-    ? new UploadReceipts(run.serverRate, sampling.warmupMs)
-    : null;
+  // Server counting is used only where the proxy guard can verify it; an
+  // unmeasured idle RTT cannot be verified (docs/library/core.md, Counting).
+  const minimum = progress.proxy?.browserMinRttMs;
+  const shortPath =
+    options.phase === "download" && (minimum == null || minimum < SHORT_PATH_MS);
+  const receipts =
+    endpoint && !shortPath
+      ? new Receipts(
+          run,
+          options.phase,
+          withTestId(endpoint, options.runId),
+          sampling.warmupMs,
+          progress.startedAt,
+          progress.proxy,
+          workerTargets.length,
+        )
+      : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
   const workers = new WorkerPool((event) => {
     handleWorkerEvent(event, "throughput");
   });
+  const startup = new WorkerStartup(
+    progress.workers,
+    run,
+    options.phase,
+    options.idleRttMs,
+  );
   const loadedLatency = new WorkerPool((event) => {
     handleWorkerEvent(event, "latency");
   });
@@ -123,15 +132,18 @@ export async function runWorkerPhase(
     source: "throughput" | "latency",
   ): void {
     if (event.type === "ready" && source === "throughput") {
+      startup.dispatch(event.workerId, nowMs());
       firstRequestAt ??= nowMs();
       readyThroughputWorkers += 1;
     }
     if (event.type === "protocol" && source === "throughput") {
       workerProtocol ??= event.protocol;
     }
+    if (event.type === "response") receipts?.responded();
     if (event.type === "bytes" && event.phase === options.phase) {
       // Each worker has its own time origin. Timestamp arrivals on the main clock.
       const at = nowMs();
+      if (event.bytes > 0) startup.payload(event.workerId, at);
       if (firstByteAt === undefined && event.bytes > 0) {
         // Earlier phases cannot consume this request's first-byte allowance.
         budgetDeadline = Math.max(
@@ -141,19 +153,13 @@ export async function runWorkerPhase(
         firstByteAt = at;
         progress.firstByteAt ??= firstByteAt;
         run.resetClock(firstByteAt);
-        if (endpoint && receipts) {
-          void receipts.poll(
-            withTestId(endpoint, options.runId),
-            wait.signal,
-            options.idleRttMs,
-          );
-        }
+        if (receipts) void receipts.poll(wait.signal, options.idleRttMs);
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
       progress.bytesReported += event.bytes;
+      // Fast links can reach the initial limit before the first sampler tick.
       if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
-        dataLimit.reached = true;
-        wait.abort();
+        checkLimit(at);
       }
     }
     if (event.type === "latency" && event.phase === options.phase) {
@@ -167,12 +173,38 @@ export async function runWorkerPhase(
       });
     }
     if (event.type === "error" && source === "throughput") {
+      startup.failed(event.workerId);
+      workers.drop(event.workerId);
       throughputErrors.push(new Error(`${event.workerId}: ${event.error.message}`));
     }
   }
 
   const throughputConfig = options.config.test[options.phase];
-  const reportIntervalMs = 25;
+  let scaling =
+    throughputConfig.maxBytes === undefined &&
+    (dataLimit.maxBytes ?? 0) >= automaticByteFloor &&
+    sampling.warmupMs > 0 &&
+    (progress.firstByteAt === undefined ||
+      nowMs() - progress.firstByteAt < sampling.warmupMs);
+  function checkLimit(at: number) {
+    if (scaling && progress.firstByteAt !== undefined) {
+      // Count all client bytes, including any previous attempt, against one cap.
+      const elapsed = at - progress.firstByteAt;
+      const sixSeconds = Math.ceil(
+        (progress.bytesReported * 6000) / Math.max(1, elapsed),
+      );
+      dataLimit.maxBytes = Math.min(
+        throughputConfig.autoMaxBytes,
+        Math.max(automaticByteFloor, sixSeconds),
+      );
+      scaling = elapsed < sampling.warmupMs;
+    }
+    if (dataLimit.maxBytes !== null && progress.bytesReported >= dataLimit.maxBytes) {
+      dataLimit.reached = true;
+      wait.abort();
+    }
+  }
+
   let firstByteAt: number | undefined;
   let sampleCount = 0;
   let readyThroughputWorkers = 0;
@@ -195,46 +227,7 @@ export async function runWorkerPhase(
     throughputErrors.length >= workerTargets.length;
   let thrown: unknown = null;
   try {
-    for (const [worker, target] of workerTargets.entries()) {
-      if (dataLimit.reached) break;
-      const workerId = `${options.phase}-${worker}`;
-      const handle = await createWorker(
-        options.phase === "download"
-          ? "fetch-stream-download"
-          : options.uploadTransport === "fetch-stream"
-            ? "fetch-stream-upload"
-            : "xhr-chunked-upload",
-        workerId,
-      );
-      workers.start(
-        workerId,
-        handle.worker,
-        options.phase === "download"
-          ? {
-              type: "start-download",
-              job: {
-                workerId,
-                target,
-                runId: options.runId,
-                reportIntervalMs,
-              },
-            }
-          : {
-              type: "start-upload",
-              job: {
-                workerId,
-                target: withTestId(target, options.runId),
-                runId: options.runId,
-                chunkSizeBytes:
-                  options.uploadTransport === "fetch-stream"
-                    ? options.config.test.upload.streamChunkSizeBytes
-                    : options.config.test.upload.fallbackChunkSizeBytes,
-                reportIntervalMs,
-              },
-            },
-        handle.fallback,
-      );
-    }
+    await startWorkers(options, workers, startup, workerTargets.length);
 
     if (
       !dataLimit.reached &&
@@ -242,7 +235,7 @@ export async function runWorkerPhase(
       options.config.test.latency.enabled
     ) {
       const workerId = `${options.phase}-latency`;
-      const handle = await createWorker("loaded-latency", workerId);
+      const handle = await createPreloadedWorker("loaded-latency", workerId);
       loadedLatency.start(
         workerId,
         handle.worker,
@@ -297,6 +290,7 @@ export async function runWorkerPhase(
       }
       // A byte arriving during the watchdog wait starts a fresh, full bin.
       if (!dataLimit.reached && !maxDurationReached && sampledAt < nextBin()) continue;
+      if (scaling && !dataLimit.reached) checkLimit(sampledAt);
       const sample = run.sample(
         sampledAt,
         receipts && !receipts.failed ? (warmup) => receipts.sample(warmup) : undefined,
@@ -316,24 +310,27 @@ export async function runWorkerPhase(
     wait.dispose();
     progress.origins.used = Math.max(
       progress.origins.used,
-      countOrigins(workerTargets.slice(0, workers.size())),
+      countOrigins(workerTargets.slice(0, progress.workers.selected)),
     );
     workers.stop("phase complete");
     loadedLatency.stop("phase complete");
   }
+  if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
 
+  const completed = {
+    phase: options.phase,
+    run,
+    latency,
+    startup,
+    workersStarted: readyThroughputWorkers,
+    throughputErrors,
+    loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
+    httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
+  };
   if (options.signal.aborted) {
     throw new PartialThroughputPhaseError(
       "Run aborted",
-      buildThroughputPhaseResult({
-        phase: options.phase,
-        run,
-        latency,
-        workersStarted: readyThroughputWorkers,
-        throughputErrors,
-        loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
-        httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
-      }),
+      buildThroughputPhaseResult(completed),
     );
   }
   if (thrown) throw thrown;
@@ -346,53 +343,21 @@ export async function runWorkerPhase(
     );
   }
 
-  const result = buildThroughputPhaseResult({
-    dataLimit,
-    budgetReached,
-    phase: options.phase,
-    run,
-    latency,
-    workersStarted: readyThroughputWorkers,
-    throughputErrors,
-    loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
-    httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
-  });
+  const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
+  if (receipts && result.counting === "client") {
+    result.countingFallback = receipts.fallback();
+  } else if (!receipts && options.phase === "download") {
+    result.countingFallback = {
+      reason: shortPath ? "short-path" : "no-receipts",
+      atMs: 0,
+    };
+  }
   if (receipts?.firstReceiptAt != null) {
-    result.uploadReceiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
+    result.receiptsStartMs = receipts.firstReceiptAt - progress.startedAt;
   }
   for (const window of result.throughput.windows ?? []) {
     options.emit.window(window);
   }
 
   return result;
-}
-
-function buildThroughputPhaseResult(input: {
-  phase: ThroughputPhase;
-  run: MeasurementRun;
-  budgetReached?: boolean;
-  dataLimit?: SpeedTestDiagnostics["dataLimit"][ThroughputPhase];
-  latency: LatencyCollector;
-  workersStarted: number;
-  throughputErrors: Error[];
-  loadedLatency: boolean;
-  httpProtocol: string | null;
-}): ThroughputPhaseResult {
-  const { throughput, measuredFromWarmup, stopReason, uploadCounting } =
-    input.run.finish(input.budgetReached);
-  if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
-  return {
-    stopReason,
-    uploadCounting,
-    workersStarted: input.workersStarted,
-    httpProtocol: input.httpProtocol,
-    loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,
-    throughput,
-    workerErrors: input.throughputErrors.map((error) => ({
-      code: input.phase === "download" ? "download-failed" : "upload-failed",
-      message: `${input.phase} worker failed: ${error.message}`,
-      phase: input.phase,
-      recoverable: true,
-    })),
-  };
 }

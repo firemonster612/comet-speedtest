@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
+index bdf9f38..301427c 100644
+--- a/packages/core/src/engine/phaseTargets.ts
++++ b/packages/core/src/engine/phaseTargets.ts
+@@ -73,7 +73,7 @@ const socketWindowBytes = 2 * 1024 * 1024;
+ 
+ // HTTP/1.1 browsers open at most six sockets per origin. Others multiplex one.
+ function sockets(protocol: Connection["protocol"]): number {
+-  return protocol === "http/1.1" ? 6 : 1;
++  return 1;
+ }
+ 
+ // Keep cycling ordered URLs after the connection budget runs out. The

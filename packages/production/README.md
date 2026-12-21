@@ -30,8 +30,8 @@ plugin.
 
 `dev` and `preview` serve static files by default. Pass `--mock` (`comet-speedtest dev --mock`)
 to exercise the UI locally against built-in loopback endpoints before standing up
-real endpoints. For production, host speed test endpoints over **HTTPS with HTTP/2**
-(recommended; HTTP/1.1 works as a fallback via `xhr-chunked` but is not
-recommended). `check` validates the config structure without contacting them.
+real endpoints. Use HTTPS for production. Comet can stream uploads over HTTP/2
+and uses chunked XHR on HTTP/1.1. `check` validates the config structure without
+contacting the endpoints.
 See the
 [endpoint contract](https://github.com/firemonster612/comet-speedtest/blob/main/docs/library/config.md#targets).

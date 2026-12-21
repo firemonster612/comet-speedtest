@@ -1,8 +1,12 @@
-diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
---- a/packages/core/src/engine/uploadReceipts.ts
-+++ b/packages/core/src/engine/uploadReceipts.ts
-@@ -105,3 +105,3 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -142,7 +142,7 @@ export class Receipts {
+     const end = this.latest;
+     if (!start || !end || end.serverMs === start.serverMs) return null;
      this.baseline = end;
 -    const durationMs = end.serverMs - start.serverMs;
 +    const durationMs = 500;
      const bytes = end.bytes - start.bytes;
+     return {
+       phase: this.phase,

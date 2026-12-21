@@ -147,7 +147,7 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    `DeterministicPhaseAdapter` methods), the events the engine dispatches
    (including `window` and `latency-sample`), and how `run()` settles. It adds
    no instrumentation to product code.
-   Twenty more scenarios exercise the production measurement path with
+   Thirty-four more scenarios exercise the production measurement path with
    scripted browser APIs. The spec checks probes before idle latency, the
    fallback latency URL, round-robin assignments and the response to losing
    every data origin. It derives the phase outcome from the scripted worker
@@ -158,18 +158,44 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    450 ms arrives too late. The watchdog starts at first request dispatch.
    A late transfer receives its full bin budget unless the absolute 12 s
    ceiling intervenes, in which case warmup data supplies the estimate.
+   A mixed-protocol upload checks that a fourth worker uses the HTTP/1.1
+   origin and the phase starts on XHR with server receipts. Before any XHR
+   worker starts, one PUT goes to the first upload origin. Two more mixed
+   traces answer it with 405 or drop the connection. The spec requires that
+   answer alone to pick the method, every XHR worker of the test to use it
+   (PUT after a 2xx, POST otherwise), and the diagnostics to report it. Two downloads
+   report 40 MB in 100 ms. Their automatic caps must reach 2.4 GB and the
+   lower operator ceiling of 2 GB respectively. Browser checks cover the
+   resource timing API separately.
+   Four scripts delay dispatch of the fourth worker. Downloads allow
+   one second or eight idle round trips. Uploads allow 2.5 seconds or
+   twelve idle round trips. The traces check the first measured bin,
+   missing payload errors, and late uploads that continue to send bytes.
    Eleven scenarios log upload receipt bytes, server timestamps and 404s.
    One records 3 seconds left after probes. The budget and stability rules
-   both trigger at that point. The spec checks that the budget wins and
-   the reported rate excludes four receipt bins. One extra byte in the last
-   bin makes the clipped rate 2,020 bit/s instead of 2,004 bit/s.
+   both trigger at that point. The spec checks that the budget wins and the
+   rate's start moves past held-back data while its end stays on the last
+   receipt. Two extra bytes early and one short last receipt make that
+   1,993 bit/s, where whole bins read 2,004 and the shifted window 2,000.
    A variable-rate trace checks that a flat cumulative average alone cannot
    end the upload while the measured bin rates vary by more than 5%.
-   They check the first successful receipt time, the initial 1500 ms or
-   three-RTT grace period, bin durations, byte totals, the
-   counting source and the reason for stopping. A 200 ms server clock step
-   per 250 ms client poll exposes use of the wrong clock. The trace model
-   uses flat, falling, rising and alternating rates. The Lean differential test
+   They check the first successful receipt time, the initial 3000 ms or
+   eight-RTT grace period, bin durations, byte totals, the
+   counting source and the reason for stopping. When counting switches to the
+   browser, the traces check the reason, HTTP status and elapsed time against
+   the startup deadline or third consecutive 404. A 200 ms server clock step
+   per 250 ms client poll exposes use of the wrong clock. Two more traces stall a poll after four successful
+   receipts and check the timeout at 2 seconds and six idle round trips.
+   Downloads whose browser path is under 36 ms count in the browser and poll no
+   receipts (reason `short-path`); the download receipt scripts therefore run at
+   40 ms. In one, receipts report a server RTT of 0.2 ms: the first receipt
+   switches counting to the browser with the reason `proxy-suspected`.
+   A download run without idle latency, whose browser RTT is unknown, also
+   counts in the browser with the reason `short-path`.
+   In one download, workers see responses the server never registered. The
+   first receipt then switches counting to the browser with the reason
+   `registration-mismatch`.
+   The trace model uses flat, falling, rising and alternating rates. The Lean differential test
    checks the numeric decisions on a wider set of inputs.
 2. `scripts/formal-traces.mjs` saves each trace as NDJSON and turns it into a
    TLA+ module.
@@ -193,66 +219,89 @@ Each patch in `formal/engine/patches/` puts a bug into a copy of
 engine (`kind: "mutation"`). Both kinds are listed in `check.json`'s
 `codePatches`. `pnpm formal` records every scenario from the patched copy and
 requires the spec to reject the named scenario's trace. It prints how many of
-the 40 traces each patch makes the spec reject. Deleting or weakening a
+the 54 traces each patch makes the spec reject. Deleting or weakening a
 scenario a patch relies on fails the run.
 
-| Patch                                      | Kind       | Bug                                                                                                                                                              | Rejected traces | Named scenario                                                 |
-| ------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------- |
-| `first-origin-only.patch`                  | mutation   | Every worker uses the first reachable origin.                                                                                                                    | 19/40           | workers skip the blocked origin after idle latency             |
-| `settle-after-publish.patch`               | regression | #4 (88bdf95): settle before publishing. A result listener that started the next run got RunActiveError, because settleRun emitted before it released the engine. | 19/40           | next run started from the result listener                      |
-| `no-abort-check-before-success.patch`      | regression | #4 (88bdf95): abort checked before success is published. A stop() during finalize still reported a complete result.                                              | 1/40            | stop from the finalize listener                                |
-| `idle-failure-counts-as-success.patch`     | mutation   | A failed idle-latency adapter call counts as success.                                                                                                            | 1/40            | invalid selection, then a valid run                            |
-| `partial-download-dropped.patch`           | mutation   | A failed download's partial data is dropped from the partial result.                                                                                             | 1/40            | download fails with partial data                               |
-| `latency-callback-ungated.patch`           | mutation   | The latency callback is forwarded after its adapter call closed.                                                                                                 | 2/40            | late emits from finished phases are dropped                    |
-| `window-callback-ungated.patch`            | mutation   | The window callback is forwarded after its adapter call closed.                                                                                                  | 2/40            | late emits from finished phases are dropped                    |
-| `fallback-ignores-xhr-support.patch`       | mutation   | The runtime upload fallback ignores missing xhr upload support.                                                                                                  | 1/40            | no xhr upload means no fallback                                |
-| `upload-adapter-before-enter-phase.patch`  | mutation   | The upload adapter is called before enterPhase checks the signal and emits phase-start.                                                                          | 10/40           | stopped adapter that still succeeds                            |
-| `abort-check-before-upload-complete.patch` | mutation   | A stop() during upload fails the run before phase-complete, even when the adapter succeeded.                                                                     | 1/40            | stopped upload adapter that still succeeds                     |
-| `controller-released-after-publish.patch`  | mutation   | settleRun releases the engine's controller after publishing, so stop() misses a run started from the result listener.                                            | 1/40            | stop the run started from the result listener                  |
-| `stopped-run-reported-as-failure.patch`    | mutation   | A stopped run's outcome is reported as a failure, not aborted.                                                                                                   | 7/40            | stop from the finalize listener                                |
-| `latency-gate-ignores-multiple.patch`      | mutation   | A blocked latency origin fails the run even with reachable downloads.                                                                                            | 1/40            | blocked latency falls back to the first reachable download     |
-| `limit-allows-upload-fallback.patch`       | mutation   | A failed stream retries after exhausting the upload budget.                                                                                                      | 1/40            | failed streams cannot retry after exhausting the upload budget |
-| `limit-does-not-end-loop.patch`            | mutation   | The sampler takes another sample after the byte limit.                                                                                                           | 3/40            | upload reaches its cap during warmup                           |
-| `limit-wake-throws.patch`                  | mutation   | Waking the sampler at the byte limit throws.                                                                                                                     | 4/40            | upload reaches its cap during warmup                           |
-| `workers-start-after-limit.patch`          | mutation   | Workers start after the phase reaches its byte limit.                                                                                                            | 1/40            | upload reaches its cap during warmup                           |
-| `early-receipt-fallback.patch`             | mutation   | Two errors disable server counting.                                                                                                                              | 2/40            | successful receipts reset the error streak                     |
-| `late-receipt-fallback.patch`              | mutation   | Polling continues past the third consecutive error.                                                                                                              | 1/40            | three consecutive receipt errors select the worker timeline    |
-| `receipt-success-keeps-errors.patch`       | mutation   | Successful receipts leave previous errors in the streak.                                                                                                         | 2/40            | successful receipts reset the error streak                     |
-| `receipt-uses-local-clock.patch`           | mutation   | Receipt bins use the client sampling interval.                                                                                                                   | 10/40           | flat receipts stop after three measured bins                   |
-| `receipt-ignores-id.patch`                 | mutation   | Each upload port uses a different id.                                                                                                                            | 11/40           | flat receipts stop after three measured bins                   |
-| `receipt-splice.patch`                     | mutation   | Fallback keeps the server timeline.                                                                                                                              | 1/40            | three consecutive receipt errors select the worker timeline    |
-| `trend-not-latched.patch`                  | mutation   | Stability overrides an earlier downward trend.                                                                                                                   | 1/40            | falling receipts stay latched through a flat tail              |
-| `cap-ignores-trend.patch`                  | mutation   | A latched decline is reported as an ordinary cap.                                                                                                                | 1/40            | falling receipts stay latched through a flat tail              |
-| `ignore-stability.patch`                   | mutation   | Stability fails to end the phase.                                                                                                                                | 4/40            | flat receipts stop after three measured bins                   |
-| `wrong-limit-reason.patch`                 | mutation   | Byte limit is reported as a time cap.                                                                                                                            | 3/40            | upload reaches its cap during warmup                           |
-| `ignore-minimum.patch`                     | mutation   | The stability test ignores minimum duration.                                                                                                                     | 3/40            | minimum measured time delays a flat upload                     |
-| `ignore-tolerance.patch`                   | mutation   | A rising cumulative estimate passes the stability tolerance.                                                                                                     | 1/40            | rising receipts run to the cap                                 |
-| `ignore-trend.patch`                       | mutation   | Regression never blocks a stability stop.                                                                                                                        | 1/40            | falling receipts stay latched through a flat tail              |
-| `watchdog-includes-worker-creation.patch`  | mutation   | Worker startup consumes the first-byte deadline.                                                                                                                 | 1/40            | worker startup leaves the first request its full deadline      |
-| `receipt-polls-before-progress.patch`      | mutation   | Start an extra receipt poller before workers transfer data.                                                                                                      | 11/40           | three initial 404s precede a valid receipt                     |
-| `receipt-counts-startup-errors.patch`      | mutation   | Three initial 404s disable receipts.                                                                                                                             | 3/40            | three initial 404s precede a valid receipt                     |
-| `receipt-ignores-startup-rtt.patch`        | mutation   | Long paths lose the three-RTT startup allowance.                                                                                                                 | 1/40            | three idle RTTs allow a late first receipt                     |
-| `receipt-extends-startup.patch`            | mutation   | Polling continues past the 1500 ms startup deadline.                                                                                                             | 1/40            | missing first receipt switches at the startup deadline         |
-| `cap-starts-at-phase.patch`                | mutation   | The phase cap consumes worker setup time.                                                                                                                        | 3/40            | worker startup leaves the first request its full deadline      |
-| `no-absolute-ceiling.patch`                | mutation   | A late first byte extends the upload past 12 seconds.                                                                                                            | 15/40           | the absolute ceiling reports a late upload from warmup         |
-| `omit-time-capped-warmup.patch`            | mutation   | Only a byte limit can use warmup samples.                                                                                                                        | 1/40            | the absolute ceiling reports a late upload from warmup         |
-| `short-rtt-bins.patch`                     | mutation   | Ignore the two-RTT minimum bin width.                                                                                                                            | 2/40            | three idle RTTs allow a late first receipt                     |
-| `short-rtt-cap.patch`                      | mutation   | End the phase before ten round trips of measurement.                                                                                                             | 1/40            | three idle RTTs allow a late first receipt                     |
-| `early-rtt-stability.patch`                | mutation   | Accept stability before ten round trips of measurement.                                                                                                          | 1/40            | three idle RTTs allow a late first receipt                     |
-| `rate-includes-early-receipts.patch`       | mutation   | Count arrivals before the warmup ends.                                                                                                                           | 3/40            | rising receipts run to the cap                                 |
-| `no-budget.patch`                          | mutation   | Ignore the run deadline when the rate also meets the stability rule.                                                                                             | 1/40            | the run budget precedes stability and skips four receipt bins  |
-| `clip-skip-zero.patch`                     | mutation   | Include the first two seconds of receipt bins in a budget-limited upload.                                                                                        | 1/40            | the run budget precedes stability and skips four receipt bins  |
-| `rate-from-grid.patch`                     | mutation   | Use the bin boundaries for the reported receipt rate.                                                                                                            | 3/40            | rising receipts run to the cap                                 |
+| Patch                                      | Kind       | Bug                                                                                                                                                              | Rejected traces | Named scenario                                                               |
+| ------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------- |
+| `first-origin-only.patch`                  | mutation   | Every worker uses the first reachable origin.                                                                                                                    | 35/56           | workers skip the blocked origin after idle latency                           |
+| `settle-after-publish.patch`               | regression | #4 (88bdf95): settle before publishing. A result listener that started the next run got RunActiveError, because settleRun emitted before it released the engine. | 19/56           | next run started from the result listener                                    |
+| `no-abort-check-before-success.patch`      | regression | #4 (88bdf95): abort checked before success is published. A stop() during finalize still reported a complete result.                                              | 1/56            | stop from the finalize listener                                              |
+| `idle-failure-counts-as-success.patch`     | mutation   | A failed idle-latency adapter call counts as success.                                                                                                            | 1/56            | invalid selection, then a valid run                                          |
+| `partial-download-dropped.patch`           | mutation   | A failed download's partial data is dropped from the partial result.                                                                                             | 1/56            | download fails with partial data                                             |
+| `latency-callback-ungated.patch`           | mutation   | The latency callback is forwarded after its adapter call closed.                                                                                                 | 2/56            | late emits from finished phases are dropped                                  |
+| `window-callback-ungated.patch`            | mutation   | The window callback is forwarded after its adapter call closed.                                                                                                  | 2/56            | late emits from finished phases are dropped                                  |
+| `fallback-ignores-xhr-support.patch`       | mutation   | The runtime upload fallback ignores missing xhr upload support.                                                                                                  | 1/56            | no xhr upload means no fallback                                              |
+| `upload-adapter-before-enter-phase.patch`  | mutation   | The upload adapter is called before enterPhase checks the signal and emits phase-start.                                                                          | 13/56           | stopped adapter that still succeeds                                          |
+| `abort-check-before-upload-complete.patch` | mutation   | A stop() during upload fails the run before phase-complete, even when the adapter succeeded.                                                                     | 1/56            | stopped upload adapter that still succeeds                                   |
+| `controller-released-after-publish.patch`  | mutation   | settleRun releases the engine's controller after publishing, so stop() misses a run started from the result listener.                                            | 1/56            | stop the run started from the result listener                                |
+| `stopped-run-reported-as-failure.patch`    | mutation   | A stopped run's outcome is reported as a failure, not aborted.                                                                                                   | 7/56            | stop from the finalize listener                                              |
+| `latency-gate-ignores-multiple.patch`      | mutation   | A blocked latency origin fails the run even with reachable downloads.                                                                                            | 1/56            | blocked latency falls back to the first reachable download                   |
+| `limit-allows-upload-fallback.patch`       | mutation   | A failed stream retries after exhausting the upload budget.                                                                                                      | 1/56            | failed streams cannot retry after exhausting the upload budget               |
+| `limit-does-not-end-loop.patch`            | mutation   | The sampler takes another sample after the byte limit.                                                                                                           | 3/56            | upload reaches its cap during warmup                                         |
+| `limit-wake-throws.patch`                  | mutation   | Waking the sampler at the byte limit throws.                                                                                                                     | 4/56            | upload reaches its cap during warmup                                         |
+| `workers-start-after-limit.patch`          | mutation   | Workers start after the phase reaches its byte limit.                                                                                                            | 1/56            | upload reaches its cap during warmup                                         |
+| `early-receipt-fallback.patch`             | mutation   | Two errors disable server counting.                                                                                                                              | 3/56            | successful receipts reset the error streak                                   |
+| `late-receipt-fallback.patch`              | mutation   | Polling continues past the third consecutive error.                                                                                                              | 2/56            | three consecutive receipt errors select the worker timeline                  |
+| `receipt-success-keeps-errors.patch`       | mutation   | Successful receipts leave previous errors in the streak.                                                                                                         | 3/56            | successful receipts reset the error streak                                   |
+| `receipt-uses-local-clock.patch`           | mutation   | Receipt bins use the client sampling interval.                                                                                                                   | 17/56           | flat receipts stop after three measured bins                                 |
+| `receipt-ignores-id.patch`                 | mutation   | Each upload port uses a different id.                                                                                                                            | 21/56           | flat receipts stop after three measured bins                                 |
+| `receipt-splice.patch`                     | mutation   | Fallback keeps the server timeline.                                                                                                                              | 2/56            | three consecutive receipt errors select the worker timeline                  |
+| `trend-not-latched.patch`                  | mutation   | Stability overrides an earlier downward trend.                                                                                                                   | 1/56            | falling receipts stay latched through a flat tail                            |
+| `cap-ignores-trend.patch`                  | mutation   | A latched decline is reported as an ordinary cap.                                                                                                                | 1/56            | falling receipts stay latched through a flat tail                            |
+| `ignore-stability.patch`                   | mutation   | Stability fails to end the phase.                                                                                                                                | 8/56            | flat receipts stop after three measured bins                                 |
+| `wrong-limit-reason.patch`                 | mutation   | Byte limit is reported as a time cap.                                                                                                                            | 3/56            | upload reaches its cap during warmup                                         |
+| `ignore-minimum.patch`                     | mutation   | The stability test ignores minimum duration.                                                                                                                     | 3/56            | minimum measured time delays a flat upload                                   |
+| `ignore-tolerance.patch`                   | mutation   | A rising cumulative estimate passes the stability tolerance.                                                                                                     | 1/56            | rising receipts run to the cap                                               |
+| `ignore-trend.patch`                       | mutation   | Regression never blocks a stability stop.                                                                                                                        | 1/56            | falling receipts stay latched through a flat tail                            |
+| `watchdog-includes-worker-creation.patch`  | mutation   | Worker startup consumes the first-byte deadline.                                                                                                                 | 1/56            | worker startup leaves the first request its full deadline                    |
+| `receipt-polls-before-progress.patch`      | mutation   | Start an extra receipt poller before workers transfer data.                                                                                                      | 18/56           | three initial 404s precede a valid receipt                                   |
+| `receipt-counts-startup-errors.patch`      | mutation   | Three initial 404s disable receipts.                                                                                                                             | 3/56            | three initial 404s precede a valid receipt                                   |
+| `receipt-ignores-startup-rtt.patch`        | mutation   | Long paths lose the eight-RTT startup allowance.                                                                                                                 | 1/56            | eight idle RTTs allow a late first receipt                                   |
+| `receipt-extends-startup.patch`            | mutation   | Polling continues past the 3000 ms startup deadline.                                                                                                             | 1/56            | missing first receipt switches at the startup deadline                       |
+| `cap-starts-at-phase.patch`                | mutation   | The phase cap consumes worker setup time.                                                                                                                        | 3/56            | worker startup leaves the first request its full deadline                    |
+| `no-absolute-ceiling.patch`                | mutation   | A late first byte extends the upload past 12 seconds.                                                                                                            | 31/56           | the absolute ceiling reports a late upload from warmup                       |
+| `omit-time-capped-warmup.patch`            | mutation   | Only a byte limit can use warmup samples.                                                                                                                        | 1/56            | the absolute ceiling reports a late upload from warmup                       |
+| `short-rtt-bins.patch`                     | mutation   | Ignore the two-RTT minimum bin width.                                                                                                                            | 5/56            | eight idle RTTs allow a late first receipt                                   |
+| `short-rtt-cap.patch`                      | mutation   | End the phase before ten round trips of measurement.                                                                                                             | 2/56            | eight idle RTTs allow a late first receipt                                   |
+| `early-rtt-stability.patch`                | mutation   | Accept stability before ten round trips of measurement.                                                                                                          | 1/56            | eight idle RTTs allow a late first receipt                                   |
+| `rate-includes-early-receipts.patch`       | mutation   | Count arrivals before the warmup ends.                                                                                                                           | 2/56            | variable receipts cannot stop on a flat average                              |
+| `no-budget.patch`                          | mutation   | Ignore the run deadline when the rate also meets the stability rule.                                                                                             | 1/56            | the run budget precedes stability and ends the rate on the last receipt      |
+| `clip-uses-window.patch`                   | mutation   | A budget-clipped upload moves the end of its rate window too.                                                                                                    | 1/56            | the run budget precedes stability and ends the rate on the last receipt      |
+| `clip-start-fixed.patch`                   | mutation   | A budget-clipped upload starts its rate at the first measured receipt.                                                                                           | 1/56            | the run budget precedes stability and ends the rate on the last receipt      |
+| `ignore-registration-mismatch.patch`       | mutation   | Keep server counting when the server registered fewer downloads than responded.                                                                                  | 1/56            | a download the server never registered selects the worker timeline           |
+| `ignore-server-rtt.patch`                  | mutation   | Keep server counting when receipts show a server RTT far below the browser's.                                                                                    | 1/56            | a proxied server is detected from its round-trip time                        |
+| `no-short-path.patch`                      | mutation   | Count a short-path download at the server instead of in the browser.                                                                                             | 7/56            | a fast download scales its automatic cap from warmup                         |
+| `unmeasured-rtt-counts-at-server.patch`    | mutation   | Count a download at the server when idle latency was not measured.                                                                                               | 1/56            | a download without idle latency counts in the browser                        |
+| `ignore-h1-budget.patch`                   | mutation   | Every origin gets one connection even on HTTP/1.1.                                                                                                               | 3/56            | an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts |
+| `stream-over-h1.patch`                     | mutation   | The engine starts streaming fetch on a known HTTP/1.1 upload.                                                                                                    | 3/56            | an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts |
+| `no-cap-scaling.patch`                     | mutation   | The automatic allowance buys one second at the warmup rate.                                                                                                      | 2/56            | a fast download scales its automatic cap from warmup                         |
+| `ignore-operator-ceiling.patch`            | mutation   | The automatic allowance exceeds the configured ceiling.                                                                                                          | 1/56            | the operator ceiling bounds the warmup allowance                             |
+| `rate-from-grid.patch`                     | mutation   | Use the bin boundaries for the reported receipt rate.                                                                                                            | 3/56            | variable receipts cannot stop on a flat average                              |
+| `drop-before-dispatch.patch`               | mutation   | Time the worker from construction instead of dispatch.                                                                                                           | 4/56            | a stalled download gets one second from dispatch                             |
+| `omit-worker-floor.patch`                  | mutation   | Omit the one-second download wait.                                                                                                                               | 1/56            | a stalled download gets one second from dispatch                             |
+| `omit-worker-rtt.patch`                    | mutation   | Give distant downloads only four round trips.                                                                                                                    | 1/56            | a distant download gets eight round trips from dispatch                      |
+| `count-silent-workers.patch`               | mutation   | Count silent workers as measured.                                                                                                                                | 3/56            | a stalled download gets one second from dispatch                             |
+| `include-worker-ramp.patch`                | mutation   | Measure bins that overlap a pending worker.                                                                                                                      | 4/56            | a stalled download gets one second from dispatch                             |
+| `omit-upload-floor.patch`                  | mutation   | Skip the 2.5 second upload allowance.                                                                                                                            | 1/56            | a late upload still contributes after the wait                               |
+| `omit-upload-rtt.patch`                    | mutation   | Give distant uploads only eight round trips.                                                                                                                     | 1/56            | a distant upload gets twelve round trips from dispatch                       |
+| `forget-late-upload.patch`                 | mutation   | Omit the late payload count.                                                                                                                                     | 1/56            | a late upload still contributes after the wait                               |
+| `omit-stalled-error.patch`                 | mutation   | Omit the error for a silent worker.                                                                                                                              | 3/56            | a stalled download gets one second from dispatch                             |
+| `late-in-measured.patch`                   | mutation   | Count an upload that first sent data after measurement began.                                                                                                    | 1/56            | a late upload still contributes after the wait                               |
+| `receipt-timeout-floor.patch`              | mutation   | Shorten the two-second receipt timeout.                                                                                                                          | 1/56            | a stalled poll gets two seconds                                              |
+| `receipt-timeout-rtt.patch`                | mutation   | Ignore the loaded path allowance for receipt polls.                                                                                                              | 1/56            | a stalled poll gets six idle round trips                                     |
+| `put-check-ignores-status.patch`           | mutation   | A failed PUT check still selects PUT.                                                                                                                            | 1/56            | a refused PUT check moves every XHR worker to POST                           |
+| `method-differs-after-first-worker.patch`  | mutation   | Workers after the first use PUT whatever the check decided.                                                                                                      | 2/56            | a refused PUT check moves every XHR worker to POST                           |
 
 ### What isn't proved
 
 - That the TypeScript refines the spec in general. Trace validation checks the
-  40 recorded scenarios.
+  46 recorded scenarios.
 - The caller's `options.signal` (`run({ signal })`, linked to the run's
   controller in `SpeedTestEngine.run`). The spec models only `stop()`; aborting
   through the caller's signal is assumed to act the same and is unit-tested
   only.
-- Network behaviour beyond the twenty recorded scripts. The lifecycle model
+- Network behaviour beyond the twenty-nine recorded scripts. The lifecycle model
   abstracts byte accounting as phase settlements. The worker pool has a
   separate protocol check below.
 - Liveness beyond the bounds (Apalache's checks are safety only), and liveness
@@ -260,20 +309,19 @@ scenario a patch relies on fails the run.
 
 ## Worker pool
 
-[`WorkerPool.tla`](../formal/pool/WorkerPool.tla) models the workers of one
-measurement phase: `createWorker` (`workers/createWorker.ts`) choosing the URL
-worker with an inline fallback, or the inline worker directly once
-`preferInline` is set, and `WorkerPool` (`workers/workerPool.ts`) starting
-them, swapping a worker that fails before its first message for the fallback,
-and stopping. A slot is one `pool.start()` call, with a primary worker and at
-most one fallback worker. Each action is one synchronous slice: a step of
-`createWorker` (it awaits the inline worker's Blob URL), a pool call from
-`runWorkerPhase`, a worker message or error, a step of the fallback (making the
-inline worker, its promise settling, `retry` resuming), or one of `stop()`'s
-terminate timers firing. The environment decides what the inline path does for
-the whole phase: it makes a worker, yields `null` (no built sources, no Blob
-URLs), or throws (the sources chunk fails to load, or CSP forbids `blob:`
-workers).
+[`WorkerPool.tla`](../formal/pool/WorkerPool.tla) models the URL-first
+`createWorker` path and one pool. When a worker fails before its first
+message, the pool tries the fallback once. After a fallback attempt,
+`createWorker` prefers inline workers. Each slot represents one
+`pool.start()` call and at most one replacement. Model actions correspond
+to synchronous steps in creation, event handling, fallback and shutdown.
+
+The production entry point bundles the worker sources. When sources exist,
+`createPreloadedWorker` tries a shared Blob URL first and falls back to
+the module URL if browser policy blocks it. The pool model covers the
+replacement protocol. It omits the preloaded factory's choice of URL
+and individual slot removal after an error. The engine traces check
+startup deadlines and payload counts separately.
 
 ### Properties
 
@@ -370,7 +418,7 @@ pool was stopped and nothing is left pending or alive at the end.
   17 recorded scenarios against a `Worker` stand-in, not real browser workers.
 - `runWorkerPhase` itself: the order of create and start calls is an assumption
   taken from it, not checked.
-- The real Blob URL path (`inlineBlobUrl`, the dynamic import) beyond whether
+- The real Blob URL path (`inlineBlobUrl`) beyond whether
   it makes a worker, yields `null` or throws; worker scripts and their
   messages' contents.
 - The `/.vite/deps/` branch of `createWorker`, and the handler detaching in

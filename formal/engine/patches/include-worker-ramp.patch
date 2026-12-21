@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
+--- a/packages/core/src/sampling/measurementRun.ts
++++ b/packages/core/src/sampling/measurementRun.ts
+@@ -57,7 +57,7 @@
+     capped = false,
+   ): SpeedSample | null {
+     const client = this.collector.sample(at);
+-    if (client.startedAtMs < this.workerStart) client.warmup = true;
++    if (false) client.warmup = true;
+     this.server = receipt !== undefined;
+     const sample = receipt ? receipt(client.warmup) : client;
+     if (this.server && sample) {

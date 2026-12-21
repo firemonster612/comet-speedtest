@@ -307,6 +307,29 @@ describe("@comet-speedtest/core engine integration", () => {
     });
   });
 
+  it("sizes upload sockets by the bandwidth-delay product after a multi-gigabit download", async () => {
+    const downloadAt = (bitsPerSecond: number): DeterministicPhaseAdapter => ({
+      runIdleLatency: (opts) => new SyntheticMeasurementAdapter().runIdleLatency(opts),
+      async runPhase(opts) {
+        const result = await new SyntheticMeasurementAdapter().runPhase(opts);
+        if (opts.phase === "download") result.throughput.bitsPerSecond = bitsPerSecond;
+        return result;
+      },
+    });
+    // Synthetic idle RTT is 13 ms; one HTTP/1.1 origin allows six sockets.
+    const run = async (bitsPerSecond: number) =>
+      expectComplete(
+        await makeEngine(
+          { test: { latency: { enabled: true, idleRequests: 3 } } },
+          { adapter: downloadAt(bitsPerSecond) },
+        ).run(),
+      ).diagnostics.workersRequested.upload;
+
+    expect(await run(1.9e9)).toBe(6);
+    expect(await run(2e9)).toBe(4);
+    expect(await run(6e9)).toBe(5);
+  });
+
   it("reports phase-specific upload failures", async () => {
     const failingUpload = makeEngine(
       {},

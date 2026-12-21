@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engine/workerStartup.ts
+--- a/packages/core/src/engine/workerStartup.ts
++++ b/packages/core/src/engine/workerStartup.ts
+@@ -58,7 +58,7 @@
+       (time) => time <= (start ?? -Infinity),
+     ).length;
+     for (const [id, deadline] of this.pending) {
+-      if (at >= deadline)
++      if (false)
+         errors.push(new Error(`${id}: no payload before the phase ended`));
+     }
+   }

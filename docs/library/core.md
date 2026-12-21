@@ -52,6 +52,9 @@ Core also loads, validates and normalizes `comet.config.json`
   must allow with `worker-src 'self' blob:`. With esbuild, bundle with
   `--format=esm` and load the output as `<script type="module">`: its default
   IIFE format drops the `import.meta.url` core needs to start workers.
+- The built app includes the worker sources in its entry point. Slots of
+  the same kind share one Blob URL. A policy that blocks Blob workers
+  selects the emitted worker files instead.
 - **Next.js / SSR:** call `createSpeedTest`, `engine.run()`, or `useSpeedTest`
   in client-only code.
 
@@ -160,7 +163,7 @@ The events and their payloads:
 - `phase-reset` - `{ phase, reason }`. A throughput phase is starting over, so
   discard every `sample`, `window`, and `latency-sample` you already received for
   `phase`. Today this happens when fetch-stream upload fails at runtime and the
-  engine retries the upload on `xhr-chunked` (see "Runtime upload fallback"
+  engine retries the upload on `xhr-chunked` (see "Upload selection and retry"
   below). `reason` matches the entry added to `diagnostics.fallbackReasons`.
   `getState()` already reflects the reset when the event fires, and no event from
   the failed attempt arrives after it.
@@ -509,30 +512,39 @@ a support ticket or a bug report:
 - `requestedTransports` / `actualTransports` - the transport you asked for versus
   the one that ran (`"fetch-stream"` or `"xhr-chunked"`), per direction.
 - `fallbackReasons` - why a transport fell back, if it did.
+- `uploadMethod` - `"PUT"` or `"POST"`, the method of every upload request
+  (see [upload method](config.md#upload-method)), or `null` when the test sent
+  none. Streaming uploads always POST.
+- `uploadMethodFallback` - why XHR uploads used POST, or `null` when the PUT
+  check passed or did not run. `{ reason: "http-error", status: 405 }` means the
+  server refused PUT. `network` covers a CORS refusal and a reset connection,
+  which the browser does not tell apart. `timeout` means no answer arrived.
 - `httpProtocol` - the HTTP protocol each direction ran over (`"h2"`,
   `"http/1.1"`, `"h3"`), read from `PerformanceResourceTiming.nextHopProtocol`
   of the workers' finished requests, or of the page's own requests to the same
   origin when none finished during the phase. `null` when unknown: cross-origin
   endpoints must send `Timing-Allow-Origin` for the browser to expose it.
 
-### Runtime upload fallback (HTTP/2 recommended, HTTP/1.1 fallback)
+- `connections` lists each active origin, its planned protocol and the number
+  of parallel connections per direction. `transport` groups those origins as
+  `h1`, `h2` (including HTTP/3) or `mixed`. It is `null` for idle-only runs.
+  See [connection limits](config.md#http-protocol-and-connection-limits).
+- `measurementBasis.upload` identifies server receipts, fetch stream chunks
+  or XHR progress. Browser counters can include bytes still waiting to reach
+  the server.
 
-Serve speed test endpoints over **HTTPS with HTTP/2** whenever possible. HTTP/2
-is the sweet spot for Comet: it enables native `fetch-stream` uploads in
-Chromium without a fallback retry, removes HTTP/1.1's 6-connection-per-origin
-limit, and outperforms HTTP/3 (QUIC) on high-throughput links where user-space
-UDP crypto becomes CPU-bound.
+### Upload selection and retry
 
-**HTTP/1.1 is supported as a fallback, but is not recommended for production.**
-Some browsers advertise fetch request streaming but reject it on the wire.
-Chrome, for example, refuses streaming uploads over HTTP/1.1, so on a plain
-HTTP/1.1 deployment fetch-stream upload fails on run 1. Similarly, if an HTTP/2
-upload endpoint replies `204` before draining the request body, the stream
-worker reports an error rather than silently recording `0 Mbps`. When
-`test.upload.allowFallback` is on and XHR upload is available, the engine reruns
-the upload phase on `xhr-chunked`. Before the retry it emits `phase-reset` for
-`upload`, because the samples the failed attempt emitted do not describe the
-measurement that counts.
+Browsers require HTTP/2 or later for streaming fetch uploads. If any assigned
+upload origin uses HTTP/1.1, Comet starts the whole upload on `xhr-chunked`
+when available. This also applies to an explicit `fetch-stream` preference
+with fallback enabled. To require a streaming attempt set `transport` to
+`fetch-stream` and `allowFallback` to `false`.
+
+A fetch stream can still fail, for example when a cross-origin HTTPS server
+hides its protocol or replies before draining the upload. With fallback
+enabled and XHR available, Comet emits `phase-reset` and retries the upload
+on `xhr-chunked`. Discard the failed attempt's samples.
 
 When the `xhr-chunked` retry succeeds, the engine instance remembers the
 fetch-stream failure. Later runs on the same engine go straight to `xhr-chunked`
@@ -544,36 +556,108 @@ fetch-stream again.
 
 - `stopReason.download` and `stopReason.upload` are `stable`, `cap`, `trend`,
   `budget`, `dataLimit` or `null` for a phase without a completed measurement. A
-  `trend` stop reached the time cap after a significant decline. When a
+  `trend` stop reached the time cap after a significant decline. It records why
+  the phase ended, judged on the counts in use then: a download whose final
+  receipt check fails keeps the reason its server counts gave. When a
   `budget`, `trend` or `cap` result drops more than 10% between the first and last
   thirds, the widget shows a single drop notice.
 - `budget` marks a phase shortened by the whole-test deadline. `longPath`
   is true above 50 ms median idle latency. On these paths the widget shows
   `content.longPathNote` only if the run exceeded 15 seconds.
+- `lossLimited` is true when upload latency stayed within 3% of idle latency.
+  A loss-based sender at link capacity fills the bottleneck queue, so a flat
+  latency means packet loss set the upload speed. Experimental: validated
+  only on tail-drop queues, and flow-queuing AQM (fq_codel, CAKE) keeps
+  latency near idle at full rate. The widget does not show a note for it.
 - `variability.download` and `variability.upload` report the population
   coefficient of variation `cv` of the final measured bin rates. A value
   above 0.05 sets `variable`. An unmeasured direction is `null`. With no
   positive mean, `cv` is `null` and `variable` is false.
-- `uploadCounting` is `server` for [upload receipts](config.md#upload-receipts)
-  and `client` otherwise.
-- `uploadReceiptsStartMs` measures time from upload phase start to the
-  first successful receipt, or `null` if none arrived.
+  `low` and `high` give the 10th and 90th percentiles in bits per second,
+  or `null` with no measured bins.
+  With at least three measured bins and a positive median, `varied` is true
+  when `(high - low) / median` reaches 15% for download or 20% for upload.
+  Upload also requires a measured idle median below 100 ms because upload
+  requests on long paths can produce uneven rates on a steady line.
+- `downloadCounting` and `uploadCounting` are `server` for
+  [download receipts](config.md#download-receipts) and
+  [upload receipts](config.md#upload-receipts), and `client` otherwise.
+- `downloadCountingFallback` and `uploadCountingFallback` explain why a
+  phase used browser counting. Each is `null` if receipts held or the test
+  skipped that direction. Uploads also report `null` without an endpoint. For example,
+  `{ reason: "http-429", status: 429, atMs: 4250 }` means the server
+  rate-limited the poll that triggered fallback 4.25 seconds after the phase
+  started.
+  - `short-path` skips download polls below 36 ms minimum idle RTT, or when
+    idle latency was not measured, because the proxy check cannot verify those paths.
+  - `no-receipts` means no download counter was configured on a longer or unknown path.
+  - `proxy-suspected` switches the download to browser counts when the
+    [proxy check](#tcp-proxies-and-download-counting) fires.
+  - `no-first-receipt` means the startup grace period expired.
+  - After the first receipt, the third consecutive failure determines the
+    reason. HTTP responses give `http-429` or `http-error` and include `status`.
+    Other failures give `network`, `timeout` or `invalid-receipt`.
+  - `insufficient-receipts` means a byte or time limit ended the phase before
+    Comet had a usable pair of readings for the final measurement.
+  - `registration-mismatch` means a download receipt reported fewer
+    registered requests than had responded, so the server missed a download.
+  - `stale-receipts` means three download receipts in a row repeated the
+    server's last reading, so its count had stopped advancing.
+- `downloadReceiptsStartMs` and `uploadReceiptsStartMs` measure time from
+  phase start to the first successful receipt, or `null` if none arrived.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
   `measuredFromWarmup: true` means a byte or time cap left no measured window and the
   estimator used the available warmup data.
+- `workers.download` and `workers.upload` report `selected` (assigned slots),
+  `measured` (workers with data by the start of the first measured window)
+  and `late` (first payload after the worker deadline). A late worker can
+  count as measured if the ordinary warmup was longer than its deadline.
 - `workersRequested` / `workersStarted` - parallel worker counts per direction.
 - `capabilityReport` - which browser features were available (streaming, workers,
   abort support). `fetchRequestStreaming` is true only when the browser really
   streams request bodies, so Firefox and Safari report `false` and upload uses
   `xhr-chunked`. Chrome reports `true` but refuses streaming uploads over HTTP/1.1;
-  that case is handled by the runtime upload fallback.
+  Comet selects XHR directly when it knows the protocol.
 - `configSource` - where the config came from.
 - `errors` - any `SpeedTestError`s collected during the run, including
   recoverable ones that did not fail the whole run.
 - `submission` - present only if a submission was attempted; carries `ok` and an
   optional `status`/`message`.
+
+### TCP proxies and download counting
+
+A TCP proxy or load balancer that terminates the connection can acknowledge
+bytes while they still sit in its buffer. The server then counts those bytes
+before the browser receives them. Serve the test directly for reliable server
+counts. A proxy near the browser can have almost the same RTT as the browser
+and escape detection.
+
+Comet records `diagnostics.proxy` for throughput runs. `browserMinRttMs` is
+the fastest successful idle HTTP probe. The first phase with receipts supplies
+`serverRttMs` from the first valid `minRttMs`. Missing times are `null`.
+Comet sets `detected` when the server RTT is below 0.3 times the browser
+minimum and the gap is at least 25 ms. A download then uses the full worker
+timeline and reports `proxy-suspected`. Uploads keep server counting.
+
+Across 414 direct runs, the lowest ratio on paths with added delay was 0.428.
+At zero added delay, ratios fell nearly to zero because HTTP processing took
+longer than the TCP round trip. Even with sixfold CPU throttling, the gap on
+those paths stayed below 25 ms. Neither threshold alone was reliable. Together
+they flagged none of the 414 runs.
+
+At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below 36 ms
+Comet skips download polls. Browser counts stayed within 1% on every short
+path in the original test grid except wifi300, which also missed with server
+counts. If idle probes were skipped or all failed, the path cannot be
+verified, so Comet counts the download in the browser with the same reason.
+
+For older counters without `minRttMs`, Comet checks each download receipt
+after warmup. It flags a lead over ten times the bandwidth-delay product
+plus 8 MB per connection. It uses the last two browser bins for the rate
+and the minimum idle RTT for the delay. Direct runs reached 9.2 times the
+bandwidth-delay product. This check catches only large proxy buffers.
 
 ## Result Records
 
@@ -891,6 +975,10 @@ own measurement flow. Most apps never need them.
 
 ## Known limits
 
+- In HTTPS/HTTP/2 mode downloads are counted by the browser; on lines with long delay
+  and loss recovery a result can read high by up to about 10%. Plain HTTP/1.1 mode
+  counts on the server and doesn't have this. Server counting over TLS is planned for
+  the next version.
 - With the server's default 8 bulk ports, the first upload reading was about
   55% low on two lossy paths. Comet 0.6.0 reported 21.9 Mbit/s on a
   50 Mbit/s link with 80 ms RTT and 1% loss, and 122 Mbit/s on a
@@ -899,11 +987,27 @@ own measurement flow. Most apps never need them.
 - Lossy gigabit uploads can read low because the browser uses the operating
   system's loss-based congestion control. At 1 Gbit/s with 1% packet loss,
   upload measured 42% low even with 64 connections.
-- Above about 3.7 Gbit/s down and 2.5 Gbit/s up per CPU core (measured on a 2.5 GHz Zen 5 core at 0 ms RTT), the browser's own network thread is the limit, not the line. Extra browser cores don't raise it. The limit depends on the browser: Firefox 142 measured 36% lower down and 10% lower up than Chromium at 5 Gbit/s.
+- On fast lines the browser's own network thread can be the limit, not the
+  line. On a 10 Gbit/s line with 0 ms RTT and TCP offloads on, Chromium 141
+  measured HTTPS over HTTP/2 at 7.8 to 9.3 Gbit/s down and about 4.5 Gbit/s
+  up. Plain HTTP/1.1 uploaded 9.4 Gbit/s on the same line. The limits
+  depend on the browser: on an earlier rig with offloads off, Firefox 142
+  measured 36% lower down and 10% lower up than Chromium at 5 Gbit/s.
 - An ISP speed boost that lasts longer than the test appears as the measured rate.
-- On a bursty connection, a short download can read high. Replaying 12 tests at
-  50 Mbit/s and 200 ms RTT gave estimates above expected payload throughput
-  by 3% to 13%.
+- Downloads on long, lossy paths can read high. The browser can only read data
+  that arrived in order. After a loss, later data waits in the receiver's kernel
+  until the retransmission fills the gap. At 200 ms RTT behind a 50 ms queue,
+  the server's own TCP counters showed wire bytes growing at the line rate,
+  while in-order bytes grew 6% to 14% faster as about 1 second of held-back
+  data drained during the measured window. Readings were 2% to 8% high at
+  50 Mbit/s and 300 Mbit/s. Starting some download connections later makes
+  this worse. Their own startup overshoot then lands inside the window, so
+  held-back data grows during the measurement and the reading drops 4% to 34%
+  below the line.
+  [Download receipts](config.md#download-receipts) avoid this: they count
+  SACKed data on the server. On those paths they read within about 1% of the
+  line in every repeat, where browser counts in the same runs read 40% low to
+  20% high.
 - Very high round-trip times, such as geostationary satellite links, can
   require more time than the phase cap allows and produce low readings.
 

@@ -1,8 +1,12 @@
-diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
---- a/packages/core/src/engine/uploadReceipts.ts
-+++ b/packages/core/src/engine/uploadReceipts.ts
-@@ -84,3 +84,3 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -181,7 +181,7 @@
+         this.checkProxy(receipt, at >= warm);
+         if (this.failure) return;
+         if (at >= this.run.workerStart && at >= warm - this.run.serverSpanMs) {
+-          this.run.serverRate.record(serverMs, bytes, at >= warm);
++          this.run.serverRate.record(serverMs, bytes);
          }
--        if (serverMs + this.clockOffset >= progressAt + this.warmupMs) {
-+        if (true) {
-           this.rate.record(serverMs, bytes);
+       } catch {
+         // The server returns 404 until it counts the first byte.

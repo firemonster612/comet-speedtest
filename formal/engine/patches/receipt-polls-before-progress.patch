@@ -1,7 +1,11 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -123,2 +123,3 @@
+@@ -126,6 +126,7 @@
+   ): void {
      if (event.type === "ready" && source === "throughput") {
-+      if (firstRequestAt === undefined && endpoint && receipts) void receipts.poll(withTestId(endpoint, options.runId), wait.signal, options.idleRttMs);
+       startup.dispatch(event.workerId, nowMs());
++      if (firstRequestAt === undefined && receipts) void receipts.poll(wait.signal, options.idleRttMs);
        firstRequestAt ??= nowMs();
+       readyThroughputWorkers += 1;
+     }

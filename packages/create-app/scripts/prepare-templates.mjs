@@ -38,9 +38,8 @@ A test measures against the URLs under \`targets\` in
 - \`latency\` answers a \`HEAD\` or \`GET\` quickly. It is optional and defaults
   to the download URL.
 
-Serve the app and endpoints over **HTTPS with HTTP/2** (recommended) so
-streaming uploads run over a single TLS connection. HTTP/1.1 with
-\`xhr-chunked\` is supported as a fallback only.
+Serve the app and endpoints over HTTPS. Comet uses chunked XHR on HTTP/1.1
+and can stream uploads on HTTP/2.
 
 The [endpoint contract](${endpointContractUrl}) has the details, including CORS
 for endpoints on another origin.
@@ -156,7 +155,7 @@ async function createNginxTemplate() {
     `# Comet NGINX Example
 
 Host the app and endpoints on the same origin over **HTTPS with HTTP/2**.
-Use HTTP/1.1 with \`xhr-chunked\` only as a fallback.
+HTTP/1.1 clients use chunked XHR uploads.
 
 Create a large download file on the server before running real tests:
 

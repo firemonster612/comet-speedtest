@@ -102,11 +102,65 @@ export interface CapabilityReport {
 }
 
 export type StopReason = "stable" | "cap" | "trend" | "budget" | "dataLimit";
+export interface CountingFallback {
+  reason:
+    | "http-429"
+    | "http-error"
+    | "network"
+    | "timeout"
+    | "invalid-receipt"
+    | "short-path"
+    | "proxy-suspected"
+    | "no-receipts"
+    | "no-first-receipt"
+    | "insufficient-receipts"
+    /** The server registered fewer download requests than had responded. */
+    | "registration-mismatch"
+    /** Three download receipts in a row brought no new reading. */
+    | "stale-receipts";
+  status?: number;
+  /** Elapsed from phase start to the switch to browser counting. */
+  atMs: number;
+}
+
+export type UploadMethod = "PUT" | "POST";
+
+/** Why the PUT check failed and XHR uploads used POST. */
+export interface UploadMethodFallback {
+  reason: "http-error" | "network" | "timeout";
+  status?: number;
+}
+
 export interface SpeedTestDiagnostics {
   stopReason: Record<ThroughputPhase, StopReason | null>;
+  /**
+   * `server` when download receipts counted what reached the client's
+   * sockets, SACKed data included, rather than the browser's in-order reads.
+   */
+  downloadCounting: "server" | "client";
+  /** First phase with receipts. Missing RTTs are null. */
+  proxy?: {
+    serverRttMs: number | null;
+    browserMinRttMs: number | null;
+    detected: boolean;
+  };
+  /** Why the download used browser counts. */
+  downloadCountingFallback?: CountingFallback | null;
+  /** Elapsed from download phase start to the first successful receipt. */
+  downloadReceiptsStartMs: number | null;
   uploadCounting: "server" | "client";
+  /** Null unless a configured receipt endpoint gave way to browser counts. */
+  uploadCountingFallback?: CountingFallback | null;
   /** Elapsed from upload phase start to the first successful receipt. */
   uploadReceiptsStartMs: number | null;
+  /**
+   * Method of every upload request. XHR uploads use PUT when one PUT succeeds
+   * before the workers start; streaming uploads always POST. `null` when the
+   * test sent no upload requests.
+   */
+  uploadMethod: UploadMethod | null;
+  /** Null unless the PUT check failed and XHR uploads used POST. */
+  uploadMethodFallback: UploadMethodFallback | null;
   userAgent: string;
   testSelection: {
     phases: SpeedTestRunPhase[];
@@ -121,10 +175,31 @@ export interface SpeedTestDiagnostics {
    * cross-origin endpoint without `Timing-Allow-Origin`.
    */
   httpProtocol: Record<ThroughputPhase, string | null>;
+  /** Planned transport across active throughput origins. HTTP/3 multiplexes like HTTP/2. */
+  transport: "h1" | "h2" | "mixed" | null;
+  /** Planned parallel connections. Unknown HTTPS protocols default to HTTP/2. */
+  connections: Record<
+    ThroughputPhase,
+    { origin: string; protocol: "http/1.1" | "h2" | "h3"; connections: number }[]
+  >;
   fallbackReasons: string[];
   restricted: boolean;
   longPath: boolean;
-  variability: Record<ThroughputPhase, { cv: number | null; variable: boolean } | null>;
+  /**
+   * The upload added under 3% to idle latency, so it never filled the
+   * bottleneck queue: packet loss, not link capacity, set its speed.
+   */
+  lossLimited: boolean;
+  variability: Record<
+    ThroughputPhase,
+    {
+      cv: number | null;
+      variable: boolean;
+      low: number | null;
+      high: number | null;
+      varied: boolean;
+    } | null
+  >;
   origins: Record<
     ThroughputPhase,
     { advertised: number; reachable: number; used: number }
@@ -132,6 +207,10 @@ export interface SpeedTestDiagnostics {
   dataLimit: Record<
     ThroughputPhase,
     { maxBytes: number | null; reached: boolean; measuredFromWarmup?: boolean }
+  >;
+  workers: Record<
+    ThroughputPhase,
+    { selected: number; measured: number; late: number }
   >;
   workersRequested: Record<ThroughputPhase, number>;
   workersStarted: Record<ThroughputPhase, number>;

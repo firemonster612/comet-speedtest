@@ -258,13 +258,35 @@ both. Different ports avoid that problem. Allow CORS from the page on
 each cross-origin endpoint.
 
 - **Download** serves a large file or a stream.
-- **Upload** reads and discards POST bodies until EOF or cancellation.
-  A fetch upload streams continuously from its first request until the worker
-  stops. Replying before draining the body interrupts the stream.
+- **Upload** accepts PUT or POST with the same body, and reads and discards
+  it until EOF or cancellation. A fetch upload streams continuously from its
+  first request until the worker stops. Replying before draining the body
+  interrupts the stream. See [upload method](#upload-method).
 - **Latency** responds quickly to HEAD or GET. It defaults to the first
   download URL. A separate origin keeps loaded-latency probes off the bulk
   connections. In round 1, median absolute error against simultaneous ping
   fell from about 150 ms to 2 ms.
+
+### Upload method
+
+Streaming fetch uploads always POST. XHR uploads use PUT when the server
+accepts it, because WebKit on Linux (WPE and WebKitGTK, common on set-top boxes
+and embedded browsers) opens a new connection for every XHR POST but reuses
+connections for PUT. On a 300 Mbit/s, 200 ms path, POST read 66.5% low there and
+PUT 2.0% low. Chromium and Firefox reuse connections for both.
+
+Before any XHR worker starts, Comet sends one 1 KiB PUT to the first upload
+URL. If it succeeds, every upload request in the test uses PUT. If it fails in
+any way, the whole test uses POST: a non-2xx status such as 403, 405 or 501, a
+CORS preflight that leaves out PUT, a reset connection, or no answer within
+2.5 seconds or twelve idle round trips, whichever is longer. Only this first
+request decides; a later PUT failure is an ordinary upload error, and a test
+never mixes methods. `diagnostics.uploadMethod` and
+`diagnostics.uploadMethodFallback` report the outcome.
+
+POST-only servers keep working. Their uploads start one request later, or after
+the timeout if the server never answers PUT. To use PUT cross-origin, list it
+in `Access-Control-Allow-Methods`. Real Safari (CFNetwork) is untested.
 
 ### Upload receipts
 
@@ -280,14 +302,53 @@ they arrive. Both timestamps use the server's monotonic clock in milliseconds.
 `serverMs` marks the last read. Return 400 for malformed IDs and an empty
 404 for unknown or expired IDs. Allow the same browser origins as the probes.
 
+Both upload and download receipts can include `minRttMs`, the smallest TCP
+round-trip time across sockets registered to this `cometTest`. Report it in
+milliseconds to one decimal place and omit it until a socket is registered.
+Comet uses it to [detect TCP proxies](core.md#tcp-proxies-and-download-counting).
+A suspected proxy leaves upload counting unchanged.
+
 A 404 before the first receipt means the sink may still be waiting for
-bytes. Starting at the first worker progress report, Comet allows 1500 ms
-or three idle RTTs, whichever is longer, for the first successful receipt.
+bytes. Starting at the first worker progress report, Comet allows 3 seconds
+or eight idle round trips, whichever is longer, for the first successful
+receipt. Each request can take up to 2 seconds or six idle round trips,
+whichever is longer. The first receipt deadline and phase limits still apply.
 The rate uses differences in bytes and read timestamps. After that first
 success, three consecutive errors, including 404s, switch the whole estimate
 to the worker timeline.
 Comet also uses worker counts if the endpoint is absent or the phase ends
-before a usable pair arrives.
+before a usable pair arrives. When a configured endpoint falls back,
+`diagnostics.uploadCountingFallback` reports why and when it happened.
+
+### Download receipts
+
+Set `targets.downloadReceipts` to a download counter on the latency origin,
+for example `https://probe.example.com/speedtest/download/receipts`. Comet
+adds `cometTest=<runId>` to every download request. If the fastest successful
+idle probe took less than 36 ms, or no idle probe succeeded, Comet counts in
+the browser and skips download polls. Otherwise it polls the counter as it polls [upload receipts](#upload-receipts), with the same
+response, startup grace, error and fallback rules. Each download receipt also
+carries `requests`, the number of this test's download requests the server
+registered, for example `{"bytes":420000,"serverMs":1340,"nowMs":1343,"requests":6,"minRttMs":41.2}`.
+Register a request before sending its response. If a receipt reports fewer
+requests than had responded before Comet sent the poll, the server missed a
+download and would count low, so Comet switches to browser counts with
+`registration-mismatch`. When responses arrived after the last poll, Comet
+polls once more as the phase ends, so every response is checked.
+
+Count what reached the client's sockets on every download origin: bytes the
+client acknowledged in order plus data it acknowledged selectively (SACK).
+A browser reads only in-order data. After a loss, later data waits in the
+receiver's kernel until the resend fills the gap, so in-order counts lag the
+wire, then catch up in a burst. On long, lossy paths that burst can land
+inside the measured window. A server count that includes SACKed data does
+not wait for the gap, so Comet uses fixed window ends for it. Browser counts
+keep the window-edge shift that moves each end past held-back data.
+
+NetPulse reads these counters from the kernel's `tcp_info` for each
+registered connection. Without the endpoint, or when it falls back,
+`diagnostics.downloadCounting` is `client` and
+`diagnostics.downloadCountingFallback` reports why.
 
 ### Reachability and restricted results
 
@@ -297,39 +358,64 @@ each origin and the same `test.latency.method` and `test.latency.timeoutMs`
 for all requests (HEAD and 2500 ms by default). Any HTTP response proves
 connectivity, including a 405 from a POST-only endpoint.
 
+Warmup waits for each worker's first payload, up to the phase budget.
+Downloads allow at least one second or eight idle round trips from dispatch,
+whichever is longer. Uploads allow at least 2.5 seconds or twelve idle
+round trips to account for preflight and the first request. A slow worker
+keeps running after that wait. A worker that never delivers by the end
+of the phase reports a recoverable error if its deadline passed.
+
 If the latency origin is blocked, idle and loaded latency use the first
 reachable download URL. An upload-only run uses the first reachable upload
 URL instead. Either fallback marks the run as restricted.
 
 Comet skips origins that time out or fail at the network or CORS layer for
 this run. It checks again on the next run. If a selected phase loses all its
-origins, the run fails with `target-unreachable`. Otherwise workers cycle
-through the reachable URLs in order. With two URLs and four workers, the
-assignments are A, B, A, B. Each phase defaults to one worker per reachable
-origin, with at least four and at most 32. Set `test.download.workers` or
-`test.upload.workers` to an integer from 1 to 32 to override that count.
+origins, the run fails with `target-unreachable`. Each phase defaults to one worker
+per reachable origin, with a minimum of four and a maximum of 32. An explicit
+`test.download.workers` or `test.upload.workers` count from 1 to 32 stays fixed,
+even when some origins fail. Workers cycle through the reachable URLs.
 
-`result.diagnostics.origins.download` and `.upload` report the counts
-`advertised`, `reachable` and `used`. A worker override can leave reachable
-origins unused. Only a failed reachability check sets `diagnostics.restricted`.
-The widget then displays `content.restrictedNotice` under the result.
+`diagnostics.origins.download` and `.upload` report the counts `advertised`,
+`reachable` and `used`. A worker override can leave reachable origins unused.
+Only a failed reachability check sets `diagnostics.restricted`. The widget
+then displays `content.restrictedNotice` under the result.
 With `test.latency.reachabilityCheck: false`, Comet assumes every origin
 is available.
 
-### HTTP protocol (HTTP/2 recommended)
+### HTTP protocol and connection limits
 
-- **HTTPS with HTTP/2 (recommended):** The sweet spot for Comet. It enables
-  Chromium's native streaming upload (`fetch-stream`) with zero fallback retry,
-  avoids HTTP/1.1's 6-connection-per-origin browser limit, and runs TLS at
-  multi-gigabit speeds via hardware AES.
-- **HTTP/1.1 (fallback only, not recommended):** Still works automatically via
-  Comet's `xhr-chunked` upload fallback, but Chromium must fail `fetch-stream`
-  first on run 1, browser connections cap at 6 per origin, and plain HTTP is
-  vulnerable to proxy buffering. Use HTTP/1.1 only for local dev or legacy
-  proxies while migrating to HTTP/2.
-- **HTTP/3 / QUIC (not recommended on max-throughput origins):** User-space UDP
-  crypto adds per-packet CPU overhead that can cap gigabit+ speed tests well
-  below HTTP/2. Avoid advertising `Alt-Svc: h3` on dedicated speed test hosts.
+Comet treats plain HTTP as HTTP/1.1. On HTTPS it reads the reachability
+probe's `PerformanceResourceTiming.nextHopProtocol`. Send
+`Timing-Allow-Origin` on cross-origin responses so the browser exposes this
+field. Comet assumes HTTP/2 when the protocol is unknown, the header is
+missing or probes are disabled on HTTPS.
+
+- HTTP/1.1 allows up to six parallel connections per origin. Four bulk
+  origins can supply up to 24 connections with an explicit worker count.
+- Automatic downloads use one connection per 10 ms of idle RTT, and at least
+  four or one per origin. Automatic uploads use up to 24 HTTP/1.1 connections.
+  After a download of 2 Gbit/s or more, they plan one connection per 2 MiB
+  of bandwidth-delay product at the download rate, with the same minimum.
+- HTTP/2 and HTTP/3 multiplex workers on one connection per origin. A single
+  HTTP/2 origin still gets four workers by default.
+- On a mixed set, workers take turns across URLs, skipping origins at their
+  connection limit while another has room. Extra workers share connections
+  or queue in the browser.
+
+`diagnostics.connections.download` and `.upload` list the origin, protocol
+and planned parallel connections for each assigned origin. These are
+estimates. The browser manages sockets. `diagnostics.transport` reports
+`h1`, `h2` (including HTTP/3), `mixed` or `null` for no planned transfers.
+
+If any assigned upload origin uses HTTP/1.1, automatic upload starts with
+`xhr-chunked` across the phase. Configure [upload receipts](#upload-receipts)
+to count bytes received by the server. Without receipts, browser progress
+events can count buffered bytes before delivery and overstate upload speed.
+`diagnostics.measurementBasis.upload` identifies the source.
+
+Use HTTPS on untrusted networks. Intermediaries can read or alter plain HTTP
+traffic. A proxy that buffers or compresses transfers can distort the result.
 
 See [examples/nginx](../../examples/nginx/README.md) for a ready-to-use HTTP/2
 Nginx setup with a body-draining upload discard backend.
@@ -436,10 +522,15 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
   Bytes from any worker satisfy the watchdog. Zero disables it.
 - `maxDurationMs` defaults to `null`. Set it to impose an earlier deadline
   from phase start, including connection setup.
-- `maxBytes` defaults to 1,000,000,000 bytes per phase. If
-  `navigator.connection.saveData` is true or `navigator.connection.type` is
-  `"cellular"`, the default drops to 250,000,000 bytes. An explicit number
-  overrides either default. Set `null` to disable the cap on any network.
+- With `maxBytes` omitted, the automatic cap starts at 1 GB per phase.
+  During warmup it scales to six seconds at the average reported byte rate,
+  with a 1 GB floor. At 400 MB/s the cap is 2.4 GB. Without warmup it stays
+  at 1 GB. Save-Data and cellular connections use 250 MB without scaling.
+- `autoMaxBytes` limits the automatic cap in each direction. It defaults to
+  10,000,000,000 bytes (10 GB) and can lower even the starting cap.
+  Set `test.download.autoMaxBytes` and `test.upload.autoMaxBytes` separately.
+- An explicit `maxBytes` number stays fixed on every network. Set it to
+  `null` for unlimited bytes. Both settings bypass `autoMaxBytes`.
   The counter includes warmup and any failed streaming upload before an XHR
   retry. Workers report in batches, so bytes already in flight can put actual
   data use above the limit.
@@ -461,10 +552,28 @@ It has no effect on the measured speeds.
 When median idle RTT exceeds 50 ms and the run takes longer than 15 seconds,
 the widget shows `content.longPathNote`. It defaults to "Long-latency connection: this test took longer to measure accurately."
 
+When the upload raised median latency by less than 3% over idle, it never
+filled the bottleneck queue, so packet loss rather than the line set its speed.
+Comet sets `diagnostics.lossLimited`. The flag is experimental: it was validated
+only on tail-drop queues, and flow-queuing AQM (fq_codel, CAKE) keeps latency
+near idle at full rate, so it can fire there by mistake. The widget does not show
+`content.lossLimitedNote` in this version; the key is accepted and unused.
+
+`content.checkingLabel` ("Checking…") labels the action button while
+[`beforeStart`](README.md#check-a-session-before-starting) runs.
+
+When a direction has `varied: true`, the completed result shows its measured
+range below the other notes: `content.variedDownloadNote` ("Download speed
+varied during the test, between {low} and {high}.") or
+`content.variedUploadNote` ("Upload speed varied during the test, between {low}
+and {high}."). The widget formats both percentiles with the same precision and
+units as the headline. If both directions varied, it shows the download note.
+Set a note to `""` to hide it.
+
 If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
 more than 10% from the first to the last third of its measured bins, the widget
 shows `content.speedDropNotice` once. It defaults to "Speed dropped during the test; showing the sustained rate."
-Set either message to `""` to hide it.
+Set the notice to `""` to hide it.
 
 ### Sampling
 

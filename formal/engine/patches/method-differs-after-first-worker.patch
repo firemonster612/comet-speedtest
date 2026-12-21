@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/throughputWorkers.ts b/packages/core/src/engine/throughputWorkers.ts
+--- a/packages/core/src/engine/throughputWorkers.ts
++++ b/packages/core/src/engine/throughputWorkers.ts
+@@ -55,7 +55,7 @@
+                   : options.config.test.upload.fallbackChunkSizeBytes,
+               idleRttMs: options.idleRttMs,
+               reportIntervalMs,
+-              ...(bodies && { bodies, method: options.uploadMethod ?? "POST" }),
++              ...(bodies && { bodies, method: worker === 0 ? (options.uploadMethod ?? "POST") : "PUT" }),
+             },
+           },
+       handle.fallback,

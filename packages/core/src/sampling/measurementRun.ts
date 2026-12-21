@@ -1,6 +1,7 @@
 import type { NormalizedSamplingConfig } from "../config";
 import type {
   SpeedSample,
+  SpeedWindow,
   StopReason,
   ThroughputPhase,
   ThroughputResult,
@@ -9,10 +10,21 @@ import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
+/**
+ * Receiver holdback workaround: how far each end of a rate window may move to
+ * skip data that loss recovery held back from in-order counts, which lag the
+ * wire for one or two round trips. Delete once every count includes SACKed
+ * data, as download receipts do.
+ */
+export function holdbackSpanMs(idleRttMs: number): number {
+  return Math.max(500, Math.ceil(3 * idleRttMs));
+}
+
 export class MeasurementRun {
   private readonly collector: SampleCollector;
-  private readonly clientRate = new ArrivalRate();
-  readonly serverRate = new ArrivalRate();
+  private readonly clientRate: ArrivalRate;
+  readonly serverRate: ArrivalRate;
+  workerStart = -Infinity;
   private clientBytes = 0;
   private readonly receipts: SpeedSample[] = [];
   private startedAt: number;
@@ -25,7 +37,13 @@ export class MeasurementRun {
     private readonly sampling: NormalizedSamplingConfig,
     private readonly includeRawSamples: boolean,
     private readonly clock: () => number,
+    /** How far each end of the rate window may move; see {@link ArrivalRate}. */
+    readonly boundarySpanMs = 0,
+    /** The same for server receipts. */
+    readonly serverSpanMs = boundarySpanMs,
   ) {
+    this.clientRate = new ArrivalRate(boundarySpanMs);
+    this.serverRate = new ArrivalRate(serverSpanMs);
     this.startedAt = clock();
     this.collector = new SampleCollector(phase, sampling, this.startedAt);
   }
@@ -33,9 +51,32 @@ export class MeasurementRun {
   record(event: ByteEvent): void {
     this.collector.record(event);
     this.clientBytes += event.bytes;
-    if (event.at >= this.startedAt + this.sampling.warmupMs && event.bytes > 0) {
-      this.clientRate.record(event.at, this.clientBytes);
+    const warm = this.startedAt + this.sampling.warmupMs;
+    if (event.bytes > 0 && event.at >= this.workerStart) {
+      if (event.at >= warm - this.boundarySpanMs) {
+        this.clientRate.record(event.at, this.clientBytes, event.at >= warm);
+      }
     }
+  }
+
+  /** Compare cumulative counts using the last two complete browser bins. */
+  downloadLead(
+    serverBytes: number,
+    rttMs: number,
+  ): { lead: number; bdp: number } | null {
+    const bins = this.collector.getSamples();
+    const first = bins.at(-2);
+    const last = bins.at(-1);
+    if (!first || !last) return null;
+    const bytesPerMs =
+      (first.bytes + last.bytes) / (first.durationMs + last.durationMs);
+    return { lead: serverBytes - this.clientBytes, bdp: bytesPerMs * rttMs };
+  }
+
+  /** A worker sent its first bytes; earlier lead-in readings ran without it. */
+  joined(): void {
+    this.clientRate.dropLeadIn();
+    this.serverRate.dropLeadIn();
   }
 
   resetClock(at: number): void {
@@ -52,9 +93,13 @@ export class MeasurementRun {
     capped = false,
   ): SpeedSample | null {
     const client = this.collector.sample(at);
+    if (client.startedAtMs < this.workerStart) client.warmup = true;
     this.server = receipt !== undefined;
     const sample = receipt ? receipt(client.warmup) : client;
-    if (this.server && sample) this.receipts.push(sample);
+    if (this.server && sample) {
+      if (sample.startedAtMs < this.workerStart) sample.warmup = true;
+      this.receipts.push(sample);
+    }
     const cap = capped || at - this.startedAt >= this.sampling.capMs;
     // A very short byte-limited transfer may end before two polls.
     if (
@@ -72,28 +117,36 @@ export class MeasurementRun {
     return this.server ? sample : client;
   }
 
+  /**
+   * Server counts gave out after the last bin. The stop reason stays: it says
+   * why the phase ended, and the server bins decided that.
+   */
+  useClientCounts(): void {
+    this.server = false;
+  }
+
   private samples(): SpeedSample[] {
     return this.server ? this.receipts : this.collector.getSamples();
   }
 
   finish(budgetReached = false) {
     const budget = budgetReached && this.stopReason !== "dataLimit";
-    // A clipped upload can miss part of a rate cycle. Include every server
-    // bin after two seconds of receipt bins. Missed polls count as no bin.
-    const warmupBins = Math.ceil(2000 / this.sampling.intervalMs);
-    const useBins = budget && this.server && this.receipts.length > warmupBins;
-    const samples = useBins
-      ? this.receipts.map((s, i) => ({ ...s, warmup: i < warmupBins }))
-      : this.samples();
-    const windows = buildWindows(this.phase, samples);
+    // A clipped upload can miss part of a rate cycle, so its rate runs to the
+    // last receipt. The start still moves past data TCP held back.
+    const clipped =
+      budget && this.server && this.receipts.some((sample) => !sample.warmup);
+    const samples = this.samples();
+    const windows: SpeedWindow[] = buildWindows(this.phase, samples);
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
-    const rate = useBins ? null : this.server ? this.serverRate : this.clientRate;
+    const rate = clipped
+      ? this.serverRate.clippedBitsPerSecond
+      : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond:
-        rate?.bitsPerSecond ??
+        rate ??
         finalBitsPerSecond(
           measuredFromWarmup ? samples.map((s) => ({ ...s, warmup: false })) : samples,
         ),
@@ -111,7 +164,7 @@ export class MeasurementRun {
       windows,
       measuredFromWarmup,
       stopReason: budget ? ("budget" as const) : this.stopReason,
-      uploadCounting: this.server ? ("server" as const) : ("client" as const),
+      counting: this.server ? ("server" as const) : ("client" as const),
     };
   }
 }

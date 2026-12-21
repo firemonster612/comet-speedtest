@@ -1,12 +1,13 @@
 diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
+index bdf9f38..a7df849 100644
 --- a/packages/core/src/engine/phaseTargets.ts
 +++ b/packages/core/src/engine/phaseTargets.ts
-@@ -70,7 +70,7 @@
-           Math.min(maxWorkers, Math.max(minimumDefaultWorkers, reachable)));
-     const workerTargets = Array.from(
-       { length: count },
--      (_, index) => urls[index % urls.length]!,
-+      () => urls[0]!,
-     );
-     diagnostics.workersRequested[phase] = count;
-     diagnostics.origins[phase] = {
+@@ -88,7 +88,7 @@ function assignWorkers(urls: string[], count: number, plans: Connection[]) {
+       const plan = byOrigin.get(origin(url))!;
+       if (plan.connections < sockets(plan.protocol)) plan.connections++;
+       else if (fillConnections) continue;
+-      workerTargets.push(url);
++      workerTargets.push(urls[0]!);
+       if (workerTargets.length === count) break;
+     }
+     if (before === workerTargets.length) fillConnections = false;

@@ -14,6 +14,7 @@ import { type ReactNode, useCallback, useRef, useState } from "react";
 
 import { useSpeedTestView } from "../hooks/useSpeedTestView";
 import { useThemeRoot } from "../hooks/useTheme";
+import { checkBeforeStart } from "../lib/checkBeforeStart";
 import { CometMark } from "./CometMark";
 import { ErrorNotice } from "./ErrorNotice";
 import { HighSpeedNote } from "./HighSpeedNote";
@@ -21,6 +22,7 @@ import { Signal } from "./Signal";
 import { type FinishedReadings, SpeedTape } from "./SpeedTape";
 import { Button } from "./ui/button";
 import { PortalContainer } from "./ui/tooltip";
+import { VariedNote } from "./VariedNote";
 import { WidgetResultsPanel } from "./WidgetResultsPanel";
 
 function speedDropped(result: SpeedTestResult): boolean {
@@ -47,6 +49,10 @@ export interface SpeedTestWidgetProps {
   brand?: RuntimeBrand | undefined;
   /** Overrides the keys it defines in the config's `content`. */
   content?: RuntimeContent | undefined;
+  /** Called before every start, including retries. Return false to stay idle. */
+  beforeStart?: (() => boolean | Promise<boolean>) | undefined;
+  /** Maximum wait for beforeStart, in milliseconds. Defaults to 10 seconds. */
+  beforeStartTimeoutMs?: number | undefined;
   /** Called once a run has started, with the engine's run id (the same `runId` the result carries). */
   onStart?: ((run: { runId: string }) => void) | undefined;
   onResult?: ((result: SpeedTestResult) => void | Promise<void>) | undefined;
@@ -88,28 +94,32 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
   );
   const [dismissedErrorKey, setDismissedErrorKey] = useState<string | null>(null);
 
-  const { status } = controller.state;
+  const checking = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [declined, setDeclined] = useState(false);
+  // A declined restart leaves the engine's previous run intact.
+  const status = declined ? "idle" : controller.state.status;
+  const { result, partial, error } = declined
+    ? { result: null, partial: null, error: null }
+    : controller;
   const active = status === "running";
 
   const view = useSpeedTestView({
     state: controller.state,
-    result: controller.result,
-    partial: controller.partial,
+    result,
+    partial,
     samples: controller.samples,
     config: controller.config,
     labels: { download: content.downloadLabel, upload: content.uploadLabel },
   });
 
   const visibleError =
-    controller.error &&
-    status !== "aborted" &&
-    errorKey(controller.error) !== dismissedErrorKey
-      ? controller.error
+    error && status !== "aborted" && errorKey(error) !== dismissedErrorKey
+      ? error
       : null;
   const hasReadings =
-    controller.result ||
-    (controller.partial && Object.values(view.metrics).some((value) => value !== null));
-  const diagnostics = controller.result?.diagnostics ?? controller.partial?.diagnostics;
+    result || (partial && Object.values(view.metrics).some((value) => value !== null));
+  const diagnostics = result?.diagnostics ?? partial?.diagnostics;
   const launch = !active && !hasReadings && !visibleError;
 
   const statusText =
@@ -129,6 +139,24 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
       controller.stop();
       return;
     }
+    if (checking.current) return;
+    if (props.beforeStart) {
+      checking.current = true;
+      setPending(true);
+      const decision = await checkBeforeStart(
+        props.beforeStart,
+        props.beforeStartTimeoutMs,
+      );
+      checking.current = false;
+      if (!rootRef.current) return;
+      setPending(false);
+      if (decision !== true) {
+        setDeclined(true);
+        if (decision !== false) callbacksRef.current.onError?.(decision);
+        return;
+      }
+    }
+    setDeclined(false);
     setDismissedErrorKey(null);
 
     const outcome = await controller.start({}, (runId) =>
@@ -144,11 +172,19 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
     }
   }
 
-  const primaryLabel = active
-    ? content.stopLabel
-    : idle
-      ? content.startLabel
-      : content.restartLabel;
+  const actionProps = {
+    "data-comet": "action",
+    "aria-busy": pending,
+    disabled: pending,
+    onClick: handlePrimary,
+  };
+  const primaryLabel = pending
+    ? content.checkingLabel
+    : active
+      ? content.stopLabel
+      : idle
+        ? content.startLabel
+        : content.restartLabel;
 
   return (
     <section
@@ -215,7 +251,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           ) : null}
           {hasReadings ? (
             <WidgetResultsPanel
-              displayedResult={controller.result}
+              displayedResult={result}
               labels={{
                 download: content.downloadLabel,
                 upload: content.uploadLabel,
@@ -229,26 +265,29 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             />
           ) : null}
 
-          {controller.result ? (
+          {result ? (
             <HighSpeedNote
-              downloadBps={controller.result.download?.bitsPerSecond ?? 0}
-              uploadBps={controller.result.upload?.bitsPerSecond ?? 0}
+              downloadBps={result.download?.bitsPerSecond ?? 0}
+              uploadBps={result.upload?.bitsPerSecond ?? 0}
               text={content.highSpeedNote}
             />
           ) : null}
-          {content.speedDropNotice &&
-          controller.result &&
-          speedDropped(controller.result) ? (
+          {content.speedDropNotice && result && speedDropped(result) ? (
             <p className="ls-subtitle">{content.speedDropNotice}</p>
           ) : null}
-          {controller.result?.diagnostics.longPath &&
-          Date.parse(controller.result.completedAt) -
-            Date.parse(controller.result.startedAt) >
-            15_000 &&
+          {result?.diagnostics.longPath &&
+          Date.parse(result.completedAt) - Date.parse(result.startedAt) > 15_000 &&
           content.longPathNote ? (
             <p className="ls-subtitle">{content.longPathNote}</p>
           ) : null}
-          {controller.result?.diagnostics.restricted ? (
+          {status === "complete" && result ? (
+            <VariedNote
+              variability={result.diagnostics.variability}
+              downloadText={content.variedDownloadNote}
+              uploadText={content.variedUploadNote}
+            />
+          ) : null}
+          {result?.diagnostics.restricted ? (
             <p className="ls-subtitle">{content.restrictedNotice}</p>
           ) : null}
           {diagnostics &&
@@ -257,12 +296,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
           ) : null}
           {launch ? (
             <Signal>
-              <button
-                type="button"
-                className="ls-launch"
-                data-comet="action"
-                onClick={handlePrimary}
-              >
+              <button type="button" className="ls-launch" {...actionProps}>
                 <span
                   className={
                     primaryLabel.length > 6
@@ -280,8 +314,7 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             <Button
               autoFocus={active}
               className="ls-action"
-              data-comet="action"
-              onClick={handlePrimary}
+              {...actionProps}
               variant={active ? "outline" : "default"}
             >
               {active ? (

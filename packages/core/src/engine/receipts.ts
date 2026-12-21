@@ -1,0 +1,281 @@
+import type {
+  CountingFallback,
+  SpeedSample,
+  SpeedTestDiagnostics,
+  ThroughputPhase,
+} from "../results/resultTypes";
+import type { MeasurementRun } from "../sampling/measurementRun";
+import { bitsPerSecond } from "../sampling/sampleCollector";
+import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
+
+// The proxy check (docs/library/core.md, "TCP proxies and download counting"):
+// a server RTT below PROXY_RTT_RATIO of the browser's minimum and at least
+// PROXY_RTT_GAP_MS shorter means a proxy acknowledged the bytes. Paths whose
+// browser minimum is under SHORT_PATH_MS cannot meet both, so they count in
+// the browser.
+const PROXY_RTT_RATIO = 0.3;
+const PROXY_RTT_GAP_MS = 25;
+export const SHORT_PATH_MS = 36;
+
+export function withTestId(target: string, runId: string): string {
+  const url = new URL(target);
+  url.searchParams.set("cometTest", runId);
+  return url.href;
+}
+
+interface Receipt {
+  bytes: number;
+  serverMs: number;
+  nowMs: number;
+  minRttMs?: number;
+  /** Download receipts: requests the server registered for this test. */
+  requests?: number;
+}
+
+const pollMs = 250;
+
+/**
+ * Polls a server byte counter for one phase: the upload sink's reads, or the
+ * bytes each download socket delivered. Rates come from server timestamps.
+ */
+export class Receipts {
+  private latest?: Receipt;
+  private baseline?: Receipt;
+  private errors = 0;
+  private failure?: CountingFallback;
+  private deadline = Infinity;
+  firstReceiptAt: number | null = null;
+  // Align warmup and the chart to client events. Rates always use
+  // differences between the original server timestamps.
+  private clockOffset = 0;
+  private warmAt = Infinity;
+  private responses = 0;
+  /** Responses the latest accepted receipt covered. */
+  private checked = 0;
+  /** Download receipts in a row that repeated the last reading. */
+  private stale = 0;
+
+  constructor(
+    private readonly run: MeasurementRun,
+    private readonly phase: ThroughputPhase,
+    private readonly url: string,
+    private readonly warmupMs: number,
+    private readonly startedAt: number,
+    private readonly proxy: SpeedTestDiagnostics["proxy"],
+    private readonly connections: number,
+  ) {}
+
+  get failed(): boolean {
+    if (this.failure) return true;
+    return this.latest ? this.errors >= 3 : performance.now() >= this.deadline;
+  }
+
+  /** A download response arrived: the server registered its request first. */
+  responded(): void {
+    this.responses += 1;
+  }
+
+  // A byte or time limit may force browser counting before polling fails.
+  fallback(): CountingFallback {
+    if (this.failure) return this.failure;
+    if (!this.latest && this.failed) {
+      return { reason: "no-first-receipt", atMs: this.deadline - this.startedAt };
+    }
+    return {
+      reason: "insufficient-receipts",
+      atMs: performance.now() - this.startedAt,
+    };
+  }
+
+  private checkProxy(receipt: Receipt, warmedUp: boolean): void {
+    const proxy = this.proxy;
+    if (!proxy || proxy.serverRttMs !== null) return;
+    const { browserMinRttMs } = proxy;
+    const { minRttMs } = receipt;
+    if (minRttMs !== undefined && Number.isFinite(minRttMs) && minRttMs >= 0) {
+      proxy.serverRttMs = minRttMs;
+      proxy.detected =
+        browserMinRttMs !== null &&
+        minRttMs < PROXY_RTT_RATIO * browserMinRttMs &&
+        browserMinRttMs - minRttMs >= PROXY_RTT_GAP_MS;
+    } else if (this.phase === "download" && warmedUp && browserMinRttMs !== null) {
+      const estimate = this.run.downloadLead(receipt.bytes, browserMinRttMs);
+      if (estimate)
+        proxy.detected =
+          estimate.lead > 10 * estimate.bdp + 8_000_000 * this.connections;
+    }
+    if (proxy.detected && this.phase === "download") {
+      this.failure = {
+        reason: "proxy-suspected",
+        atMs: performance.now() - this.startedAt,
+      };
+    }
+  }
+
+  async poll(signal: AbortSignal, idleRttMs: number): Promise<void> {
+    const progressAt = performance.now();
+    this.warmAt = progressAt + this.warmupMs;
+    // Receipt requests share the saturated link. Allow for queueing
+    // without extending the phase or the overall test budget.
+    const pollTimeout = Math.max(2000, Math.ceil(6 * idleRttMs));
+    this.deadline = progressAt + Math.max(3000, 8 * idleRttMs);
+    let next = progressAt + pollMs;
+    while (!signal.aborted && !this.failed) {
+      try {
+        await abortableDelay(Math.max(0, next - performance.now()), signal);
+      } catch {
+        return;
+      }
+      if (this.failed) return;
+      next = performance.now() + pollMs;
+      const request = composeAbortSignal({
+        signal,
+        timeoutMs: this.latest
+          ? pollTimeout
+          : Math.min(pollTimeout, Math.ceil(this.deadline - performance.now())),
+      });
+      let response: Response | undefined;
+      // The server registers a download before it responds, so this many
+      // requests were registered before the poll left.
+      const responded = this.responses;
+      try {
+        response = await fetch(this.url, {
+          signal: request.signal,
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Receipt unavailable");
+        const receipt: Receipt = await response.json();
+        if (this.failed || request.signal.aborted) return;
+        const { bytes, serverMs, nowMs, requests } = receipt;
+        const previous = this.latest;
+        if (
+          (this.phase === "download" && !Number.isSafeInteger(requests)) ||
+          !Number.isSafeInteger(bytes) ||
+          bytes < 0 ||
+          !Number.isFinite(serverMs) ||
+          serverMs < 0 ||
+          !Number.isFinite(nowMs) ||
+          nowMs < serverMs ||
+          (previous &&
+            (bytes < previous.bytes ||
+              serverMs < previous.serverMs ||
+              (bytes > previous.bytes && serverMs === previous.serverMs)))
+        ) {
+          throw new Error("Invalid receipt");
+        }
+        // A download the server never saw would make its count read low.
+        if ((requests ?? Infinity) < responded) {
+          const atMs = performance.now() - this.startedAt;
+          this.failure = { reason: "registration-mismatch", atMs };
+          return;
+        }
+        this.errors = 0;
+        this.checked = responded;
+        // The server repeats its last reading when it can't take a new one
+        // (a starved CPU). Readings that stop arriving can't be trusted.
+        this.stale = previous?.serverMs === serverMs ? this.stale + 1 : 0;
+        if (this.phase === "download" && this.stale >= 3) {
+          const atMs = performance.now() - this.startedAt;
+          this.failure = { reason: "stale-receipts", atMs };
+          return;
+        }
+        if (!this.baseline) {
+          this.firstReceiptAt = performance.now();
+          this.clockOffset = this.firstReceiptAt - nowMs;
+          this.baseline = receipt;
+        }
+        const at = serverMs + this.clockOffset;
+        const warm = this.warmAt;
+        this.latest = receipt;
+        this.checkProxy(receipt, at >= warm);
+        if (this.failure) return;
+        if (at >= this.run.workerStart && at >= warm - this.run.serverSpanMs) {
+          this.run.serverRate.record(serverMs, bytes, at >= warm);
+        }
+      } catch {
+        // The server returns 404 until it counts the first byte.
+        // During startup only the deadline can disable receipts.
+        if (!this.latest || signal.aborted) continue;
+        this.errors++;
+        if (this.failed) {
+          this.failure = pollFailure(
+            response,
+            request.signal.aborted,
+            performance.now() - this.startedAt,
+          );
+        }
+      } finally {
+        request.dispose();
+      }
+    }
+  }
+
+  /**
+   * At the end of a download phase. A response that arrived after the last
+   * poll left may belong to a request the server never registered, which
+   * would leave the last reading low, so one more receipt must cover every
+   * response. If it can't, or polling failed after the last bin, the phase
+   * counts in the browser.
+   */
+  async confirm(signal: AbortSignal, idleRttMs: number): Promise<void> {
+    if (this.phase !== "download" || !this.latest || signal.aborted) return;
+    const responded = this.responses;
+    if (!this.failed && responded > this.checked) {
+      const timeoutMs = Math.max(2000, Math.ceil(6 * idleRttMs));
+      const request = composeAbortSignal({ signal, timeoutMs });
+      let response: Response | undefined;
+      try {
+        response = await fetch(this.url, { signal: request.signal, cache: "no-store" });
+        const receipt: Receipt = await response.json();
+        const { requests } = receipt;
+        if (!response.ok || !Number.isSafeInteger(requests))
+          throw new Error("Invalid receipt");
+        if (requests! < responded) {
+          const atMs = performance.now() - this.startedAt;
+          this.failure = { reason: "registration-mismatch", atMs };
+        } else {
+          this.checkProxy(receipt, receipt.serverMs + this.clockOffset >= this.warmAt);
+        }
+      } catch {
+        const atMs = performance.now() - this.startedAt;
+        this.failure = pollFailure(response, request.signal.aborted, atMs);
+      } finally {
+        request.dispose();
+      }
+    }
+    if (this.failed) this.run.useClientCounts();
+  }
+
+  // A missed poll extends the next bin. Never invent a zero-duration rate
+  // or subtract a browser counter from a server counter.
+  sample(warmup: boolean): SpeedSample | null {
+    const start = this.baseline;
+    const end = this.latest;
+    if (!start || !end || end.serverMs === start.serverMs) return null;
+    this.baseline = end;
+    const durationMs = end.serverMs - start.serverMs;
+    const bytes = end.bytes - start.bytes;
+    return {
+      phase: this.phase,
+      warmup,
+      startedAtMs: start.serverMs + this.clockOffset,
+      endedAtMs: end.serverMs + this.clockOffset,
+      durationMs,
+      bytes,
+      bitsPerSecond: bitsPerSecond(bytes, durationMs),
+      workerBreakdown: [],
+    };
+  }
+}
+
+function pollFailure(
+  response: Response | undefined,
+  timedOut: boolean,
+  atMs: number,
+): CountingFallback {
+  if (timedOut) return { reason: "timeout", atMs };
+  if (!response) return { reason: "network", atMs };
+  if (response.ok) return { reason: "invalid-receipt", atMs };
+  const { status } = response;
+  return { reason: status === 429 ? "http-429" : "http-error", status, atMs };
+}

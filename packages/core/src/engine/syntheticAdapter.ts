@@ -1,11 +1,11 @@
 import { LatencyCollector } from "../latency/latencyProbe";
 import type { LatencyResult } from "../results/resultTypes";
 import { MeasurementRun } from "../sampling/measurementRun";
+import type { ThroughputPhaseResult } from "./phaseResult";
 import type {
   DeterministicPhaseAdapter,
   IdleLatencyOptions,
   PhaseOptions,
-  ThroughputPhaseResult,
 } from "./phases";
 
 /** Idle probes take 12, 13 and 14 ms in turn, so jitter is non-zero. */

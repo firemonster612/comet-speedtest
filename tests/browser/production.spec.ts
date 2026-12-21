@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { uploadedPaths, uploadFixtureOrigin } from "./uploadFixture";
+import { uploadFixtureOrigin, uploadRequests } from "./uploadFixture";
 
 test("production app loads runtime config and renders the speed test widget", async ({
   page,
@@ -146,10 +146,7 @@ test("production app completes a real worker-backed run against fixture endpoint
   await expect(widget.locator('[data-slot="tooltip-content"]')).toBeVisible();
 });
 
-test("production result submission posts once per completed run", async ({
-  page,
-  browserName,
-}) => {
+test("production result submission posts once per completed run", async ({ page }) => {
   let submissionCount = 0;
   let postedBody: Record<string, unknown> | null = null;
   await routeFixtureSpeedTest(page, {
@@ -174,16 +171,22 @@ test("production result submission posts once per completed run", async ({
     result: { runId: expect.any(String) },
     privacy: { rawSamples: "included" },
   });
-  // The fixture server speaks HTTP/1.1: Chromium's streaming upload fails there
-  // and falls back at runtime; Firefox doesn't stream request bodies at all.
-  // Either way the measured upload must be the XHR one.
+  // The plain HTTP fixture should start on XHR and count server receipts.
   expect(postedBody).toMatchObject({
     result: {
       diagnostics: {
         uploadCounting: "server",
+        uploadCountingFallback: null,
         uploadReceiptsStartMs: expect.any(Number),
         stopReason: { upload: "cap" },
         actualTransports: { upload: "xhr-chunked" },
+        transport: "h1",
+        connections: {
+          upload: [
+            { origin: uploadFixtureOrigin, protocol: "http/1.1", connections: 1 },
+          ],
+        },
+        measurementBasis: { upload: "server upload receipts" },
         httpProtocol: { download: "http/1.1", upload: "http/1.1" },
       },
     },
@@ -194,7 +197,7 @@ test("production result submission posts once per completed run", async ({
   const fellBackAtRuntime = fallbackReasons.some((reason) =>
     reason.includes("failed at runtime"),
   );
-  expect(fellBackAtRuntime).toBe(browserName === "chromium");
+  expect(fellBackAtRuntime).toBe(false);
 });
 
 test("production runs against a configured target profile", async ({
@@ -256,9 +259,11 @@ test("production runs against a configured target profile", async ({
   expect(requestedUrls.some((url) => url.includes("/fixture/fast/download.bin"))).toBe(
     true,
   );
-  const uploads = await uploadedPaths();
-  expect(uploads).toContain(`/${testInfo.project.name}/fast/upload`);
-  expect(uploads).not.toContain(`/${testInfo.project.name}/slow/upload`);
+  const uploads = await uploadRequests();
+  const sent = (path: string) =>
+    uploads.some((upload) => upload.endsWith(` /${testInfo.project.name}/${path}`));
+  expect(sent("fast/upload")).toBe(true);
+  expect(sent("slow/upload")).toBe(false);
 });
 
 test("production applies theme variables from runtime config", async ({ page }) => {
@@ -323,7 +328,6 @@ async function routeFixtureSpeedTest(
   page: Page,
   options: {
     submitUrl?: string;
-    /** "auto" lets the engine pick fetch-stream and fall back to xhr-chunked. */
     uploadTransport?: "auto" | "xhr-chunked";
     theme?: Record<string, string>;
     targets?: { download: string; upload: string; latency: string };
@@ -335,7 +339,7 @@ async function routeFixtureSpeedTest(
     targetSelection?: { strategy: "lowest-latency" | "forced"; targetId?: string };
   } = {},
 ): Promise<void> {
-  // Allow for a failed streaming attempt and two successful XHR receipt polls.
+  // Allow time for at least two successful XHR receipt polls.
   const capMs = options.uploadTransport === "auto" ? 1800 : 900;
   const targets = options.targets ?? {
     download: "/fixture/download.bin",

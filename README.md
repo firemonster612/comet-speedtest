@@ -100,7 +100,7 @@ export function SpeedTestButton() {
 
 ## Endpoints, HTTP/2, and HTTP/1.1
 
-Serve your app and test endpoints over **HTTPS with HTTP/2** (recommended). Browsers only stream a `fetch` request body over HTTP/2 or later, and that is what lets the `fetch-stream` transport send each upload as one continuous request. **HTTP/1.1 still works automatically** through the `xhr-chunked` fallback.
+Use HTTPS on untrusted networks. Comet selects `xhr-chunked` directly for HTTP/1.1 and can stream a `fetch` request body over HTTP/2 or later. Set [upload receipts](docs/library/config.md#upload-receipts) to measure bytes at the server.
 
 The upload transport is the browser request API Comet uses; the browser negotiates the HTTP version for either one. Configure it under `test.upload` in `comet.config.json` or `createSpeedTest(...)`:
 

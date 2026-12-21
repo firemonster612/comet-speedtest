@@ -4,7 +4,7 @@ import {
   type NormalizedTestSelectionConfig,
 } from "../config";
 import { defaultMaxBytes } from "../config/defaults";
-import { gradeBufferbloat } from "../results/bufferbloat";
+import { gradeBufferbloat, uploadLossLimited } from "../results/bufferbloat";
 import type {
   CapabilityReport,
   LatencyResult,
@@ -17,10 +17,10 @@ import type {
   SpeedTestRunOptions,
   ThroughputPhase,
 } from "../results/resultTypes";
-import { rateVariability } from "../sampling/steadyState";
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
-import { toSpeedTestError } from "./lifecycle";
-import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phases";
+import { nowMs, toSpeedTestError } from "./lifecycle";
+import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phaseResult";
+import { variability } from "./variability";
 
 // Absolute deadlines include reachability, idle probes, worker startup and retries.
 export function budgetDeadlines(
@@ -43,7 +43,27 @@ export function budgetDeadlines(
   return { download, upload };
 }
 
-function dataLimit(maxBytes: number | null = defaultMaxBytes()) {
+export function phaseProgress(
+  diagnostics: SpeedTestDiagnostics,
+  phase: ThroughputPhase,
+  browserMinRttMs: number | null = null,
+) {
+  diagnostics.proxy ??= { browserMinRttMs, serverRttMs: null, detected: false };
+  // Only the first phase with a successful receipt supplies the proxy observation.
+  return {
+    proxy: diagnostics.downloadReceiptsStartMs === null ? diagnostics.proxy : undefined,
+    startedAt: nowMs(),
+    workers: diagnostics.workers[phase],
+    origins: diagnostics.origins[phase],
+    dataLimit: diagnostics.dataLimit[phase],
+    bytesReported: 0,
+  };
+}
+
+function dataLimit({
+  autoMaxBytes,
+  maxBytes = Math.min(defaultMaxBytes(), autoMaxBytes),
+}: NormalizedSpeedTestConfig["test"]["download" | "upload"]) {
   return { maxBytes, reached: false };
 }
 
@@ -56,8 +76,14 @@ export function createRunDiagnostics(input: {
   const { config, selection, selectedThroughputPhases, capabilities } = input;
   return {
     stopReason: { download: null, upload: null },
+    downloadCounting: "client",
+    downloadCountingFallback: null,
+    downloadReceiptsStartMs: null,
     uploadCounting: "client",
+    uploadCountingFallback: null,
     uploadReceiptsStartMs: null,
+    uploadMethod: null,
+    uploadMethodFallback: null,
     userAgent: typeof navigator === "undefined" ? "unknown" : navigator.userAgent,
     testSelection: selection,
     requestedTransports: {
@@ -83,15 +109,22 @@ export function createRunDiagnostics(input: {
     fallbackReasons: [],
     restricted: false,
     longPath: false,
+    lossLimited: false,
     variability: { download: null, upload: null },
     origins: {
       download: { advertised: 0, reachable: 0, used: 0 },
       upload: { advertised: 0, reachable: 0, used: 0 },
     },
     dataLimit: {
-      download: dataLimit(config.test.download.maxBytes),
-      upload: dataLimit(config.test.upload.maxBytes),
+      download: dataLimit(config.test.download),
+      upload: dataLimit(config.test.upload),
     },
+    workers: {
+      download: { selected: 0, measured: 0, late: 0 },
+      upload: { selected: 0, measured: 0, late: 0 },
+    },
+    transport: null,
+    connections: { download: [], upload: [] },
     workersRequested: { download: 0, upload: 0 },
     workersStarted: {
       download: 0,
@@ -101,14 +134,6 @@ export function createRunDiagnostics(input: {
     configSource: config.diagnostics.source,
     errors: [],
   };
-}
-
-function variability(phase: ThroughputPhaseResult | null) {
-  if (!phase) return null;
-  const windows = phase.throughput.windows ?? [];
-  return rateVariability(
-    windows.filter((w) => !w.warmup).map((w) => w.averageBitsPerSecond),
-  );
 }
 
 export function buildSuccessResult(ctx: {
@@ -121,14 +146,15 @@ export function buildSuccessResult(ctx: {
   diagnostics: SpeedTestDiagnostics;
 }): SpeedTestResult {
   ctx.diagnostics.variability = {
-    download: variability(ctx.download),
-    upload: variability(ctx.upload),
+    download: variability(ctx.download, "download", ctx.idle),
+    upload: variability(ctx.upload, "upload", ctx.idle),
   };
   const latency = {
     idle: ctx.idle,
     underDownloadLoad: ctx.download?.loadedLatency ?? null,
     underUploadLoad: ctx.upload?.loadedLatency ?? null,
   };
+  ctx.diagnostics.lossLimited = uploadLossLimited(latency);
   return {
     runId: ctx.runId,
     startedAt: ctx.startedAt,
@@ -194,8 +220,8 @@ export function buildFailureOutcome(
     ...(speedError.phase ? { phase: speedError.phase } : {}),
   });
   diagnostics.variability = {
-    download: variability(download),
-    upload: variability(upload),
+    download: variability(download, "download", ctx.idle),
+    upload: variability(upload, "upload", ctx.idle),
   };
   const partial: PartialResult = {
     runId: ctx.runId,
@@ -236,6 +262,52 @@ export function resolveRunTransports(
       `fetch upload streaming failed at runtime on an earlier run (${fetchUploadFailure}); using xhr-chunked`,
     ],
   };
+}
+
+export function applyUploadProtocol(
+  config: NormalizedSpeedTestConfig,
+  diagnostics: SpeedTestDiagnostics,
+): void {
+  if (
+    diagnostics.actualTransports.upload !== "fetch-stream" ||
+    !diagnostics.capabilityReport.xhrUpload ||
+    !diagnostics.connections.upload.some(({ protocol }) => protocol === "http/1.1")
+  )
+    return;
+  if (config.test.upload.transport === "fetch-stream") {
+    if (!config.test.upload.allowFallback) return;
+    diagnostics.fallbackReasons.push(
+      "HTTP/1.1 cannot stream fetch uploads; using xhr-chunked",
+    );
+  }
+  diagnostics.actualTransports.upload = "xhr-chunked";
+  diagnostics.measurementBasis = measurementBasisFor(diagnostics.actualTransports);
+}
+
+/** Records a finished phase's stop reason, counting basis and worker results. */
+export function recordPhase(
+  diagnostics: SpeedTestDiagnostics,
+  phase: ThroughputPhase,
+  result: ThroughputPhaseResult,
+): void {
+  const counting = result.counting === "server" ? "server" : "client";
+  const fallback = result.countingFallback ?? null;
+  const startMs = result.receiptsStartMs ?? null;
+  if (phase === "download") {
+    diagnostics.downloadCounting = counting;
+    diagnostics.downloadCountingFallback = fallback;
+    diagnostics.downloadReceiptsStartMs = startMs;
+  } else {
+    diagnostics.uploadCounting = counting;
+    diagnostics.uploadCountingFallback = fallback;
+    diagnostics.uploadReceiptsStartMs = startMs;
+  }
+  if (counting === "server")
+    diagnostics.measurementBasis[phase] = `server ${phase} receipts`;
+  diagnostics.stopReason[phase] = result.stopReason ?? null;
+  diagnostics.workersStarted[phase] = result.workersStarted;
+  diagnostics.httpProtocol[phase] = result.httpProtocol ?? null;
+  diagnostics.errors.push(...result.workerErrors);
 }
 
 export function measurementBasisFor(actualTransports: {

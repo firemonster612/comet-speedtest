@@ -5,13 +5,17 @@
     "packages/core/src/engine/lifecycle.ts",
     "packages/core/src/engine/runHelpers.ts",
     "packages/core/src/engine/phases.ts",
+    "packages/core/src/engine/phaseResult.ts",
+    "packages/core/src/engine/throughputWorkers.ts",
     "packages/core/src/engine/phaseTargets.ts",
     "packages/core/src/engine/eventBus.ts",
     "packages/core/src/config/selection.ts",
     "packages/core/src/transport/registry.ts",
-    "packages/core/src/engine/uploadReceipts.ts",
+    "packages/core/src/engine/receipts.ts",
     "packages/core/src/sampling/measurementRun.ts",
-    "packages/core/src/sampling/steadyState.ts"
+    "packages/core/src/sampling/steadyState.ts",
+    "packages/core/src/engine/workerStartup.ts",
+    "packages/core/src/upload/uploadMethod.ts"
   ],
   "traces": {
     "recorder": "src/__tests__/trace/engine.trace.test.ts",
@@ -315,14 +319,14 @@
     {
       "kind": "mutation",
       "patch": "patches/receipt-ignores-startup-rtt.patch",
-      "scenario": "three idle RTTs allow a late first receipt",
-      "change": "Long paths lose the three-RTT startup allowance."
+      "scenario": "eight idle RTTs allow a late first receipt",
+      "change": "Long paths lose the eight-RTT startup allowance."
     },
     {
       "kind": "mutation",
       "patch": "patches/receipt-extends-startup.patch",
       "scenario": "missing first receipt switches at the startup deadline",
-      "change": "Polling continues past the 1500 ms startup deadline."
+      "change": "Polling continues past the 3000 ms startup deadline."
     },
     {
       "kind": "mutation",
@@ -345,44 +349,182 @@
     {
       "kind": "mutation",
       "patch": "patches/short-rtt-bins.patch",
-      "scenario": "three idle RTTs allow a late first receipt",
+      "scenario": "eight idle RTTs allow a late first receipt",
       "change": "Ignore the two-RTT minimum bin width."
     },
     {
       "kind": "mutation",
       "patch": "patches/short-rtt-cap.patch",
-      "scenario": "three idle RTTs allow a late first receipt",
+      "scenario": "eight idle RTTs allow a late first receipt",
       "change": "End the phase before ten round trips of measurement."
     },
     {
       "kind": "mutation",
       "patch": "patches/early-rtt-stability.patch",
-      "scenario": "three idle RTTs allow a late first receipt",
+      "scenario": "eight idle RTTs allow a late first receipt",
       "change": "Accept stability before ten round trips of measurement."
     },
     {
       "kind": "mutation",
       "patch": "patches/rate-includes-early-receipts.patch",
-      "scenario": "rising receipts run to the cap",
+      "scenario": "variable receipts cannot stop on a flat average",
       "change": "Count arrivals before the warmup ends."
     },
     {
       "kind": "mutation",
       "patch": "patches/no-budget.patch",
-      "scenario": "the run budget precedes stability and skips four receipt bins",
+      "scenario": "the run budget precedes stability and ends the rate on the last receipt",
       "change": "Ignore the run deadline when the rate also meets the stability rule."
     },
     {
       "kind": "mutation",
-      "patch": "patches/clip-skip-zero.patch",
-      "scenario": "the run budget precedes stability and skips four receipt bins",
-      "change": "Include the first two seconds of receipt bins in a budget-limited upload."
+      "patch": "patches/clip-uses-window.patch",
+      "scenario": "the run budget precedes stability and ends the rate on the last receipt",
+      "change": "A budget-clipped upload moves the end of its rate window too."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/clip-start-fixed.patch",
+      "scenario": "the run budget precedes stability and ends the rate on the last receipt",
+      "change": "A budget-clipped upload starts its rate at the first measured receipt."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/ignore-registration-mismatch.patch",
+      "scenario": "a download the server never registered selects the worker timeline",
+      "change": "Keep server counting when the server registered fewer downloads than responded."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/ignore-server-rtt.patch",
+      "scenario": "a proxied server is detected from its round-trip time",
+      "change": "Keep server counting when receipts show a server RTT far below the browser's."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/no-short-path.patch",
+      "scenario": "a fast download scales its automatic cap from warmup",
+      "change": "Count a short-path download at the server instead of in the browser."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/unmeasured-rtt-counts-at-server.patch",
+      "scenario": "a download without idle latency counts in the browser",
+      "change": "Count a download at the server when idle latency was not measured."
     },
     {
       "kind": "mutation",
       "patch": "patches/rate-from-grid.patch",
-      "scenario": "rising receipts run to the cap",
+      "scenario": "variable receipts cannot stop on a flat average",
       "change": "Use the bin boundaries for the reported receipt rate."
+    },
+    {
+      "kind": "mutation",
+      "change": "Time the worker from construction instead of dispatch.",
+      "patch": "patches/drop-before-dispatch.patch",
+      "scenario": "a stalled download gets one second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Omit the one-second download wait.",
+      "patch": "patches/omit-worker-floor.patch",
+      "scenario": "a stalled download gets one second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Give distant downloads only four round trips.",
+      "patch": "patches/omit-worker-rtt.patch",
+      "scenario": "a distant download gets eight round trips from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Count silent workers as measured.",
+      "patch": "patches/count-silent-workers.patch",
+      "scenario": "a stalled download gets one second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Measure bins that overlap a pending worker.",
+      "patch": "patches/include-worker-ramp.patch",
+      "scenario": "a stalled download gets one second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Skip the 2.5 second upload allowance.",
+      "patch": "patches/omit-upload-floor.patch",
+      "scenario": "a late upload still contributes after the wait"
+    },
+    {
+      "kind": "mutation",
+      "change": "Give distant uploads only eight round trips.",
+      "patch": "patches/omit-upload-rtt.patch",
+      "scenario": "a distant upload gets twelve round trips from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Omit the late payload count.",
+      "patch": "patches/forget-late-upload.patch",
+      "scenario": "a late upload still contributes after the wait"
+    },
+    {
+      "kind": "mutation",
+      "change": "Omit the error for a silent worker.",
+      "patch": "patches/omit-stalled-error.patch",
+      "scenario": "a stalled download gets one second from dispatch"
+    },
+    {
+      "kind": "mutation",
+      "change": "Count an upload that first sent data after measurement began.",
+      "patch": "patches/late-in-measured.patch",
+      "scenario": "a late upload still contributes after the wait"
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-timeout-floor.patch",
+      "scenario": "a stalled poll gets two seconds",
+      "change": "Shorten the two-second receipt timeout."
+    },
+    {
+      "kind": "mutation",
+      "patch": "patches/receipt-timeout-rtt.patch",
+      "scenario": "a stalled poll gets six idle round trips",
+      "change": "Ignore the loaded path allowance for receipt polls."
+    },
+    {
+      "kind": "mutation",
+      "change": "Every origin gets one connection even on HTTP/1.1.",
+      "patch": "patches/ignore-h1-budget.patch",
+      "scenario": "an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts"
+    },
+    {
+      "kind": "mutation",
+      "change": "The engine starts streaming fetch on a known HTTP/1.1 upload.",
+      "patch": "patches/stream-over-h1.patch",
+      "scenario": "an HTTP/1.1 origin takes the fourth upload worker and uses XHR with receipts"
+    },
+    {
+      "kind": "mutation",
+      "change": "The automatic allowance buys one second at the warmup rate.",
+      "patch": "patches/no-cap-scaling.patch",
+      "scenario": "a fast download scales its automatic cap from warmup"
+    },
+    {
+      "kind": "mutation",
+      "change": "The automatic allowance exceeds the configured ceiling.",
+      "patch": "patches/ignore-operator-ceiling.patch",
+      "scenario": "the operator ceiling bounds the warmup allowance"
+    },
+    {
+      "kind": "mutation",
+      "change": "A failed PUT check still selects PUT.",
+      "patch": "patches/put-check-ignores-status.patch",
+      "scenario": "a refused PUT check moves every XHR worker to POST"
+    },
+    {
+      "kind": "mutation",
+      "change": "Workers after the first use PUT whatever the check decided.",
+      "patch": "patches/method-differs-after-first-worker.patch",
+      "scenario": "a refused PUT check moves every XHR worker to POST"
     }
   ]
 }

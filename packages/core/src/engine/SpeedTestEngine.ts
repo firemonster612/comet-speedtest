@@ -21,6 +21,7 @@ import type {
   Unsubscribe,
 } from "../results/resultTypes";
 import { detectCapabilities } from "../transport/capabilities";
+import { withUploadMethod } from "../upload/uploadMethod";
 import { resolveEngineConfig } from "./engineConfig";
 import { EngineEventBus } from "./eventBus";
 import {
@@ -35,21 +36,24 @@ import {
   toSpeedTestError,
   updateProgress,
 } from "./lifecycle";
+import { type ThroughputPhaseResult } from "./phaseResult";
 import {
   type DeterministicPhaseAdapter,
   type PhaseEventSink,
   type WorkerPhaseOptions,
-  type ThroughputPhaseResult,
   runWorkerPhase,
 } from "./phases";
-import { countOrigins, planPhases, probeOrigins } from "./phaseTargets";
+import { countOrigins, planPhases, planWorkers, probeOrigins } from "./phaseTargets";
 import {
+  applyUploadProtocol,
   buildFailureOutcome,
   buildSuccessResult,
   budgetDeadlines,
   createRunDiagnostics,
   linkRunAbortSignal,
   measurementBasisFor,
+  recordPhase,
+  phaseProgress,
   resolveRunSelection,
   resolveRunTransports,
   transportMissingError,
@@ -133,11 +137,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.fallbackReasons = transports.fallbackReasons;
 
       const { signal } = controller;
-      const blocked =
+      const probes =
         this.config.test.latency.reachabilityCheck && !this.adapter
           ? await probeOrigins(this.config, selection, signal)
-          : new Map<string, string>();
-      const targets = planPhases(this.config, diagnostics, blocked);
+          : undefined;
+      const targets = planPhases(this.config, diagnostics, probes);
+      if (!this.adapter) applyUploadProtocol(this.config, diagnostics);
 
       if (selection.phases.includes("idle-latency")) {
         this.enterPhase("idle-latency", signal);
@@ -158,7 +163,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         selectedThroughputPhases.length,
       );
       const request = (phase: ThroughputPhase): PhaseRequest => {
-        const transport = transports.actual[phase];
+        const transport = diagnostics.actualTransports[phase];
         if (!transport) throw transportMissingError(phase);
         return {
           phase,
@@ -167,26 +172,25 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           signal,
           uploadTransport: transport,
           loadedLatency: selection.loadedLatency[phase],
-          workerTargets: targets[phase],
+          workerTargets: planWorkers(
+            this.config,
+            diagnostics,
+            phase,
+            targets[phase],
+            idle ?? 0,
+            downloadResult?.throughput.bitsPerSecond,
+          ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
           budgetDeadline: deadlines[phase],
-          progress: {
-            startedAt: nowMs(),
-            origins: diagnostics.origins[phase],
-            dataLimit: diagnostics.dataLimit[phase],
-            bytesReported: 0,
-          },
+          progress: phaseProgress(diagnostics, phase, idleResult?.minMs),
         };
       };
 
       if (selection.phases.includes("download")) {
         this.enterPhase("download", signal);
         downloadResult = await this.runThroughput(request("download"));
-        diagnostics.stopReason.download = downloadResult.stopReason ?? null;
-        diagnostics.workersStarted.download = downloadResult.workersStarted;
-        diagnostics.httpProtocol.download = downloadResult.httpProtocol ?? null;
-        diagnostics.errors.push(...downloadResult.workerErrors);
+        recordPhase(diagnostics, "download", downloadResult);
         this.emitEvent({
           type: "phase-complete",
           phase: "download",
@@ -200,15 +204,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           request("upload"),
           diagnostics,
         );
-        diagnostics.stopReason.upload = uploadResult.stopReason ?? null;
-        diagnostics.uploadReceiptsStartMs = uploadResult.uploadReceiptsStartMs ?? null;
-        if (uploadResult.uploadCounting === "server") {
-          diagnostics.uploadCounting = "server";
-          diagnostics.measurementBasis.upload = "server upload receipts";
-        }
-        diagnostics.workersStarted.upload = uploadResult.workersStarted;
-        diagnostics.httpProtocol.upload = uploadResult.httpProtocol ?? null;
-        diagnostics.errors.push(...uploadResult.workerErrors);
+        recordPhase(diagnostics, "upload", uploadResult);
         this.emitEvent({
           type: "phase-complete",
           phase: "upload",
@@ -321,6 +317,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       if (!this.adapter) return await runWorkerPhase({ ...request, emit });
       const { phase, config, signal, loadedLatency, workerTargets } = request;
       request.progress.origins.used = countOrigins(workerTargets);
+      request.progress.workers.selected = request.progress.workers.measured =
+        workerTargets.length;
       return await this.adapter.runPhase({
         phase,
         config,
@@ -339,8 +337,12 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     diagnostics: SpeedTestDiagnostics,
   ) {
     const { latestSample, latestLatencySample } = this.state;
+    const run = async (attempt: PhaseRequest) =>
+      this.runThroughput(
+        this.adapter ? attempt : await withUploadMethod(attempt, diagnostics),
+      );
     try {
-      return await this.runThroughput(request);
+      return await run(request);
     } catch (error) {
       if (
         request.signal.aborted ||
@@ -360,7 +362,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       diagnostics.fallbackReasons.push(reason);
       this.state = updateProgress(this.state, { latestSample, latestLatencySample });
       this.emitEvent({ type: "phase-reset", phase: "upload", reason });
-      const upload = await this.runThroughput({
+      const upload = await run({
         ...request,
         uploadTransport: "xhr-chunked",
       });

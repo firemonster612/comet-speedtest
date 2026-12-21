@@ -10,6 +10,8 @@ import type {
   ThroughputPhase,
 } from "../results/resultTypes";
 
+type Connection = SpeedTestDiagnostics["connections"][ThroughputPhase][number];
+
 function origin(url: string): string {
   return new URL(url).origin;
 }
@@ -22,7 +24,7 @@ export async function probeOrigins(
   config: NormalizedSpeedTestConfig,
   selection: NormalizedTestSelectionConfig,
   signal: AbortSignal,
-): Promise<Map<string, string>> {
+) {
   signal.throwIfAborted();
   const targets = new Map<string, string>();
   for (const phase of selection.phases) {
@@ -43,44 +45,101 @@ export async function probeOrigins(
     );
   if (checkLatency) targets.set(latencyOrigin, config.targets.latency);
   const blocked = new Map<string, string>();
+  const protocols = new Map<string, Connection["protocol"]>();
+  const started = globalThis.performance?.now();
   await Promise.all(
     [...targets].map(async ([key, url]) => {
       const probe = await probeReachability(url, latency, signal);
       if (!probe.reachable) blocked.set(key, probe.reason ?? "no response");
     }),
   );
-  return blocked;
+  // Match this run's probe, never a previous run or another URL on the port.
+  for (const [key, url] of targets) {
+    if (started === undefined || blocked.has(key) || key.startsWith("http:")) continue;
+    const entry = performance.getEntriesByName?.(url, "resource").at(-1) as
+      | PerformanceResourceTiming
+      | undefined;
+    if (!entry || entry.startTime < started) continue;
+    const protocol = entry.nextHopProtocol;
+    if (protocol === "http/1.1" || protocol === "h3") protocols.set(key, protocol);
+  }
+  return { blocked, protocols };
 }
 
+// At 10 Gbit/s the farm uploaded 9.5 Gbit/s on 5 sockets and 7.7 on 24.
+const multiGigabitBps = 2e9;
+// Linux sends at most 4 MiB unacknowledged per socket by default; plan on half.
+const socketWindowBytes = 2 * 1024 * 1024;
+
+// HTTP/1.1 browsers open at most six sockets per origin. Others multiplex one.
+function sockets(protocol: Connection["protocol"]): number {
+  return protocol === "http/1.1" ? 6 : 1;
+}
+
+// Keep cycling ordered URLs after the connection budget runs out. The
+// four-worker minimum and explicit counts can both exceed that budget.
+function assignWorkers(urls: string[], count: number, plans: Connection[]) {
+  const byOrigin = new Map(plans.map((plan) => [plan.origin, plan]));
+  const workerTargets: string[] = [];
+  let fillConnections = plans.some((p) => p.protocol === "http/1.1");
+  while (workerTargets.length < count) {
+    const before = workerTargets.length;
+    for (const url of urls) {
+      const plan = byOrigin.get(origin(url))!;
+      if (plan.connections < sockets(plan.protocol)) plan.connections++;
+      else if (fillConnections) continue;
+      workerTargets.push(url);
+      if (workerTargets.length === count) break;
+    }
+    if (before === workerTargets.length) fillConnections = false;
+  }
+  return workerTargets;
+}
+
+/**
+ * Finds each phase's reachable URLs and their protocols before idle latency.
+ * {@link planWorkers} picks the worker count once the RTT is known.
+ */
 export function planPhases(
   config: NormalizedSpeedTestConfig,
   diagnostics: SpeedTestDiagnostics,
-  blocked: Map<string, string>,
+  { blocked, protocols } = {
+    blocked: new Map<string, string>(),
+    protocols: new Map<string, Connection["protocol"]>(),
+  },
 ) {
   function plan(phase: ThroughputPhase): string[] {
     const advertised = diagnostics.testSelection.phases.includes(phase)
       ? config.targets[phase]
       : [];
     const urls = advertised.filter((url) => !blocked.has(origin(url)));
-    const reachable = countOrigins(urls);
-    const count =
-      reachable === 0
-        ? 0
-        : (config.test[phase].workers ??
-          Math.min(maxWorkers, Math.max(minimumDefaultWorkers, reachable)));
-    const workerTargets = Array.from(
-      { length: count },
-      (_, index) => urls[index % urls.length]!,
-    );
-    diagnostics.workersRequested[phase] = count;
+    const plans = new Map<string, Connection>();
+    for (const url of urls) {
+      const key = origin(url);
+      const protocol = key.startsWith("http:")
+        ? "http/1.1"
+        : (protocols.get(key) ?? "h2");
+      plans.set(key, { origin: key, protocol, connections: 0 });
+    }
+    diagnostics.connections[phase] = [...plans.values()];
     diagnostics.origins[phase] = {
       advertised: countOrigins(advertised),
-      reachable,
+      reachable: plans.size,
       used: 0,
     };
-    return workerTargets;
+    return urls;
   }
   const targets = { download: plan("download"), upload: plan("upload") };
+  for (const { protocol } of [
+    ...diagnostics.connections.download,
+    ...diagnostics.connections.upload,
+  ]) {
+    const transport = protocol === "http/1.1" ? "h1" : "h2";
+    diagnostics.transport =
+      diagnostics.transport && diagnostics.transport !== transport
+        ? "mixed"
+        : transport;
+  }
   diagnostics.restricted = blocked.size > 0;
   for (const phase of diagnostics.testSelection.phases) {
     if (phase === "idle-latency") continue;
@@ -95,6 +154,48 @@ export function planPhases(
   const fallback = targets.download[0] ?? targets.upload[0];
   if (!fallback) throw unreachable(latency, reason);
   return { ...targets, latency: fallback };
+}
+
+/**
+ * Assigns a phase's workers to its reachable URLs. Uploads use up to 24
+ * sockets of the origins' budget: the browser's send buffer and loss-based
+ * congestion control cap each upload socket, and an XHR socket idles while the
+ * server answers. More overran shallow queues in the farm. After a
+ * multi-gigabit download, the browser's network thread limits upload instead,
+ * and every extra socket costs it time, so uploads only add sockets to cover
+ * the path's bandwidth-delay product at the download rate. Downloads
+ * add one socket per 10 ms of idle RTT, since the server fills a short path
+ * with a few flows.
+ */
+export function planWorkers(
+  config: NormalizedSpeedTestConfig,
+  diagnostics: SpeedTestDiagnostics,
+  phase: ThroughputPhase,
+  urls: string[],
+  idleRttMs: number,
+  downloadBitsPerSecond = 0,
+): string[] {
+  const plans = diagnostics.connections[phase];
+  const budget = plans.reduce((sum, plan) => sum + sockets(plan.protocol), 0);
+  const forPath =
+    phase === "download"
+      ? Math.min(budget, Math.ceil(idleRttMs / 10))
+      : Math.min(
+          budget,
+          24,
+          downloadBitsPerSecond >= multiGigabitBps
+            ? Math.ceil((downloadBitsPerSecond * idleRttMs) / 8000 / socketWindowBytes)
+            : Infinity,
+        );
+  const count =
+    plans.length === 0
+      ? 0
+      : (config.test[phase].workers ??
+        Math.min(maxWorkers, Math.max(minimumDefaultWorkers, plans.length, forPath)));
+  const workerTargets = assignWorkers(urls, count, plans);
+  diagnostics.connections[phase] = plans.filter((plan) => plan.connections > 0);
+  diagnostics.workersRequested[phase] = count;
+  return workerTargets;
 }
 
 function unreachable(target: string, reason: string | undefined): SpeedTestError {

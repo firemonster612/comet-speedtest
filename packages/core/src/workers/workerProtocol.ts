@@ -1,10 +1,10 @@
 import type { LatencyMethod } from "../config";
-import type { ThroughputPhase } from "../results/resultTypes";
+import type { ThroughputPhase, UploadMethod } from "../results/resultTypes";
 
 interface DownloadWorkerJob {
   workerId: string;
+  /** Carries `cometTest`, so download receipts can count its sockets. */
   target: string;
-  runId: string;
   reportIntervalMs?: number;
 }
 
@@ -13,6 +13,12 @@ interface UploadWorkerJob {
   target: string;
   runId: string;
   chunkSizeBytes: number;
+  /** XHR request bodies shared by every upload worker; see makeUploadBodies. */
+  bodies?: Blob[];
+  /** XHR request method, decided once per test. Streaming uploads always POST. */
+  method?: UploadMethod;
+  /** Paces XHR chunks; 0 when idle latency wasn't measured. */
+  idleRttMs?: number;
   reportIntervalMs?: number;
 }
 
@@ -49,4 +55,6 @@ export type WorkerEvent =
       ok: boolean;
     }
   | { type: "protocol"; workerId: string; protocol: string }
+  /** A download request got its response, so the server has registered it. */
+  | { type: "response"; workerId: string }
   | { type: "error"; workerId: string; error: { message: string; name?: string } };

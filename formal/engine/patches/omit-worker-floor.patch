@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/workerStartup.ts b/packages/core/src/engine/workerStartup.ts
+--- a/packages/core/src/engine/workerStartup.ts
++++ b/packages/core/src/engine/workerStartup.ts
+@@ -17,7 +17,7 @@
+   ) {
+     this.timeout =
+       phase === "download"
+-        ? Math.max(1000, Math.ceil(8 * idleRttMs))
++        ? Math.max(0, Math.ceil(8 * idleRttMs))
+         : Math.max(2500, Math.ceil(12 * idleRttMs));
+     counts.selected = counts.measured = counts.late = 0;
+   }

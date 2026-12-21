@@ -6,10 +6,12 @@ const PREFETCH_RATIO = 0.9;
 // on ultra-low-RTT LAN/loopback, overlapping two huge responses per worker adds
 // socket contention against the browser's HTTP/1.1 per-origin connection limit.
 const PREFETCH_MIN_TTFB_MS = 5;
+// Each read fills this reused buffer instead of a new chunk, so a fast download
+// leaves the garbage collector nothing to catch up on.
+const READ_BYTES = 256 * 1024;
 
-function buildCacheBustPrefix(target: string, runId: string, workerId: string): string {
+function buildCacheBustPrefix(target: string, workerId: string): string {
   const url = new URL(target);
-  url.searchParams.set("cometRun", runId);
   url.searchParams.set("worker", workerId);
   const base = url.toString();
   return `${base}${base.includes("?") ? "&" : "?"}t=`;
@@ -17,7 +19,7 @@ function buildCacheBustPrefix(target: string, runId: string, workerId: string): 
 
 runMeasurementWorker("start-download", async (job, runtime) => {
   runtime.post({ type: "ready", workerId: job.workerId });
-  const urlPrefix = buildCacheBustPrefix(job.target, job.runId, job.workerId);
+  const urlPrefix = buildCacheBustPrefix(job.target, job.workerId);
   const reporter = createByteReporter({
     workerId: job.workerId,
     phase: "download",
@@ -33,11 +35,15 @@ runMeasurementWorker("start-download", async (job, runtime) => {
     fetch(`${urlPrefix}${Date.now()}-${++seq}`, {
       cache: "no-store",
       signal: runtime.signal,
+    }).then((response) => {
+      runtime.post({ type: "response", workerId: job.workerId });
+      return response;
     });
 
   let nextFetch: Promise<Response> | null = null;
   let shouldPrefetch = false;
   let measuredTtfb = false;
+  let buffer = new ArrayBuffer(READ_BYTES);
 
   try {
     while (!runtime.stopped) {
@@ -77,10 +83,21 @@ runMeasurementWorker("start-download", async (job, runtime) => {
           : 0;
       let received = 0;
 
-      const reader = response.body.getReader();
+      // Engines without byte streams (or without BYOB readers) fall back to
+      // default reads.
+      const body = response.body;
+      let byob: ReadableStreamBYOBReader | null = null;
+      try {
+        byob = body.getReader({ mode: "byob" });
+      } catch {}
+      const plain = byob ? null : body.getReader();
       try {
         while (!runtime.stopped) {
-          const chunk = await reader.read();
+          const chunk = plain
+            ? await plain.read()
+            : await byob!.read(new Uint8Array(buffer));
+          // A BYOB read transfers the buffer; take it back, even from the final read.
+          if (byob && chunk.value) buffer = chunk.value.buffer as ArrayBuffer;
           if (chunk.done) {
             break;
           }
@@ -98,7 +115,7 @@ runMeasurementWorker("start-download", async (job, runtime) => {
           }
         }
       } finally {
-        reader.releaseLock();
+        (plain ?? byob)?.releaseLock();
       }
     }
   } finally {

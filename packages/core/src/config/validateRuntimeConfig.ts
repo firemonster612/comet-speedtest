@@ -20,12 +20,10 @@ import type { RuntimeConfig, ValidationIssue, ValidationResult } from "./runtime
 import {
   runtimeFieldSchema,
   runtimeSectionKeys,
-  testSectionKeys,
-  type TestSection,
-  testFieldSchema,
   themePaletteKeys,
   themeStyleKeys,
-} from "./schema";
+} from "./runtimeSchema";
+import { testSectionKeys, type TestSection, testFieldSchema } from "./schema";
 import { throughputRunPhases } from "./selection";
 import { defaultBaseUrl } from "./urls";
 
@@ -41,6 +39,14 @@ const rootFields = new Set([
   "result",
 ]);
 
+const targetKeys = [
+  "download",
+  "upload",
+  "latency",
+  "downloadReceipts",
+  "uploadReceipts",
+];
+
 const knownFields = new Map<string, Set<string>>([
   ["brand", new Set(runtimeSectionKeys("brand"))],
   [
@@ -50,7 +56,7 @@ const knownFields = new Map<string, Set<string>>([
   ["theme.light", new Set(themePaletteKeys)],
   ["theme.dark", new Set(themePaletteKeys)],
   ["content", new Set(runtimeSectionKeys("content"))],
-  ["targets", new Set(["download", "upload", "latency", "uploadReceipts"])],
+  ["targets", new Set(targetKeys)],
   ["targetSelection", new Set(["strategy", "targetId"])],
   ["test", new Set(["download", "upload", "sampling", "latency", "selection"])],
   ["test.download", new Set(testSectionKeys("download"))],
@@ -214,7 +220,7 @@ function validateTargetProfiles(
       });
     } else {
       for (const key of Object.keys(profile.targets)) {
-        if (!["download", "upload", "latency", "uploadReceipts"].includes(key)) {
+        if (!targetKeys.includes(key)) {
           unknownSet.add(`${path}.targets.${key}`);
         }
       }
@@ -327,6 +333,7 @@ function targetUrlIssues(
   for (const phase of throughputRunPhases) {
     phaseUrlIssue(issues, `${path}.${phase}`, targets[phase], baseUrl);
   }
+  urlIssue(issues, `${path}.downloadReceipts`, targets.downloadReceipts, baseUrl);
   urlIssue(issues, `${path}.uploadReceipts`, targets.uploadReceipts, baseUrl);
   urlIssue(issues, `${path}.latency`, targets.latency, baseUrl);
 }

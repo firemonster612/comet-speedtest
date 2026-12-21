@@ -1,10 +1,66 @@
 # Changelog
 
+## 0.7.0 - 2026-12-21
+
+### What changed for users
+
+- Test length: on lines with up to 50 ms of delay the median test takes 10.5 s and at most about 15 s; longer-delay lines take a median of 13 to 15 s and at most about 27 s.
+- Comet plans for plain HTTP/1.1 as well as HTTP/2; NetPulse 0.3.12 defaults to plain HTTP/1.1.
+- Downloads and uploads are counted at the server where it can be verified, so receiver holdback after loss no longer skews long, lossy paths. Short paths and suspected TCP proxies use the browser's count.
+- Uploads use PUT, with POST for the whole test when a server refuses PUT.
+- Tab memory on slow devices fell: on a slowed desktop client, ordinary lines peak at about 110 to 135 MB above the idle page, down from 130 to 680 MB in 0.6.0.
+
+### Accuracy on the test farm (final build, 3 repeats per cell)
+
+- Plain HTTP/1.1: 64 of 72 cells within 5% of the line, plus 2 loss-limited cells within the matched-iperf3 rule.
+- Held-out set (24 lines not used for tuning): 42 of 44 within 5%, plus 1 loss-limited; 1 failing (500 Mbit/s, 300 ms upload: -46.6%, -15.5% and -23.5%). Cellular- and satellite-style lines are reported separately as variable-rate lines.
+- HTTPS/HTTP/2: 59 of 72 within 5%, plus 6 loss-limited.
+- Test time on lines with up to 50 ms of delay: median 10.5 s, maximum 15.1 s from click to result (14.5 s in the engine; the rest is page and driver overhead); above 50 ms: median 13.4 s, maximum 26.8 s (HTTP/1.1 and held-out). HTTP/2: median 10.5 s and 15.3 s, maximum 14.7 s and 25.7 s.
+
+### Known limits
+
+- Uploads on long fast paths and satellite-style paths read low: 1000/200 about 5% to 7% low, and 50 Mbit/s with 600 ms of delay about 59% low (iperf3 with the same 24 streams reads 35% low).
+- Uploads with delay at 5 and 10 Gbit/s read low over HTTP/1.1: about 6% at 5 Gbit/s and 24% at 10 Gbit/s with 20 ms. Chromium's HTTP/2 uploads top out near 4.5 Gbit/s.
+- Variable-rate lines (Wi-Fi, cellular, satellite) are phase-dependent: a window shorter than the line's rate cycle reads the part of the cycle it lands on. The varied note shows the range when the measured bins vary, but a repeat that under-reads can come without the note.
+- In HTTPS/HTTP/2 mode downloads are counted by the browser; on lines with long delay and loss recovery a result can read high by up to about 10%. Plain HTTP/1.1 mode counts on the server and doesn't have this. Server counting over TLS is planned for the next version.
+- Long-delay gigabit-class downloads still use more memory: a 300 Mbit/s download at 200 ms adds about 240 MB on a slowed desktop client, mostly download buffering in the renderer.
+- Many users behind one shared public IPv4 address (carrier-grade NAT) share the server's per-address download-counting limits: about 6 tests starting at once, or about 25 tests within two minutes (closed connections stay counted until the test expires). Tests past that fall back to browser counting; they never get a wrong number.
+- `diagnostics.lossLimited` is experimental and was validated only on tail-drop queues. Flow-queuing AQM (fq_codel, CAKE) keeps latency near idle at full rate, so it can fire by mistake there; the widget therefore does not show its note.
+- The widget's animations repaint every frame. On a throttled client the GPU process spends about 28% of a core on them. Reduced motion turns them off.
+- Firefox uploads read 20% to 36% low at 1 Gbit/s on a slow three-core CPU.
+- Real Safari (CFNetwork) and real phones are untested. WebKit was tested only as WPE and WebKitGTK on Linux; slow devices were emulated.
+- A comparison against other speed tests is not published for this release.
+- This release fixes a 0.6.0 measurement bug: download workers were not all ready when measurement started, so early readings missed some connections.
+
+### API changes
+
+- `SpeedTestDiagnostics` has new required fields, so typed fixtures need them: `downloadCounting`, `downloadReceiptsStartMs`, `uploadMethod`, `uploadMethodFallback`, `transport`, `connections`, `workers`, `lossLimited`, and `low`, `high` and `varied` in each `variability` direction.
+- Runs without download receipts report `downloadCountingFallback: { reason: "no-receipts" }` by design, and downloads whose browser RTT is under 36 ms or unmeasured report `short-path`.
+- `content.checkingLabel` (default "Checking…") labels the action button while `beforeStart` runs.
+
+### Changes
+
+- Downloads skip receipt polls below 36 ms minimum idle latency and switch to browser counts when a TCP proxy is suspected. See `diagnostics.downloadCountingFallback` and `diagnostics.proxy` for the reason and both RTTs. Upload counting stays unchanged.
+
+- When the connection varies during a test, the widget shows the measured speed range in `content.variedDownloadNote` or `content.variedUploadNote`. Each direction in `diagnostics.variability` now reports `low`, `high` and `varied`.
+- Comet plans up to six connections per HTTP/1.1 origin and one per HTTP/2 or HTTP/3 origin. Automatic HTTP/1.1 uploads start with XHR and use up to 24 connections. After a download of 2 Gbit/s or more, uploads open only enough connections to cover the bandwidth-delay product, because each extra connection costs the browser network thread time. Diagnostics include the connection plan and upload counting basis.
+- Automatic byte limits now scale to six seconds at the warmup rate, from 1 GB to 10 GB per phase by default. Set `autoMaxBytes` to change the ceiling. Save-Data and cellular keep the 250 MB limit. Explicit `maxBytes` settings still take precedence.
+
+- Download workers read into one reused 256 KiB buffer where the browser supports BYOB readers. At 1 Gbit/s the tab's renderer no longer grows by hundreds of megabytes while the garbage collector catches up.
+- XHR upload workers share one set of request bodies, doubling from 64 KiB to 16 MiB, and send them whole. Slicing a body per request made the browser copy each slice into its blob storage until garbage collection, which held hundreds of megabytes at 1 Gbit/s.
+- Fixed a 0.6.0 bug where some download workers started after measurement began. Comet bundles worker scripts with the app and shares a Blob URL per worker kind. Sites that block Blob workers can still use the emitted files.
+- Warmup waits for the first bytes from each worker within the phase budget. Slow workers keep running after the wait. Diagnostics report selected, measured and late worker counts for each direction.
+- When the whole-test deadline cuts an upload short, receipt bins now start after the usual 3-second warmup instead of 2 seconds. A draining speed boost no longer enters the reading. Its rate runs to the last receipt, and its start moves past data that TCP held back after a loss, as an ordinary window's does, so a busy device no longer reads a catch-up burst as speed.
+- When upload latency stays within 3% of idle, Comet sets `diagnostics.lossLimited` (experimental). The widget does not show `content.lossLimitedNote` in this version.
+- `SpeedTestWidget` now accepts [`beforeStart`](docs/library/README.md#check-a-session-before-starting) to approve or decline each run. The check times out after 10 seconds by default. Set `beforeStartTimeoutMs` to change the limit.
+- XHR uploads use PUT instead of POST when one PUT succeeds before the workers start. WebKit on Linux (WPE and WebKitGTK) opens a new connection for every XHR POST, which read uploads 19.6%, 66.5% and 73.5% low on three long paths; with PUT the same paths read 0.1%, 2.0% and 5.7% low. If that first PUT fails in any way, the whole test uses POST, so POST-only servers keep working, one request slower to start. Upload endpoints should accept PUT and POST with the same body and list PUT in `Access-Control-Allow-Methods`. Diagnostics report `uploadMethod` and `uploadMethodFallback`. Real Safari (CFNetwork) is untested.
+- Set `targets.downloadReceipts` to count downloads at the server, SACKed data included, so data the receiver holds back after a loss no longer skews long, lossy paths. Diagnostics report `downloadCounting`, `downloadCountingFallback` and `downloadReceiptsStartMs`. Download requests carry `cometTest` in place of `cometRun`, and `UploadCountingFallback` is now `CountingFallback`.
+
 ## 0.6.0 - 2026-12-20
 
 ### Known shortfall in this release
 
-With the server's default 8 bulk ports, uploads on lossy paths can read low. The first run read about 55% low both at 50 Mbit/s with 80 ms RTT and 1% loss and at 300 Mbit/s with 200 ms RTT and 0.1% loss. Fixed in 0.6.1, which adds automatic connection scaling up to 32 bulk ports.
+With the server's default 8 bulk ports, uploads on lossy paths can read low. The first run read about 55% low both at 50 Mbit/s with 80 ms RTT and 1% loss and at 300 Mbit/s with 200 ms RTT and 0.1% loss. Addressed in 0.7.0; see the accuracy numbers there (0.6.1 never shipped).
 
 ### Shorter speed tests
 

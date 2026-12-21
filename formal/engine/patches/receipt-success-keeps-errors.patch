@@ -1,8 +1,12 @@
-diff --git a/packages/core/src/engine/uploadReceipts.ts b/packages/core/src/engine/uploadReceipts.ts
---- a/packages/core/src/engine/uploadReceipts.ts
-+++ b/packages/core/src/engine/uploadReceipts.ts
-@@ -78,3 +78,3 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -129,7 +129,7 @@ export class Receipts {
+           this.failure = { reason: "registration-mismatch", atMs };
+           return;
          }
 -        this.errors = 0;
 +
-         if (!this.baseline) {
+         this.checked = responded;
+         // The server repeats its last reading when it can't take a new one
+         // (a starved CPU). Readings that stop arriving can't be trusted.

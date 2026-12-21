@@ -33,6 +33,16 @@ export class WorkerPool {
     this.workers.splice(0, this.workers.length);
   }
 
+  drop(id: string): void {
+    const index = this.workers.findIndex((managed) => managed.id === id);
+    if (index < 0) return;
+    const { worker } = this.workers[index]!;
+    this.workers.splice(index, 1);
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+  }
+
   size(): number {
     return this.workers.length;
   }

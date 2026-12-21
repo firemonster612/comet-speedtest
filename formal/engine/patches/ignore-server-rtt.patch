@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
+--- a/packages/core/src/engine/receipts.ts
++++ b/packages/core/src/engine/receipts.ts
+@@ -96,7 +96,7 @@
+       proxy.serverRttMs = minRttMs;
+       proxy.detected =
+         browserMinRttMs !== null &&
+-        minRttMs < PROXY_RTT_RATIO * browserMinRttMs &&
++        minRttMs < 0 &&
+         browserMinRttMs - minRttMs >= PROXY_RTT_GAP_MS;
+     } else if (this.phase === "download" && warmedUp && browserMinRttMs !== null) {
+       const estimate = this.run.downloadLead(receipt.bytes, browserMinRttMs);

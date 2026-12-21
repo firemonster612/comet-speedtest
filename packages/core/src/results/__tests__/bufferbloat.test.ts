@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { gradeBufferbloat } from "../bufferbloat";
+import { gradeBufferbloat, uploadLossLimited } from "../bufferbloat";
 import type { LatencyResult } from "../resultTypes";
 
 function latencyWithMedian(medianMs: number): LatencyResult {
@@ -62,5 +62,21 @@ describe("gradeBufferbloat", () => {
       download: null,
       upload: null,
     });
+  });
+});
+
+describe("uploadLossLimited", () => {
+  it("flags an upload that left latency within 3% of idle", () => {
+    const flagged = (loadedMs: number) =>
+      uploadLossLimited({
+        idle: latencyWithMedian(200),
+        underUploadLoad: latencyWithMedian(loadedMs),
+      });
+    // A bottleneck queue at capacity adds latency; loss-limited senders leave it empty.
+    expect(flagged(205.9)).toBe(true);
+    expect(flagged(206)).toBe(false);
+    expect(
+      uploadLossLimited({ idle: latencyWithMedian(20), underUploadLoad: null }),
+    ).toBe(false);
   });
 });

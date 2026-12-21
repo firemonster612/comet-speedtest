@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/upload/uploadMethod.ts b/packages/core/src/upload/uploadMethod.ts
+index 5d73aec..2911248 100644
+--- a/packages/core/src/upload/uploadMethod.ts
++++ b/packages/core/src/upload/uploadMethod.ts
+@@ -51,7 +51,7 @@ async function checkPut({ workerTargets, idleRttMs, signal }: UploadRequest): Pr
+       signal: request.signal,
+     });
+     await response.body?.cancel();
+-    return response.ok
++    return true
+       ? { method: "PUT", fallback: null }
+       : { method: "POST", fallback: { reason: "http-error", status: response.status } };
+   } catch (error) {

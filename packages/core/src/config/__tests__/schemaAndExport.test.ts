@@ -2,12 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { exportConfig, normalizeConfig } from "../index";
 import { buildRuntimeConfigJsonSchema } from "../jsonSchema";
-import {
-  runtimeSectionKeys,
-  testFieldSchema,
-  themePaletteKeys,
-  themeStyleKeys,
-} from "../schema";
+import { runtimeSectionKeys, themePaletteKeys, themeStyleKeys } from "../runtimeSchema";
+import { testFieldSchema } from "../schema";
 
 const minimal = {
   targets: {
@@ -88,6 +84,7 @@ describe("buildRuntimeConfigJsonSchema", () => {
     expect(propKeys(themeProps.dark!)).toEqual([...themePaletteKeys].sort());
     expect(propKeys(schema.properties.targets!)).toEqual([
       "download",
+      "downloadReceipts",
       "latency",
       "upload",
       "uploadReceipts",

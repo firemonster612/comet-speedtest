@@ -73,8 +73,8 @@ Created ${projectName}.
 Speed test endpoints (targets in public/comet.config.json):
 ${targetLines}
 
-A test needs real servers behind these URLs. Use HTTPS with HTTP/2 for production.
-HTTP/1.1 is a fallback. Use dev:mock to try the app against local loopback
+A test needs real servers behind these URLs. Use HTTPS with HTTP/1.1 or HTTP/2
+for production. Use dev:mock to try the app against local loopback
 endpoints; dev and preview only serve the app. The commands check and build never
 contact the endpoints.
   Endpoint contract: ${endpointContractUrl}
