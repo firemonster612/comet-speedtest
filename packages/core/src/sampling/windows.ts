@@ -62,6 +62,14 @@ export class ArrivalRate {
     return this.rate(true);
   }
 
+  /** The rate from the first measured reading to the last, no edge moved. */
+  get plainBitsPerSecond(): number | null {
+    const first = this.readings[this.first];
+    const last = this.readings.at(-1)!;
+    if (!first || last.at <= first.at) return null;
+    return bitsPerSecond(last.bytes - first.bytes, last.at - first.at);
+  }
+
   /**
    * The rate to the last reading, for a run the time budget cut short: only
    * the start moves, so a clipped rate cycle still counts whole.

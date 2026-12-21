@@ -9,13 +9,13 @@ import { finalBitsPerSecond } from "./windows";
  * Bins compared for variation hold at least this much. On a slow line a bin
  * holds a few dozen packets, and one held back for a resend swings it by half.
  */
-const BLOCK_BYTES = 250_000;
+export const BLOCK_BYTES = 250_000;
 /** Warmup blocks also span at least this long. */
 const WARMUP_BLOCK_MS = 700;
 /** Over this long, the measured mean's movement tells a slow change. */
 export const SETTLE_MS = 3000;
 /** Movement allowed beyond this many standard errors of a block. */
-const SETTLE_ERRORS = 2;
+const SETTLE_ERRORS = 3;
 
 interface Block {
   endedAtMs: number;

@@ -8,7 +8,7 @@ import type {
 } from "../results/resultTypes";
 import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
-import { moving, SETTLE_MS, warmupLevel } from "./variation";
+import { BLOCK_BYTES, moving, SETTLE_MS, warmupLevel } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 /**
@@ -214,9 +214,20 @@ export class MeasurementRun {
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
-    const rate = clipped
-      ? this.serverRate.clippedBitsPerSecond
-      : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+    // A slow upload's bins hold a few dozen packets each, so moving the window's
+    // ends to the reading furthest ahead chases lumps (+17% at 0.5 Mbit/s):
+    // under one block a bin, its receipts count across the whole window.
+    const plain =
+      this.server && this.phase === "upload"
+        ? this.serverRate.plainBitsPerSecond
+        : null;
+    const sparse =
+      plain !== null && (plain * this.sampling.intervalMs) / 8000 < BLOCK_BYTES;
+    const rate = sparse
+      ? plain
+      : clipped
+        ? this.serverRate.clippedBitsPerSecond
+        : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond:
         rate ??

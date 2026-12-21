@@ -28,6 +28,7 @@ async function measure({
   registered = 2,
   freezeAfter,
   transport = "xhr-chunked",
+  scale = 1,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -48,6 +49,8 @@ async function measure({
   /** From this poll on, the server repeats this poll's reading while time moves on. */
   freezeAfter?: number;
   transport?: "xhr-chunked" | "fetch-stream";
+  /** Multiplies receipt bytes: 1 is 10 kbit/s, 1000 is 10 Mbit/s. */
+  scale?: number;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -94,7 +97,7 @@ async function measure({
     }
     const reading = Math.min(polls, freezeAfter ?? Infinity);
     const serverMs = 50_000 + reading * 240;
-    const bytes = reading * 300 - (reading === holdAt ? 250 : 0);
+    const bytes = (reading * 300 - (reading === holdAt ? 250 : 0)) * scale;
     return Response.json({
       bytes: bytes + lead,
       minRttMs,
@@ -381,10 +384,17 @@ it("counts downloads from receipts, and only in-order counts move the window end
   // A short read as the window opens: upload receipts count in-order bytes,
   // so the window start moves past it. Download receipts include SACKed data,
   // so a short read is real and the window keeps its first reading.
-  const upload = await measure({ holdAt: 13 });
+  const upload = await measure({ holdAt: 13, scale: 1000 });
   const held = await measure({ phase: "download", idleRttMs: 40, holdAt: 13 });
-  expect(upload.ok && upload.result.upload?.bitsPerSecond).toBe(10000);
+  expect(upload.ok && upload.result.upload?.bitsPerSecond).toBe(10_000_000);
   expect(held.ok && held.result.download?.bitsPerSecond).toBeGreaterThan(10000);
+});
+
+it("counts a slow upload across its whole window, moving no edge to a lump", async () => {
+  // At 10 kbit/s a bin holds far less than one block, so the short read at the
+  // window start stays the start, as it would on a download.
+  const slow = await measure({ holdAt: 13 });
+  expect(slow.ok && slow.result.upload?.bitsPerSecond).toBeGreaterThan(10000);
 });
 
 it("falls back to browser download counts with a reason", async () => {
