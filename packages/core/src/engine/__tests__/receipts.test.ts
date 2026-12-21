@@ -263,9 +263,9 @@ it("doesn't retry a streaming upload over XHR when only its receipts failed", as
 });
 
 it("keeps an upload's measured server bins when its receipts stop", async () => {
-  expect(await measure({ errors: [17, 18, 19] })).toMatchObject({
+  expect(await measure({ errors: [15, 16, 17] })).toMatchObject({
     ok: true,
-    polls: 19,
+    polls: 17,
     result: { diagnostics: { uploadCounting: "server", uploadCountingFallback: null } },
   });
 });

@@ -23,10 +23,10 @@ function measure(bytes: number[], warmup = ramp) {
   return { reason: run.stopReason, ...run.finish().throughput };
 }
 
-it("stops 4 s after the ramp once three estimates agree, excluding the ramp in warmup", () => {
-  expect(measure([100, 100, 100, 100, 500])).toMatchObject({
+it("stops at 4.5 s after three stable estimates, excluding the ramp in warmup", () => {
+  expect(measure([100, 100, 100, 500])).toMatchObject({
     reason: "stable",
-    durationMs: 5000,
+    durationMs: 4500,
     bitsPerSecond: 1_600_000,
   });
 });

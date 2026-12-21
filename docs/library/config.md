@@ -605,9 +605,9 @@ Comet widens bins to at least twice the idle RTT. For the stability check
 it rounds warmup up to whole bins, then requires at least ten idle RTTs
 of measurement. The sampling cap extends to fit thirty round trips after
 warmup when the configured cap leaves room, within the 12 s phase limit.
-A stable stop needs 4 s of transfer after the first second (or two bins),
-longer than one step of a satellite line's rate cycle, so the earliest
-stable stop at the defaults is 5 seconds after the first payload byte.
+A stable stop needs 3.5 s of transfer after the first second (or two bins),
+a little longer than one step of a satellite line's rate cycle. The earliest
+stable stop at the defaults stays 4.5 seconds after the first payload byte.
 A stable stop also requires the population standard deviation of the
 measured bin rates to be at most 5% of their mean, and warmup after that
 first second within 10% of the measured rate.

@@ -21,8 +21,12 @@ export function holdbackSpanMs(idleRttMs: number): number {
   return Math.max(500, Math.ceil(3 * idleRttMs));
 }
 
-/** Satellite lines hold one rate for a few seconds at a time. */
-const steadySpanMs = 4000;
+/**
+ * Satellite lines hold one rate for about 3 s at a time. After the ramp, a
+ * stable stop sees a little more than that: 4.5 s from the first byte at the
+ * defaults, when three measured bins can agree anyway.
+ */
+const steadySpanMs = 3500;
 /** Warmup this far from the measured rate rules out a stable stop. */
 const unstableGap = 0.1;
 // At the normal end, a phase runs on while its measured mean still moves more
