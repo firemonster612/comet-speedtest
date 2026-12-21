@@ -91,8 +91,8 @@ describe("runWorkerPhase", () => {
   });
 
   it.each([
-    { firstByteMs: 3500, idleRttMs: 200, durationMs: 8000, measuredWindowCount: 10 },
-    { firstByteMs: 1200, idleRttMs: 600, durationMs: 9600, measuredWindowCount: 5 },
+    { firstByteMs: 3500, idleRttMs: 200, durationMs: 8500, measuredWindowCount: 11 },
+    { firstByteMs: 1200, idleRttMs: 600, durationMs: 10800, measuredWindowCount: 6 },
     { firstByteMs: 10000, idleRttMs: 600, durationMs: 2000, measuredWindowCount: 0 },
   ])(
     "counts from payload at $firstByteMs ms, bounded by 12 s from phase start",

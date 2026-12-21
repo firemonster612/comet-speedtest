@@ -80,11 +80,15 @@ it("requires a measured idle RTT below 100 ms for a 40% upload spread", () => {
   expect(measure(rates, 99).upload?.varied).toBe(true);
 });
 
-it("includes the 15% download and 20% upload thresholds", () => {
-  const { download, upload } = measure([90, 100, 108.75]);
-  expect(download?.varied).toBe(true);
-  expect(upload?.varied).toBe(false);
-  expect(measure([90, 100, 115]).upload?.varied).toBe(true);
+it("includes the 15% threshold in both directions", () => {
+  expect(measure([90, 100, 108.75])).toMatchObject({
+    download: { varied: true },
+    upload: { varied: true },
+  });
+  expect(measure([90, 100, 108.7])).toMatchObject({
+    download: { varied: false },
+    upload: { varied: false },
+  });
 });
 
 it("stores no range without measured bins", () => {

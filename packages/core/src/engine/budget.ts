@@ -10,9 +10,13 @@ export function budgetDeadlines(
   idle: number | null | undefined,
   phaseCount: number,
 ) {
+  // Without an idle RTT there is no budget, and no phase runs past its cap.
   if (idle == null) {
-    const none = { download: Infinity, upload: Infinity };
-    return { ...none, extended: none };
+    return {
+      download: Infinity,
+      upload: Infinity,
+      extended: { download: -Infinity, upload: -Infinity },
+    };
   }
   const extra =
     150 * Math.min(30, Math.max(0, idle - 50)) + 40 * Math.max(0, idle - 80);

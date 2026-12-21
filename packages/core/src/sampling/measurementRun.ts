@@ -8,7 +8,7 @@ import type {
 } from "../results/resultTypes";
 import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
-import { settled, slowVariation, warmupLevel } from "./variation";
+import { moving, warmupLevel } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 /**
@@ -140,25 +140,31 @@ export class MeasurementRun {
   }
 
   /**
-   * At the normal end of the phase: run on if the rate changed more slowly
-   * than the measured window can average. Returns whether the phase extended.
+   * At the normal end of the phase: run on while the measured mean still moves,
+   * unless the rate has fallen since warmup (it settles on its own). Returns
+   * whether the phase is extended.
    */
   extend(at: number): boolean {
     const samples = this.samples();
-    // A line that rose since warmup changed; one that fell may be a policer
-    // ending its burst, which the measured bins already exclude.
-    if (
-      this.extendedAt === null &&
-      (warmupLevel(samples, this.rampMs) === "below" ||
-        slowVariation(samples, this.rampMs))
-    )
-      this.extendedAt = at;
+    const declining = this.falling && warmupLevel(samples, this.rampMs) === "above";
+    if (this.extendedAt === null && !declining && moving(samples)) this.extendedAt = at;
     return this.extendedAt !== null;
   }
 
-  /** An extended phase may end: its mean stopped moving. */
+  /** An extended phase may end: its measured mean stopped moving. */
   get settled(): boolean {
-    return this.extendedAt !== null && settled(this.samples(), this.extendedAt);
+    return this.extendedAt !== null && !moving(this.samples());
+  }
+
+  /**
+   * Upload receipts didn't cover the phase. A browser upload count includes
+   * bytes still in socket buffers, many times what arrived on a slow line, so
+   * keep the measured server bins if there are two. Returns whether the run
+   * counts on the server.
+   */
+  keepReceipts(): boolean {
+    if (this.receipts.filter((bin) => !bin.warmup).length >= 2) this.server = true;
+    return this.server;
   }
 
   /**

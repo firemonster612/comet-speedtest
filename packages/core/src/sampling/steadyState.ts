@@ -2,8 +2,9 @@ import type { NormalizedSamplingConfig } from "../config";
 import type { SpeedSample } from "../results/resultTypes";
 import { finalBitsPerSecond } from "./windows";
 
-// Short bins can alternate between one burst and two on long paths.
-// Leave room for ten round trips after the last whole warmup bin.
+// Short bins can alternate between one burst and two on long paths. Measure
+// at least ten round trips after the last whole warmup bin, and allow thirty:
+// a 300 ms upload takes seconds to fill the line and sends 3 s requests.
 export function samplingForPath(
   config: NormalizedSamplingConfig,
   idleRttMs: number,
@@ -16,7 +17,9 @@ export function samplingForPath(
     intervalMs,
     minMeasuredMs: Math.max(config.minMeasuredMs, tenRtts),
     capMs:
-      warmup < config.capMs ? Math.max(config.capMs, warmup + tenRtts) : config.capMs,
+      warmup < config.capMs
+        ? Math.max(config.capMs, warmup + 3 * tenRtts)
+        : config.capMs,
   };
 }
 

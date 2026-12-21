@@ -18,7 +18,7 @@ export function variability(
         const bytes = (averageBitsPerSecond * durationMs) / 8000;
         return { startedAtMs, endedAtMs, durationMs, bytes };
       }),
-  ).map((block) => block.bitsPerSecond);
+  ).map((block) => (block.bytes * 8000) / block.durationMs);
   const variation = rateVariability(rates);
   sortNumbersInPlace(rates);
   // No measured bins leave no range: null, which analytics cannot read as 0.
@@ -30,8 +30,7 @@ export function variability(
   // On long paths, upload request cycles can vary even on a steady line.
   const varied =
     rates.length >= 3 &&
-    (direction === "download"
-      ? spread >= 0.15
-      : spread >= 0.2 && idle?.medianMs != null && idle.medianMs < 100);
+    spread >= 0.15 &&
+    (direction === "download" || (idle?.medianMs != null && idle.medianMs < 100));
   return { ...variation, low, high, varied };
 }

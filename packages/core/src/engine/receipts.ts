@@ -130,11 +130,15 @@ export class Receipts {
       }
       if (this.failed) return;
       next = performance.now() + pollMs;
+      // Aborting a poll closes its HTTP/1.1 connection, and on a slow line the
+      // next one waits for a handshake through the full queue. So a poll runs
+      // until the first-receipt deadline, then for three timeouts, when it
+      // fails as three timed-out polls would.
       const request = composeAbortSignal({
         signal,
         timeoutMs: this.latest
-          ? pollTimeout
-          : Math.min(pollTimeout, Math.ceil(this.deadline - performance.now())),
+          ? 3 * pollTimeout
+          : Math.ceil(this.deadline - performance.now()),
       });
       let response: Response | undefined;
       // The server registers a download before it responds, so this many
@@ -198,7 +202,7 @@ export class Receipts {
         // The server returns 404 until it counts the first byte.
         // During startup only the deadline can disable receipts.
         if (!this.latest || signal.aborted) continue;
-        this.errors++;
+        this.errors = request.signal.aborted ? 3 : this.errors + 1;
         if (this.failed) {
           this.failure = pollFailure(
             response,

@@ -100,9 +100,11 @@ export async function runWorkerPhase(
   );
   // Server counting is used only where the proxy guard can verify it; an
   // unmeasured idle RTT cannot be verified (docs/library/core.md, Counting).
+  // The median decides: jitter drags the minimum of a 45 ms path below 36 ms.
   const minimum = progress.proxy?.browserMinRttMs;
   const shortPath =
-    options.phase === "download" && (minimum == null || minimum < SHORT_PATH_MS);
+    options.phase === "download" &&
+    (minimum == null || options.idleRttMs < SHORT_PATH_MS);
   const receipts =
     endpoint && !shortPath
       ? new Receipts(
@@ -343,6 +345,18 @@ export async function runWorkerPhase(
     loadedLatency.stop("phase complete");
   }
   if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
+  // A byte limit only ends a fast upload early, where browser counts hold.
+  if (
+    receipts &&
+    options.phase === "upload" &&
+    !dataLimit.reached &&
+    !run.keepReceipts()
+  ) {
+    const { reason } = receipts.fallback();
+    thrown ??= new Error(
+      `Couldn't measure the upload: the server's counts of received bytes stopped (${reason}), and browser counts include bytes still waiting to be sent.`,
+    );
+  }
 
   const completed = {
     phase: options.phase,
