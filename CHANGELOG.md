@@ -7,7 +7,7 @@
 - Latency under load now shows long queues. Probes that got no answer within 2.5 s were left out, so the worst lines could look fine. They now count as 2.5 s. Probes from warmup no longer count.
 - Bufferbloat grades follow the Waveform scale: C runs to 200 ms of added latency and D to 400 ms, instead of 100 and 200. The C, D and F grades were about twice as strict as the scale they were meant to match.
 - Most uploads between about 0.2 and 0.35 Mbit/s get a reading instead of "Couldn't measure on this connection.", in a test of up to 28 s.
-- A line that drops out just as a phase would end no longer reads the first bytes after the gap as its speed.
+- A line that drops out just as a browser-counted phase would end no longer reads the first bytes after the gap as its speed.
 - Quality scores move smoothly instead of jumping at thresholds. Scores change by a few points.
 
 ### Accuracy on the test farm

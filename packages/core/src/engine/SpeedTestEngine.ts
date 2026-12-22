@@ -167,21 +167,21 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       const request = (phase: ThroughputPhase): PhaseRequest => {
         const transport = diagnostics.actualTransports[phase];
         if (!transport) throw transportMissingError(phase);
+        const workerTargets = planWorkers(
+          this.config,
+          diagnostics,
+          phase,
+          targets,
+          idle ?? 0,
+          downloadResult,
+        );
         return {
           phase,
           config: this.config,
           runId,
           signal,
           uploadTransport: transport,
-          workerTargets: planWorkers(
-            this.config,
-            diagnostics,
-            phase,
-            targets[phase],
-            idle ?? 0,
-            downloadResult,
-            targets.latency,
-          ),
+          workerTargets,
           loadedLatency: canProbe(diagnostics, phase, targets.latency),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,

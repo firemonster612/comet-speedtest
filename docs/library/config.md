@@ -434,7 +434,7 @@ missing or probes are disabled on HTTPS.
   eight full packets per connection (2 MiB per connection after a download
   of 2 Gbit/s or more), with the same minimum and at most 24 HTTP/1.1
   connections. XHR upload requests start at 64 KiB. Without upload receipts they
-  start at 16 KiB below 200 ms of idle RTT, so a slow line answers enough of them to
+  start at 16 KiB below 200 ms of known idle RTT, so a slow line answers enough of them to
   count. From 200 ms they last thirty round trips instead of ten, so connections
   idle less.
 - HTTP/2 and HTTP/3 multiplex workers on one connection per origin. A single
@@ -671,8 +671,10 @@ reach 250 kB. Most uploads from about 0.2 Mbit/s get a reading that way.
 At its normal end (the cap or the time budget) a phase runs on while its running
 mean still moves by more than 2% (and more than bin-to-bin noise explains) over
 the last 3 seconds, and stops once it holds, or once the line went silent for
-3 seconds. It also runs on if the line is silent just then, to tell a dropout from
-a dead line (an upload at 100 ms idle RTT or more only after a changing download). On a changing line that hasn't both
+3 seconds. A phase counted in the browser also runs on if the line is
+silent just then, to tell a dropout from a dead line (an upload at 100 ms idle RTT or
+more only after a changing download). One counted on the server keeps the rate the
+line had. On a changing line that hasn't both
 risen and fallen yet, it runs on for at least 3 seconds. A change that first
 shows in the last bin comes too late for that. A decline without a
 queue doesn't extend, unless the line dropped out in between. Such a download reports no more than its latest level, the

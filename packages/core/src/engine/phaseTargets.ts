@@ -76,12 +76,14 @@ const socketWindowBytes = 2 * 1024 * 1024;
 // packets each overflowed the queue for seconds and stalled receipt polls.
 const minSocketWindowBytes = 8 * 1500;
 
-// HTTP/1.1 browsers open at most six sockets per origin. Others multiplex one.
+/** HTTP/1.1 browsers open at most this many sockets per origin. */
+export const httpSockets = 6;
+// Other protocols multiplex one.
 // An origin that also answers latency probes or receipts keeps two free for
 // them: behind busy sockets, a probe times the wait for one.
 function sockets(plan: Connection, probed: string[]): number {
   if (plan.protocol !== "http/1.1") return 1;
-  return probed.includes(plan.origin) ? 4 : 6;
+  return probed.includes(plan.origin) ? httpSockets - 2 : httpSockets;
 }
 
 // Keep cycling ordered URLs after the connection budget runs out. The
@@ -185,10 +187,9 @@ export function planWorkers(
   config: NormalizedSpeedTestConfig,
   diagnostics: SpeedTestDiagnostics,
   phase: ThroughputPhase,
-  urls: string[],
+  targets: Record<ThroughputPhase, string[]> & { latency: string },
   idleRttMs: number,
   download: Pick<ThroughputPhaseResult, "throughput" | "unmeasured"> | null,
-  latencyTarget: string,
 ): string[] {
   // A rough rate will do, but not what trickled in after a stall. 0 is unknown.
   const downloadBitsPerSecond =
@@ -204,7 +205,7 @@ export function planWorkers(
   const probed =
     workers === undefined
       ? [
-          ...(probesLatency ? [latencyTarget] : []),
+          ...(probesLatency ? [targets.latency] : []),
           ...(receipts ? [receipts] : []),
         ].map(origin)
       : [];
@@ -226,7 +227,7 @@ export function planWorkers(
       ? 0
       : (workers ??
         Math.min(maxWorkers, Math.max(minimumDefaultWorkers, plans.length, forPath)));
-  const workerTargets = assignWorkers(urls, count, plans, probed);
+  const workerTargets = assignWorkers(targets[phase], count, plans, probed);
   diagnostics.connections[phase] = plans.filter((plan) => plan.connections > 0);
   diagnostics.workersRequested[phase] = count;
   return workerTargets;

@@ -10,7 +10,8 @@ import type { WorkerStartup } from "./workerStartup";
  * The smallest upload request. Each one's headers take line capacity that no
  * count includes: 16 KiB requests read a 4 Mbit/s upload 3% low. Without
  * receipts a slow upload counts by answered requests, and needs them that small
- * to get enough answers.
+ * to get enough answers. With an unknown RTT, a long path would never grow from
+ * there.
  */
 const COUNTED_BYTES = 64 * 1024;
 const ANSWERED_BYTES = 16 * 1024;
@@ -29,7 +30,9 @@ export async function startWorkers(
     options.phase === "upload" && options.uploadTransport === "xhr-chunked"
       ? makeUploadBodies(
           options.config.test.upload.fallbackChunkSizeBytes,
-          options.config.targets.uploadReceipts ? COUNTED_BYTES : ANSWERED_BYTES,
+          options.config.targets.uploadReceipts || options.idleRttMs === 0
+            ? COUNTED_BYTES
+            : ANSWERED_BYTES,
         )
       : undefined;
   for (let worker = from; worker < to; worker++) {

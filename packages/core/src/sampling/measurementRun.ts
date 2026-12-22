@@ -86,7 +86,7 @@ export class MeasurementRun {
     this.clientBytes += event.bytes;
     if (event.bytes > 0) {
       this.clientAt = event.at;
-      this.uploads.sent(event.workerId);
+      if (this.phase === "upload") this.uploads.sent(event.workerId);
     }
     const warm = this.startedAt + this.sampling.warmupMs;
     const from = Math.max(this.workerStart, warm - this.boundarySpanMs);

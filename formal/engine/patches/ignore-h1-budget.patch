@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/engine/phaseTargets.ts b/packages/core/src/engine/phaseTargets.ts
 --- a/packages/core/src/engine/phaseTargets.ts
 +++ b/packages/core/src/engine/phaseTargets.ts
-@@ -81,7 +81,7 @@ const minSocketWindowBytes = 8 * 1500;
+@@ -83,7 +83,7 @@ export const httpSockets = 6;
  // them: behind busy sockets, a probe times the wait for one.
  function sockets(plan: Connection, probed: string[]): number {
    if (plan.protocol !== "http/1.1") return 1;
--  return probed.includes(plan.origin) ? 4 : 6;
+-  return probed.includes(plan.origin) ? httpSockets - 2 : httpSockets;
 +  return 1;
  }
  

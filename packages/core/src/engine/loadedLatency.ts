@@ -4,6 +4,7 @@ import { variationShows } from "../sampling/variation";
 import { createPreloadedWorker } from "../workers/createWorker";
 import type { WorkerPool } from "../workers/workerPool";
 import type { WorkerPhaseOptions } from "./phases";
+import { httpSockets } from "./phaseTargets";
 
 /**
  * Whether a phase probes latency: it's selected, and its planned workers leave a
@@ -17,7 +18,7 @@ export function canProbe(
 ): boolean {
   const { origin } = new URL(latencyTarget);
   const plan = connections[phase].find((candidate) => candidate.origin === origin);
-  const full = plan?.protocol === "http/1.1" && plan.connections >= 6;
+  const full = plan?.protocol === "http/1.1" && plan.connections >= httpSockets;
   return testSelection.loadedLatency[phase] && !full;
 }
 

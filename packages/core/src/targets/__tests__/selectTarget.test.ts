@@ -72,6 +72,23 @@ describe("selectTarget", () => {
     ]);
   });
 
+  it("fails when the caller aborts after a candidate's first answer", async () => {
+    const caller = new AbortController();
+    let requests = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      if (requests++ === 0) return new Response(null, { status: 204 });
+      caller.abort(new Error("caller aborted"));
+      throw caller.signal.reason;
+    });
+    await expect(
+      selectTarget({
+        targets: [{ id: "nyc", targets: { download: "/d", upload: "/u" } }],
+        fetch,
+        signal: caller.signal,
+      }),
+    ).rejects.toBeInstanceOf(TargetSelectionError);
+  });
+
   it("doesn't rank a candidate by how fast it refuses", async () => {
     vi.useFakeTimers();
     let requests = 0;

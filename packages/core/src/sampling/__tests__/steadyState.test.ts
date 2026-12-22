@@ -156,6 +156,12 @@ it("waits out a dropout at the phase's end instead of reporting the first bytes 
   expect(mbps).toBeGreaterThan(8);
 });
 
+it("doesn't take a dropout just before the phase's end for a decline", () => {
+  // 16 Mbit/s, then 14.4 with a gap of 1.5 s: the latest level alone reads 5.8.
+  const line = [20, ...seconds(100, 2.5), ...seconds(90, 2.5), 0, 0, 0];
+  expect(runLine([...line, ...seconds(90, 14)]).mbps).toBeGreaterThan(12);
+});
+
 it("reports the level a download fell to when it then dies while waited for", () => {
   const { seconds: ran, mbps } = runLine([
     20,
