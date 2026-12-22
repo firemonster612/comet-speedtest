@@ -598,7 +598,8 @@ fetch-stream again.
   the phase ended, judged on the counts in use then: a download whose final
   receipt check fails keeps the reason its server counts gave. When a
   `budget`, `trend` or `cap` result drops more than 10% between the first and last
-  thirds, the widget shows a single drop notice.
+  thirds, the widget shows a single drop notice. A direction marked `varied` has
+  its own note instead.
 - `budget` marks a phase shortened by the whole-test deadline. `longPath`
   is true above 50 ms median idle latency. On these paths the widget shows
   `content.longPathNote` only if the run exceeded 15 seconds.
