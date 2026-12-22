@@ -27,6 +27,7 @@ async function measure({
   endpoint = true,
   registered = 2,
   freezeAfter,
+  trickle,
   doubleAfter = Infinity,
   transport = "xhr-chunked",
   scale = phase === "upload" ? 100 : 1,
@@ -57,6 +58,8 @@ async function measure({
   registered?: number;
   /** From this poll on, the server repeats this poll's reading while time moves on. */
   freezeAfter?: number;
+  /** What still arrives after that, as a share of the rate before; the clock goes on too. */
+  trickle?: number;
   /** After this poll, the server's count grows twice as fast. */
   doubleAfter?: number;
   transport?: "xhr-chunked" | "fetch-stream";
@@ -132,8 +135,9 @@ async function measure({
       return Response.json({ uncounted: "shared-connection" }, { status: 409 });
     }
     const reading = Math.min(polls, freezeAfter ?? Infinity);
-    const serverMs = 50_000 + reading * 240;
-    const units = reading + Math.max(0, reading - doubleAfter);
+    const serverMs = 50_000 + (trickle ? polls : reading) * 240;
+    const units =
+      reading + Math.max(0, reading - doubleAfter) + (trickle ?? 0) * (polls - reading);
     const bytes = (units * 300 - (reading === holdAt ? 250 : 0)) * scale;
     return Response.json({
       bytes: bytes + lead,
@@ -384,6 +388,19 @@ it.each([
     });
   },
 );
+
+it("reports no upload when all but a trickle stops just after warmup", async () => {
+  // The reading that crosses out of warmup still carries the full rate.
+  expect(
+    await measure({ idleRttMs: 40, both: true, freezeAfter: 13, trickle: 0.007 }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      upload: null,
+      diagnostics: { unmeasured: { download: null, upload: "too-little-data" } },
+    },
+  });
+});
 
 it.each([
   [

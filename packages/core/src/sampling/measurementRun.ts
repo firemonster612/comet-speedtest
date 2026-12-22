@@ -13,8 +13,10 @@ import {
   latestLevel,
   lineChange,
   type LineEvidence,
+  mean,
   moving,
   SETTLE_MS,
+  stalled,
   warmupLevel,
 } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
@@ -49,14 +51,7 @@ const movingShare = 0.02;
  */
 const SLOW_BIN_MS = 500;
 
-/** Measured bins this far under warmup's rate carried stragglers of a stalled transfer. */
-const STALLED_SHARE = 0.01;
-
 const middle = (bin: SpeedSample) => (bin.startedAtMs + bin.endedAtMs) / 2;
-
-/** The mean rate of the bins, warmup or not. */
-const mean = (bins: readonly SpeedSample[]) =>
-  finalBitsPerSecond(bins.map((bin) => ({ ...bin, warmup: false })));
 
 export class MeasurementRun {
   private readonly collector: SampleCollector;
@@ -242,9 +237,15 @@ export class MeasurementRun {
     return !this.stepAhead || last - this.extendedAt >= SETTLE_MS;
   }
 
+  /** The bins a changing line's mean covers; a browser counts an upload's buffers filling in warmup. */
+  private changingBins(): SpeedSample[] {
+    const buffering = this.phase === "upload" && !this.server;
+    return this.lineSamples().filter((bin) => !(buffering && bin.warmup));
+  }
+
   private get moving(): boolean {
     const samples = this.change
-      ? this.lineSamples()
+      ? this.changingBins()
       : this.samples().filter((sample) => !sample.warmup);
     return moving(samples, movingShare);
   }
@@ -338,15 +339,8 @@ export class MeasurementRun {
     const samples = this.samples();
     const windows: SpeedWindow[] = buildWindows(this.phase, samples);
     const { change } = this;
-    // During warmup a browser counts an upload's socket buffers filling.
-    const buffering = this.phase === "upload" && !this.server;
-    const line = change
-      ? this.lineSamples().filter((bin) => !(buffering && bin.warmup))
-      : [];
+    const line = change ? this.changingBins() : [];
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
-    // A server reading taken after warmup can still end inside it.
-    const warmupEndsAt = this.startedAt + this.sampling.warmupMs;
-    const sinceWarmup = samples.filter((s) => s.endedAtMs > warmupEndsAt);
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
@@ -383,12 +377,14 @@ export class MeasurementRun {
       throughput,
       windows,
       measuredFromWarmup,
-      /** Nothing but stragglers since warmup: a stop in it, or every connection stalled. */
       stalled:
         this.stopReason !== "dataLimit" &&
         !measuredFromWarmup &&
-        Math.min(throughput.bitsPerSecond, finalBitsPerSecond(sinceWarmup)) <=
-          STALLED_SHARE * mean(samples.filter((s) => s.warmup)),
+        stalled(
+          samples,
+          this.startedAt + this.sampling.warmupMs,
+          throughput.bitsPerSecond,
+        ),
       /** Where the bins that show a changing line start. */
       lineFromMs: line[0]?.startedAtMs,
       stopReason: budget ? ("budget" as const) : this.stopReason,

@@ -22,6 +22,8 @@ const UPLOAD_FALL_GAP = 0.25;
  * or more.
  */
 const QUEUE_MS = 30;
+/** What arrives this far under warmup's rate are stragglers of a stalled transfer. */
+const STALLED_SHARE = 0.01;
 /** Over this long, the measured mean's movement tells a slow change. */
 export const SETTLE_MS = 3000;
 /** Movement allowed beyond this many standard errors of a block. */
@@ -63,6 +65,27 @@ export function blocks(
 }
 
 const rate = (block: Block) => (block.bytes * 8000) / block.durationMs;
+
+/** The mean rate of the bins, warmup or not. */
+export const mean = (bins: readonly SpeedSample[]) =>
+  finalBitsPerSecond(bins.map((bin) => ({ ...bin, warmup: false })));
+
+/**
+ * Whether nothing but stragglers arrived since warmup: a stop in it, or every
+ * connection stalled. A server reading taken after warmup can still end inside
+ * it, and one that crosses out of it still carries warmup's rate.
+ */
+export function stalled(
+  samples: readonly SpeedSample[],
+  warmupEndsAt: number,
+  bitsPerSecond: number,
+): boolean {
+  const late = samples.filter((sample) => sample.endedAtMs > warmupEndsAt);
+  const clear = late.filter((sample) => sample.startedAtMs >= warmupEndsAt);
+  const since = finalBitsPerSecond(clear.length > 0 ? clear : late);
+  const warmup = mean(samples.filter((sample) => sample.warmup));
+  return Math.min(bitsPerSecond, since) <= STALLED_SHARE * warmup;
+}
 
 /** Mean rate of the second half of the measured span; Infinity without one. */
 export function latestLevel(samples: readonly SpeedSample[]): number {

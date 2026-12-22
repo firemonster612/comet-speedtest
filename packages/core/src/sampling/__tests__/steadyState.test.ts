@@ -252,7 +252,9 @@ it("starts slow start at an upload's first receipt, not its first byte", () => {
 
 it("keeps socket buffers filling out of a browser-counted upload on a changing line", () => {
   const bins = [...seconds(300, 2), ...seconds(100, 14)];
-  expect(runLine(bins, { told: true }, "upload").mbps).toBeCloseTo(16, 1);
+  const { mbps, seconds: ran } = runLine(bins, { told: true }, "upload");
+  expect(mbps).toBeCloseTo(16, 1);
+  expect(ran).toBe(11.5);
 });
 
 it("runs a flat phase on when the other direction showed a change", () => {

@@ -18,6 +18,7 @@ let root: Root;
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -238,7 +239,6 @@ async function stopUpload(stopAtMs: number, downloadStallsMs = Infinity) {
       await vi.advanceTimersByTimeAsync(waitMs);
     });
   }
-  vi.useRealTimers();
   expect(widget.dataset.status).toBe("aborted");
   return (phase: string) => {
     const metric = widget.querySelector(`[data-comet-metric="${phase}"]`);
