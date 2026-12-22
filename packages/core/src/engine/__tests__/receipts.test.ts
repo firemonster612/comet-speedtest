@@ -403,6 +403,22 @@ it("reports no upload when all but a trickle stops just after warmup", async () 
 });
 
 it.each([
+  [40, false],
+  [90, true],
+])(
+  "an upload that rose while latency read %i ms is on a changing line: %s",
+  async (loadedMs, varied) => {
+    // At idle latency, loss holds it back, which says nothing about the line.
+    expect(
+      await measure({ idleRttMs: 40, loadedMs, scale: 1000, doubleAfter: 14 }),
+    ).toMatchObject({
+      ok: true,
+      result: { diagnostics: { variability: { upload: { varied } } } },
+    });
+  },
+);
+
+it.each([
   [
     "one report after warmup",
     { browserBytes: (at) => (at < 3000 || at === 4001 ? 1e4 : 0) },

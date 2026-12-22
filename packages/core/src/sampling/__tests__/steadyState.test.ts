@@ -142,10 +142,12 @@ function runLine(
   bins: number[],
   line: Partial<MeasurementRun["line"]> = {},
   phase: "download" | "upload" = "download",
+  workerStart = -Infinity,
 ) {
   let now = 0;
   const run = new MeasurementRun(phase, sampling, true, () => now);
   run.line = { ...run.line, ...line };
+  run.workerStart = workerStart;
   for (const count of bins) {
     now += 500;
     run.record({ workerId: "w", bytes: count * 10_000, at: now });
@@ -186,6 +188,19 @@ it("reports the rate a shaper settles at once its burst ends, though its queue f
 it("reports the settled rate though the shaper's burst outlasted warmup", () => {
   const bins = [20, ...seconds(250, 3.5), ...seconds(100, 20)];
   expect(runLine(bins, { queueMs: 55 }).mbps).toBeCloseTo(16, 1);
+  // After a download that changed, the fall may be a step: the mean covers it.
+  expect(runLine(bins, { queueMs: 55, told: true }).mbps).toBeGreaterThan(18);
+});
+
+it("runs past a gradual fall that fills a queue, to the rate it settles at", () => {
+  const slope = Array.from({ length: 12 }, (_, i) => 240 - 10 * i);
+  const bins = [20, ...seconds(250, 1.5), ...slope, ...seconds(125, 14)];
+  expect(runLine(bins, { queueMs: 55 }).mbps).toBeCloseTo(20, 1);
+});
+
+it("doesn't take a worker that joins late for a rise", () => {
+  const bins = [20, ...seconds(50, 2), ...seconds(100, 14)];
+  expect(runLine(bins, {}, "download", 2500).changing).toBe(false);
 });
 
 it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
@@ -242,6 +257,16 @@ it("measures slow start in time when receipts merge a long path's bins", () => {
 it("sees a rise that a longer minimum measuring time covers", () => {
   const rises = [8, 8, 8, 8, 8, 8, ...seconds(16, 5)];
   expect(serverBins("download", 20, rises, 500, 0, 4000)).toBe(true);
+});
+
+it("gives slow start ten round trips", () => {
+  const climb = [5, 15, 30, 45, 60, 60, 60, 60, 60, 60];
+  expect(serverBins("download", 200, climb, 500)).toBe(false);
+});
+
+it("doesn't take a slow upload's lumps for a change", () => {
+  const lumps = [2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3];
+  expect(serverBins("upload", 20, lumps, 500)).toBe(false);
 });
 
 it("starts slow start at an upload's first receipt, not its first byte", () => {

@@ -448,6 +448,8 @@ if (unmeasured.upload) {
   `downloadCountingFallback` or `uploadCountingFallback` says what happened.
 - `too-little-data`: the server counted under 250 kB in all, or every connection
   stalled and next to nothing (under 1% of the warmup rate) arrived after warmup.
+  Stopping the test during a phase's warmup gives that phase this reason too:
+  ignore it for `error.phase` when `error.code` is `"aborted"`.
 
 A run in which no selected direction could be measured fails with the last
 one's code, `upload-failed` or `download-failed`. Its `partial.diagnostics`

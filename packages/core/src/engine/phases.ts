@@ -364,8 +364,8 @@ export async function runWorkerPhase(
       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,
     );
   }
-  // Only here can an unmeasured phase end the run: a failed transfer keeps its own
-  // error, and a failed stream its XHR retry.
+  // Judged last: a failed transfer keeps its own error, and a failed stream its
+  // XHR retry.
   const result = buildThroughputPhaseResult({
     ...completed,
     dataLimit,
