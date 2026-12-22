@@ -35,6 +35,8 @@ async function measure({
   uncountedAt,
   resent,
   both = false,
+  maxDurationMs,
+  stopAt,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -76,6 +78,9 @@ async function measure({
   resent?: number;
   /** Also run the other direction, at 6.4 Mbit/s in browser counts, without receipts. */
   both?: boolean;
+  maxDurationMs?: number;
+  /** When the user stops the test. */
+  stopAt?: number;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -204,7 +209,11 @@ async function measure({
           ],
           loadedLatency: false,
         },
-        download: { workers: 2, maxBytes: maxBytes ?? null },
+        download: {
+          workers: 2,
+          maxBytes: maxBytes ?? null,
+          maxDurationMs: maxDurationMs ?? null,
+        },
         upload: { workers: 2, transport, maxBytes: maxBytes ?? null },
         latency: { idleRequests: idleSamples?.length ?? 1, reachabilityCheck: false },
       },
@@ -223,6 +232,7 @@ async function measure({
   const times: number[] = [];
   engine.on("sample", ({ sample }) => times.push(sample.endedAtMs));
   const run = engine.run();
+  if (stopAt) setTimeout(() => engine.stop(), stopAt);
   await vi.runAllTimersAsync();
   const result = await run;
   expect(peak).toBeLessThanOrEqual(1);
@@ -354,22 +364,47 @@ it.each([
   },
 );
 
-it("reports no download on a slow line from one report after warmup", async () => {
-  // The server can't count it, and 10 kB from each worker spans no time.
-  expect(
-    await measure({
-      phase: "download",
-      idleRttMs: 40,
-      uncountedAt: 1,
-      browserBytes: (at) => (at < 3000 || at === 4001 ? 10_000 : 0),
-      both: true,
-    }),
-  ).toMatchObject({
-    ok: true,
-    result: {
-      download: null,
-      diagnostics: { unmeasured: { download: "no-reliable-count" } },
+it.each([
+  [
+    "one report after warmup",
+    { browserBytes: (at) => (at < 3000 || at === 4001 ? 1e4 : 0) },
+  ],
+  [
+    "two reports that arrive faster than the line",
+    {
+      browserBytes: (at) => (at < 3000 ? 1e5 : at === 4001 || at === 4501 ? 1.5e5 : 0),
     },
+  ],
+  ["a cap inside warmup", { browserBytes: 1e4, maxDurationMs: 2500 }],
+] satisfies [string, Parameters<typeof measure>[0]][])(
+  "reports no browser-counted download on a slow line: %s",
+  async (_, options) => {
+    expect(
+      await measure({
+        phase: "download",
+        idleRttMs: 40,
+        uncountedAt: 1,
+        both: true,
+        ...options,
+      }),
+    ).toMatchObject({
+      ok: true,
+      result: {
+        download: null,
+        diagnostics: { unmeasured: { download: "no-reliable-count" } },
+      },
+    });
+  },
+);
+
+it("keeps a slow upload's browser count out of a stopped test", async () => {
+  // Socket buffers take 100 Mbit/s while no request is answered.
+  expect(
+    await measure({ sinkMs: 30_000, idleRttMs: 20, browserBytes: 3e6, stopAt: 4500 }),
+  ).toMatchObject({
+    ok: false,
+    error: { code: "aborted" },
+    partial: { completedPhases: { upload: null } },
   });
 });
 

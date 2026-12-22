@@ -483,7 +483,7 @@ pool was stopped and nothing is left pending or alive at the end.
 ### What isn't proved
 
 - That the TypeScript refines the spec in general: trace validation checks the
-  72 recorded scenarios against a `Worker` stand-in, not real browser workers.
+  17 recorded scenarios against a `Worker` stand-in, not real browser workers.
 - `runWorkerPhase` itself: the order of create and start calls is an assumption
   taken from it, not checked.
 - The real Blob URL path (`inlineBlobUrl`) beyond whether
@@ -640,7 +640,7 @@ copy and requires the spec to reject the named scenario's trace.
 ### What isn't proved
 
 - That the TypeScript refines the spec in general. Trace validation checks the
-  72 recorded scenarios, not every execution.
+  17 recorded scenarios, not every execution.
 - The engine itself: the spec assumes the engine check's guarantees.
 - `options.signal`, an invalid phase selection, `window`, `phase-start` and
   `phase-complete` events, and sample values. Unit tests cover them.

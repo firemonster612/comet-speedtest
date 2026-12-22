@@ -347,6 +347,7 @@ export async function runWorkerPhase(
     throughputErrors,
     loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
     httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
+    unmeasured: receipts?.unmeasured(dataLimit.reached),
   };
   if (options.signal.aborted) {
     throw new PartialThroughputPhaseError(
@@ -363,13 +364,12 @@ export async function runWorkerPhase(
       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,
     );
   }
-  // Only a transfer that otherwise worked can be unmeasured: a failed one keeps
-  // its own error, and a failed stream its XHR retry.
+  // Only here can an unmeasured phase end the run: a failed transfer keeps its own
+  // error, and a failed stream its XHR retry.
   const result = buildThroughputPhaseResult({
     ...completed,
     dataLimit,
     budgetReached,
-    unmeasured: receipts?.unmeasured(dataLimit.reached),
   });
   if (receipts) receipts.annotate(result, progress.startedAt);
   else if (options.phase === "download") {

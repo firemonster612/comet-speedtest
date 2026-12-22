@@ -93,7 +93,7 @@ export function buildThroughputPhaseResult(input: {
     input.throughputErrors,
   );
   if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
-  const unmeasured = input.unmeasured ?? (stalled ? "too-little-data" : null);
+  const unmeasured = stalled ? "too-little-data" : (input.unmeasured ?? null);
   return {
     unmeasured,
     stopReason,
