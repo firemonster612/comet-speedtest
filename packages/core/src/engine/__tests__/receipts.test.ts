@@ -158,18 +158,18 @@ async function measure({
       onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
       postMessage(command: WorkerCommand) {
         if (command.type === "start-loaded-latency") {
-          const data = {
-            ...command.job,
-            type: "latency",
-            latencyMs: loadedMs,
-            ok: true,
-          };
+          const { workerId } = command.job;
           for (let at = 1; at < 8000; at += 750) {
+            const data = {
+              type: "latency",
+              phase,
+              workerId,
+              latencyMs: loadedMs,
+              at,
+              ok: true,
+            };
             setTimeout(
-              () =>
-                this.onmessage?.({
-                  data: { ...data, at },
-                } as MessageEvent<WorkerEvent>),
+              () => this.onmessage?.({ data } as MessageEvent<WorkerEvent>),
               at,
             );
           }
