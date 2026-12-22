@@ -274,6 +274,50 @@ it("doesn't take a pause of 10 ms before a short cap for silence", () => {
   expect(run.finish().throughput.bitsPerSecond).toBeCloseTo(16e6, -6);
 });
 
+it("doesn't take a pause for a steady line's end", () => {
+  // Steady until 4 s, a pause of one bin, then four times as fast.
+  const bins = [...seconds(100, 4), 0, ...seconds(400, 14)];
+  let now = 0;
+  const run = new MeasurementRun(
+    "download",
+    { ...sampling, warmupMs: 1000 },
+    true,
+    () => now,
+  );
+  for (const count of bins.slice(0, 9)) {
+    now += 500;
+    run.record({ workerId: "w", bytes: count * 10_000, at: now });
+    run.sample(now);
+  }
+  expect(run.stopReason).toBe(null);
+});
+
+it("leaves the silence before a stray packet out of a fast upload's receipts", () => {
+  let now = 0;
+  let total = 0;
+  const run = new MeasurementRun("upload", sampling, true, () => now);
+  // 6 Mbit/s with 10% noise until 4.5 s, then 1,440 bytes at 7.5 s.
+  for (const at of [500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 7500]) {
+    const startedAtMs = now;
+    now = at;
+    const bytes = at === 7500 ? 1440 : at % 1000 ? 412_500 : 337_500;
+    const durationMs = at - startedAtMs;
+    total += bytes;
+    run.serverRate.record(at, total, at >= 3000);
+    run.sample(at, (warmup) => ({
+      phase: "upload",
+      startedAtMs,
+      endedAtMs: at,
+      durationMs,
+      bytes,
+      bitsPerSecond: (bytes * 8000) / durationMs,
+      warmup,
+      workerBreakdown: [],
+    }));
+  }
+  expect(run.finish().throughput.bitsPerSecond).toBeGreaterThan(5.4e6);
+});
+
 it("keeps the rate of a line that dies in its first bin after warmup", () => {
   let now = 0;
   const run = new MeasurementRun("download", sampling, true, () => now);

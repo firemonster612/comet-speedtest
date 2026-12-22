@@ -141,7 +141,7 @@ export class MeasurementRun {
       this.server = false;
     }
     let assessment =
-      !this.falling && sample ? assessRates(this.samples(), this.sampling) : null;
+      !this.falling && sample ? assessRates(this.bins(), this.sampling) : null;
     // A flat slice of a line whose rate steps is not a stable line: the
     // transfer after slow start must outlast such a step and agree with warmup.
     if (
@@ -286,7 +286,7 @@ export class MeasurementRun {
     return (
       this.phase === "upload" &&
       this.server &&
-      this.sparse(this.serverRate.plainBitsPerSecond) &&
+      this.slow(this.serverRate.plainBitsPerSecond) &&
       this.serverRate.countedBytes < BLOCK_BYTES
     );
   }
@@ -297,17 +297,13 @@ export class MeasurementRun {
     // bins after warmup include what it held back.
     const bins = this.collector.getSamples();
     const rate = finalBitsPerSecond(bins) || mean(bins);
-    const slow = this.slow(rate) || this.sparse(this.clientRate.bitsPerSecond);
+    const slow = this.slow(rate) || this.slow(this.clientRate.bitsPerSecond);
     return this.phase === "download" && !this.server && slow;
   }
 
-  private slow(rate: number): boolean {
+  private slow(rate: number | null): boolean {
     const binMs = Math.max(SLOW_BIN_MS, this.sampling.intervalMs);
-    return (rate * binMs) / 8000 < BLOCK_BYTES;
-  }
-
-  private sparse(rate: number | null): boolean {
-    return rate !== null && this.slow(rate);
+    return rate !== null && (rate * binMs) / 8000 < BLOCK_BYTES;
   }
 
   /**
@@ -354,15 +350,17 @@ export class MeasurementRun {
         ? this.serverRate.plainBitsPerSecond
         : null;
     // Receipts and stragglers go on through a silence: only the bins leave it out.
-    const rate = this.sparse(plain)
-      ? plain
-      : line.length > 0 && change !== "falls"
-        ? mean(line)
-        : measuredWindowCount > 0 && samples.length < this.bins().length
-          ? null
-          : clipped
-            ? this.serverRate.clippedBitsPerSecond
-            : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+    const cut = measuredWindowCount > 0 && samples.length < this.bins().length;
+    const rate =
+      this.slow(plain) && !cut
+        ? plain
+        : line.length > 0 && change !== "falls"
+          ? mean(line)
+          : cut
+            ? null
+            : clipped
+              ? this.serverRate.clippedBitsPerSecond
+              : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond: Math.min(
         this.declined || change === "falls" ? latestLevel(samples) : Infinity,
