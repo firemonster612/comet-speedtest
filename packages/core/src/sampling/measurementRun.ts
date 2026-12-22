@@ -355,7 +355,7 @@ export class MeasurementRun {
       ? plain
       : line.length > 0 && change !== "falls"
         ? mean(line)
-        : samples.length < this.bins().length
+        : measuredWindowCount > 0 && samples.length < this.bins().length
           ? null
           : clipped
             ? this.serverRate.clippedBitsPerSecond

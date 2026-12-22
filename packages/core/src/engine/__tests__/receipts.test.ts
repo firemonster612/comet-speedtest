@@ -668,32 +668,36 @@ it.each([
 );
 
 it.each([
-  // 20 Mbit/s with 10% noise: too little to stop early.
+  // 10% noise keeps it from stopping early.
   [
-    "steady line",
-    18,
-    22,
-    (at: number) => (at < 5800 ? 625_000 + ((at * 7919) % 125_000) - 62_500 : 0),
+    "steady line that dies",
+    20,
+    (at) => (at < 5800 ? 625_000 + ((at * 7919) % 125_000) - 62_500 : 0),
   ],
-  // 32 Mbit/s, then 24 and 16.
   [
-    "line that tapers off",
-    16,
-    25,
-    (at: number) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
+    "line that slows from 24 Mbit/s and dies",
+    24,
+    (at) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
   ],
-])(
-  "keeps the last rate of a %s that dies before its phase would run on",
-  async (_, low, high, browserBytes) => {
+  // 1 Mbit/s is slow, not silent.
+  [
+    "line that slows from 100 Mbit/s after a second",
+    1,
+    (at) => (at < 1000 ? 3_125_000 : 31_250),
+  ],
+] satisfies [string, number, (at: number) => number][])(
+  "reads the last rate of a %s: %d Mbit/s",
+  async (_, mbps, browserBytes) => {
     const run = await measure({
       phase: "download",
       endpoint: false,
       idleRttMs: 20,
+      loadedMs: 80,
       browserBytes,
     });
     if (!run.ok) throw run.error;
-    expect(run.result.download?.bitsPerSecond).toBeGreaterThan(low * 1e6);
-    expect(run.result.download?.bitsPerSecond).toBeLessThan(high * 1e6);
+    const read = run.result.download!.bitsPerSecond / 1e6;
+    expect(Math.abs(read / mbps - 1)).toBeLessThan(0.1);
   },
 );
 

@@ -94,8 +94,8 @@ export const endOf = (samples: readonly SpeedSample[]) =>
 
 /** The bins before a silence at the end (or stragglers), without the one it began in. */
 export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
-  const fastest = Math.max(0, ...samples.map((bin) => bin.bitsPerSecond));
-  const heard = samples.filter((bin) => bin.bitsPerSecond > STALLED_SHARE * fastest);
+  const warmup = mean(samples.filter((bin) => bin.warmup));
+  const heard = samples.filter((bin) => bin.bitsPerSecond > STALLED_SHARE * warmup);
   const last = endOf(heard);
   if (last === endOf(samples)) return samples;
   return samples.filter((bin) => bin.endedAtMs < last);

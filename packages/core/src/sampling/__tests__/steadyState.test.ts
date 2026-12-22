@@ -253,6 +253,24 @@ it.each([
   expect(run.settled).toBe(settled);
 });
 
+it("keeps the rate of a line that dies in its first bin after warmup", () => {
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  run.line = { ...run.line, queueMs: 60 };
+  while (!run.stopReason) {
+    now += 100;
+    // 32 Mbit/s, then 16.
+    const bytes = now <= 1000 ? 400_000 : now <= 3400 ? 200_000 : 0;
+    if (bytes) run.record({ workerId: "w", bytes, at: now });
+    if (now % 500) continue;
+    const ended = run.extendedAt === null && now >= 8000 && !run.extend(now);
+    run.sample(now, undefined, false, ended || run.settled);
+  }
+  const { throughput, stalled } = run.finish();
+  expect(stalled).toBe(false);
+  expect(throughput.bitsPerSecond).toBeCloseTo(16e6, -5);
+});
+
 it("runs past a gradual fall that fills a queue, to the rate it settles at", () => {
   const slope = Array.from({ length: 12 }, (_, i) => 240 - 10 * i);
   const bins = [20, ...seconds(250, 1.5), ...slope, ...seconds(125, 14)];
