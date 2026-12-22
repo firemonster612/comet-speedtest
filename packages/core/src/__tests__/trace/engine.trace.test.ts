@@ -1224,6 +1224,7 @@ const networks: Record<string, Network> = {
     receipts: 1,
     unit: 2000,
     errors: [3, 4, 5],
+    trickle: [1700],
   },
   "successful receipts reset the error streak": {
     phase: "upload",

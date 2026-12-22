@@ -264,9 +264,15 @@ SlowUpload ==
   IF First # 0 /\ LastRead > First /\ Scale*(Received(LastRead) - Received(First)) >= 250000
   THEN PerBin < 250000
   ELSE AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
-Uncounted == ~Limited /\ ReceiptShape # 0
-  /\ \/ Client /\ (SlowDownload \/ (ReceiptPhase = "upload" /\ SlowUpload))
-     \/ Thin
+\* When no worker reports a byte after warmup, 0 is not the line's speed: the
+\* phase has no value. A run cut off inside warmup reports its warmup bins.
+LastTick == IF ReceiptShape = 0 THEN Samples ELSE EndTick
+Stalled == Client /\ Stream = 0 /\ Late = 0 /\ WarmEnd > 0 /\ LastTick*Width > WarmEnd
+           /\ \A m \in Trickle : m <= WarmEnd
+Uncounted == ~Limited /\ ~Failed
+  /\ \/ Stalled
+     \/ ReceiptShape # 0 /\ Client /\ (SlowDownload \/ (ReceiptPhase = "upload" /\ SlowUpload))
+     \/ ReceiptShape # 0 /\ Thin
 ResultBytes == IF Client THEN Bytes ELSE Scale * Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
 \* client clock, so receipt i (server time 200*i) arrives at At(i).
@@ -320,7 +326,7 @@ Tick(t) ==
 RECURSIVE TicksThrough(_)
 TicksThrough(t) == IF t = 0 THEN <<>> ELSE TicksThrough(t-1) \o Tick(t)
 \* The bytes of the last sample before the phase ended.
-SampledBytes == IF SwitchedAt(EndTick) THEN Emitted(EndTick) ELSE Scale * Payload(EndTick)
+SampledBytes == IF ReceiptShape = 0 THEN Bytes ELSE IF SwitchedAt(EndTick) THEN Emitted(EndTick) ELSE Scale * Payload(EndTick)
 ReceiptEvents ==
   TicksThrough(EndTick)
   \o [i \in 1..(IF Uncounted THEN 0 ELSE IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,ReceiptPhase)]
@@ -353,7 +359,7 @@ PhaseStart(e) ==
               \o (IF Retry THEN FirstAttempt(e.p)
                   ELSE PutCheck \o Transfers(e.p)
               \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE ClientEvents(e.p)
-              \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)]))
+              \o [i \in 1..(IF Failed \/ Uncounted THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)]))
          [] OTHER -> <<e>>
 
 \* Only the settlement implied by the network inputs can match. The
@@ -379,7 +385,7 @@ PhaseEnd(o) ==
      ELSE IF Uncounted THEN
        <<Value("fail", e.p, SampledBytes),
          Value("elapsed", e.p, FirstByteMs + (IF Retry THEN Width ELSE 0)
-                               + (IF EndTick*Width > TotalMs THEN TotalMs ELSE EndTick*Width))>>
+                               + (IF LastTick*Width > TotalMs THEN TotalMs ELSE LastTick*Width))>>
        \o Tail(o)
      ELSE <<Value(e.k, e.p, ResultBytes)>> \o Tail(o)
 
