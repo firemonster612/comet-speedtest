@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -335,7 +335,7 @@
-       : line.length > 0 && change !== "falls"
-         ? mean(line)
-         : clipped
--          ? this.serverRate.clippedBitsPerSecond
-+          ? this.serverRate.bitsPerSecond
-           : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+@@ -357,7 +357,7 @@ export class MeasurementRun {
+         : this.server && samples.length < this.receipts.length
+           ? null
+           : clipped
+-            ? this.serverRate.clippedBitsPerSecond
++            ? this.serverRate.bitsPerSecond
+             : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
      const throughput: ThroughputResult = {
        bitsPerSecond: Math.min(
