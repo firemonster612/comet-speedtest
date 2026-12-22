@@ -318,6 +318,20 @@ it("leaves the silence before a stray packet out of a fast upload's receipts", (
   expect(run.finish().throughput.bitsPerSecond).toBeGreaterThan(5.4e6);
 });
 
+it("keeps the one burst that carried nearly all of a download", () => {
+  let now = 0;
+  const short = { ...sampling, warmupMs: 500 };
+  const run = new MeasurementRun("download", short, true, () => now);
+  while (!run.stopReason) {
+    now += 500;
+    const bytes = now === 500 ? 4 : now === 2000 ? 5e6 : 0;
+    if (bytes) run.record({ workerId: "w", bytes, at: now });
+    run.sample(now, undefined, false, now === 8000);
+  }
+  // 5 MB in the 7.5 s after warmup.
+  expect(run.finish().throughput.bitsPerSecond).toBeCloseTo(5.33e6, -5);
+});
+
 it("keeps the rate of a line that dies in its first bin after warmup", () => {
   let now = 0;
   const run = new MeasurementRun("download", sampling, true, () => now);
