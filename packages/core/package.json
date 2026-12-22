@@ -1,6 +1,6 @@
 {
   "name": "@comet-speedtest/core",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Browser-first speed-test engine, runtime config, result records, diagnostics, and quality scoring.",
   "keywords": [
     "browser",
