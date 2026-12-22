@@ -678,8 +678,8 @@ it.each([
     (at) => (at < 5800 ? 625_000 + ((at * 7919) % 125_000) - 62_500 : 0),
   ],
   [
-    "line that slows from 24 Mbit/s and dies",
-    24,
+    "line that slows from 24 Mbit/s to 16 and dies",
+    20,
     (at) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
   ],
   // Under 1% of the first second, but not of warmup: slow, not silent.

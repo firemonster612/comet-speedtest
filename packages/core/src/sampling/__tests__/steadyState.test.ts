@@ -318,6 +318,19 @@ it("leaves the silence before a stray packet out of a fast upload's receipts", (
   expect(run.finish().throughput.bitsPerSecond).toBeGreaterThan(5.4e6);
 });
 
+it("times a line that dies by its arrivals, not by the bins they fall in", () => {
+  let now = 0;
+  const run = new MeasurementRun("upload", sampling, true, () => now);
+  // 12 Mbit/s in a burst every 600 ms.
+  while (now < 8000) {
+    now += 100;
+    if (now % 600 === 0 && now < 5000)
+      run.record({ workerId: "w", bytes: 9e5, at: now });
+    if (now % 500 === 0) run.sample(now, undefined, false, now === 8000);
+  }
+  expect(run.finish().throughput.bitsPerSecond).toBeCloseTo(12e6, -5);
+});
+
 it("keeps the one burst that carried nearly all of a download", () => {
   let now = 0;
   const short = { ...sampling, warmupMs: 500 };

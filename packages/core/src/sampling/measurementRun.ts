@@ -297,8 +297,8 @@ export class MeasurementRun {
     // bins after warmup include what it held back.
     const bins = this.samples();
     const rate = finalBitsPerSecond(bins) || mean(bins);
-    const cut = bins.length < this.bins().length;
-    const slow = this.slow(rate) || (!cut && this.slow(this.clientRate.bitsPerSecond));
+    const slow =
+      this.slow(rate) || (!this.stretched && this.slow(this.clientRate.bitsPerSecond));
     return this.phase === "download" && !this.server && slow;
   }
 
@@ -324,6 +324,12 @@ export class MeasurementRun {
     return untilSilence(this.bins());
   }
 
+  /** Receipts, or a stray packet, take the arrival rates into the silence left out. */
+  private get stretched(): boolean {
+    const [began, ...silence] = this.bins().slice(this.samples().length);
+    return began !== undefined && (this.server || silence.some((bin) => bin.bytes > 0));
+  }
+
   finish(budgetReached = false) {
     const budget = budgetReached && this.stopReason !== "dataLimit";
     // A clipped upload can miss part of a rate cycle, so its rate runs to the
@@ -346,8 +352,7 @@ export class MeasurementRun {
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
-    // Receipts and stragglers go on through a silence: only the bins leave it out.
-    const cut = measuredWindowCount > 0 && samples.length < this.bins().length;
+    const cut = measuredWindowCount > 0 && this.stretched;
     const rate =
       this.slow(plain) && !cut
         ? plain
