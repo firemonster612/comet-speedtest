@@ -478,6 +478,8 @@ A `ThroughputResult` carries these readings.
   the first arrival at or after warmup and the last arrival before the stop,
   converted to bits per second. The first arrival supplies the baseline.
   With fewer than two distinct arrival times, Comet uses the measured bins.
+  On a [changing](config.md#sampling) line it averages from slow start on, or gives
+  the latest level.
   A byte or time limit reached during warmup uses the available data.
 - `bytesTransferred` and `durationMs` total the sampled intervals, including
   warmup. Server-counted uploads cover the interval between receipt readings.
@@ -609,11 +611,12 @@ fetch-stream again.
   only on tail-drop queues, and flow-queuing AQM (fq_codel, CAKE) keeps
   latency near idle at full rate. The widget does not show a note for it.
 - `variability.download` and `variability.upload` report the population
-  coefficient of variation `cv` of the final measured bin rates. A value
+  coefficient of variation `cv` of the final measured bin rates, or of those
+  after slow start on a [changing](config.md#sampling) line. A value
   above 0.05 sets `variable`. An unmeasured direction is `null`. With no
   positive mean, `cv` is `null` and `variable` is false.
   `low` and `high` give the 10th and 90th percentiles in bits per second,
-  or `null` with no measured bins. On a [changing](config.md#sampling) line they
+  or `null` with no measured bins. On a changing line they
   give the lowest and highest rate after slow start.
   The range and `varied` read consecutive measured bins merged into
   blocks of at least 250 kB: on a slow line a 500 ms bin holds a few dozen
