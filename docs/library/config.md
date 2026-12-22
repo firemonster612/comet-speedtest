@@ -318,9 +318,9 @@ trips each, when it counts as three failures: aborting it would close its
 HTTP/1.1 connection, and the next poll would wait for a handshake through
 the full queue. The phase limits still apply.
 The rate uses differences in bytes and read timestamps. Without an
-endpoint, Comet counts uploads in the browser, except on a slow line (under about
-4 Mbit/s): there it uses the bodies of the XHR requests the server answered, and
-reports no value if a worker got no answer. If polling stops (three
+endpoint, Comet counts uploads in the browser, except XHR uploads on a slow line
+(under about 4 Mbit/s): those count the requests the server answered, and have no
+value if a running worker got no answer. Streaming uploads keep the browser's count. If polling stops (three
 consecutive errors, including 404s) or the phase ends before a usable pair
 arrives, Comet keeps two or more measured receipt bins. Otherwise a fast
 upload falls back to browser counts, and a slow one (under about 4 Mbit/s, by

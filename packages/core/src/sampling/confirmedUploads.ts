@@ -10,6 +10,7 @@ import type { ArrivalRate } from "./windows";
 export class ConfirmedUploads {
   /** Every worker that sent, with its answered bytes and last answer. */
   private readonly workers = new Map<string, { bytes: number; at: number }>();
+  private readonly stopped = new Set<string>();
 
   constructor(
     private readonly receipts: ArrivalRate,
@@ -26,19 +27,28 @@ export class ConfirmedUploads {
     this.workers.set(workerId, { bytes: before + bytes, at });
   }
 
+  failed(workerId: string): void {
+    this.stopped.add(workerId);
+  }
+
   /**
    * A slow upload's rate by answered requests, over all workers and each up to
-   * its own last answer: requests in flight say nothing yet. Null while a worker
-   * has none, or on a line too fast to need it.
+   * its own last answer: requests in flight say nothing yet. A failed worker
+   * leaves its share of the line to the others, so its bytes count over the
+   * whole time. Null while a running worker has no answer, or on a line too fast
+   * to need it.
    */
   answeredRate(startedAt: number): number | null {
     if (!this.slow(startedAt)) return null;
     let total = 0;
-    for (const { bytes, at } of this.workers.values()) {
-      if (at <= startedAt) return null;
-      total += bitsPerSecond(bytes, at - startedAt);
+    const last = Math.max(...[...this.workers.values()].map(({ at }) => at));
+    if (!(last > startedAt)) return null;
+    for (const [id, { bytes, at }] of this.workers) {
+      const until = this.stopped.has(id) ? last : at;
+      if (until <= startedAt) return null;
+      total += bitsPerSecond(bytes, until - startedAt);
     }
-    return this.workers.size > 0 ? total : null;
+    return total;
   }
 
   /**

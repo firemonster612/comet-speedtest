@@ -1,8 +1,25 @@
 import { addsNoQueue } from "../results/bufferbloat";
+import type { SpeedTestDiagnostics, ThroughputPhase } from "../results/resultTypes";
 import { variationShows } from "../sampling/variation";
 import { createPreloadedWorker } from "../workers/createWorker";
 import type { WorkerPool } from "../workers/workerPool";
 import type { WorkerPhaseOptions } from "./phases";
+
+/**
+ * Whether a phase probes latency: it's selected, and its planned workers leave a
+ * socket for it. An explicit count may take all six of an HTTP/1.1 origin's; a
+ * probe would then wait in the browser, which says nothing about the line.
+ */
+export function canProbe(
+  { connections, testSelection }: SpeedTestDiagnostics,
+  phase: ThroughputPhase,
+  latencyTarget: string,
+): boolean {
+  const { origin } = new URL(latencyTarget);
+  const plan = connections[phase].find((candidate) => candidate.origin === origin);
+  const full = plan?.protocol === "http/1.1" && plan.connections >= 6;
+  return testSelection.loadedLatency[phase] && !full;
+}
 
 /** Probes latency beside a throughput phase until its pool stops. */
 export async function startLoadedLatency(

@@ -6,6 +6,7 @@ import type {
   ThroughputResult,
   UnmeasuredReason,
 } from "../../results/resultTypes";
+import { canProbe } from "../loadedLatency";
 import { planWorkers } from "../phaseTargets";
 
 const origins = [8080, 8478, 8479, 8480, 8481].map((port) => `http://s.test:${port}`);
@@ -76,5 +77,34 @@ it("leaves two sockets of an origin free while it answers latency probes", () =>
   expect(uploadSockets(100, 20, null, { from })).toBe(6);
   expect(uploadSockets(100, 20, null, { from, latency })).toBe(4);
   expect(uploadSockets(100, 20, null, { from, latency, loadedLatency: false })).toBe(6);
-  expect(uploadSockets(100, 20, null, { from, latency, workers: 6 })).toBe(6);
+});
+
+it("keeps every socket an explicit count asks for, and then probes no latency there", () => {
+  const latency = `${origins[0]}/l`;
+  const config = normalizeConfig({
+    targets: {
+      download: ["http://s.test:8080/d", "http://s.test:8478/d"],
+      upload: "/u",
+    },
+    test: { download: { workers: 12 } },
+  });
+  const diagnostics = {
+    connections: {
+      download: origins.slice(0, 2).map((origin) => ({
+        origin,
+        protocol: "http/1.1" as const,
+        connections: 0,
+      })),
+    },
+    workersRequested: {},
+    testSelection: { loadedLatency: { download: true } },
+  } as unknown as SpeedTestDiagnostics;
+  const { download } = config.targets;
+  planWorkers(config, diagnostics, "download", download, 20, null, latency);
+
+  expect(diagnostics.connections.download.map((plan) => plan.connections)).toEqual([
+    6, 6,
+  ]);
+  expect(canProbe(diagnostics, "download", latency)).toBe(false);
+  expect(canProbe(diagnostics, "download", "http://probe.test/l")).toBe(true);
 });

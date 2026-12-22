@@ -1,9 +1,11 @@
 import { expect, it } from "vitest";
 
 import { normalizeConfig } from "../../config";
+import { ConfirmedUploads } from "../confirmedUploads";
 import { MeasurementRun } from "../measurementRun";
 import { samplingForPath } from "../steadyState";
 import { lineChange } from "../variation";
+import { ArrivalRate } from "../windows";
 
 const { sampling } = normalizeConfig({
   targets: { download: "/d", upload: "/u" },
@@ -71,20 +73,24 @@ it("still accepts small variation around a steady rate", () => {
   });
 });
 
-it.each([4, 800])(
-  "reads a line whose byte limit lands %i ms after slow start at its own rate",
-  (after) => {
+it.each([
+  // Too soon to say: the sliver after slow start holds one burst.
+  [4, 60],
+  [800, 100],
+])(
+  "leaves slow start out of a rate whose byte limit lands %i ms after it",
+  (after, mbps) => {
     let now = 0;
     const run = new MeasurementRun("download", sampling, true, () => now);
-    // 100 Mbit/s, reported every 25 ms; the limit ends the last bin early.
+    // 20 Mbit/s for the first 500 ms, then 100, reported every 25 ms.
     const end = 1000 + after;
     while (now < end) {
       now += 25;
-      run.record({ workerId: "w", bytes: 312_500, at: now });
+      run.record({ workerId: "w", bytes: now <= 500 ? 62_500 : 312_500, at: now });
       if (now % 500 === 0) run.sample(now);
     }
     run.sample(end, undefined, true);
-    expect(run.finish().throughput.bitsPerSecond / 1e6).toBeCloseTo(100, -1.2);
+    expect(run.finish().throughput.bitsPerSecond / 1e6).toBeCloseTo(mbps, -1);
   },
 );
 
@@ -544,4 +550,17 @@ it("runs a flat phase on when the other direction showed a change", () => {
     changing: true,
     seconds: 11.5,
   });
+});
+
+it("counts a failed worker's answers over the whole time, not up to its last one", () => {
+  const uploads = new ConfirmedUploads(new ArrivalRate(), 500);
+  for (const id of ["a", "b", "never"]) uploads.sent(id);
+  // Two workers share 1 Mbit/s until one fails at 2 s; the other gets it all.
+  uploads.answered("a", 2000, 125_000);
+  uploads.answered("b", 2000, 125_000);
+  expect(uploads.answeredRate(0)).toBeNull();
+  uploads.failed("a");
+  uploads.failed("never");
+  uploads.answered("b", 8000, 750_000);
+  expect(uploads.answeredRate(0)).toBe(1_000_000);
 });

@@ -83,7 +83,9 @@ async function measureLatency(
     let { latencyMs } = first;
     try {
       for (let sent = 1; response.ok && sent < PROBES; sent += 1) {
-        latencyMs = Math.min(latencyMs, (await probe()).latencyMs);
+        const next = await probe();
+        if (!next.response.ok) break;
+        latencyMs = Math.min(latencyMs, next.latencyMs);
       }
     } catch (error) {
       // A slow path runs out of time for all four, but it did answer.

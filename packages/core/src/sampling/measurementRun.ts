@@ -261,7 +261,7 @@ export class MeasurementRun {
    * An upload without receipts, too slow to trust the browser's count and
    * without an answer to every worker. A byte limit only ends a fast phase early.
    */
-  unanswered(transport: string): UnmeasuredReason | null {
+  unanswered(transport: "fetch-stream" | "xhr-chunked"): UnmeasuredReason | null {
     const unknown =
       this.phase === "upload" &&
       transport === "xhr-chunked" &&

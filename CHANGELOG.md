@@ -31,13 +31,13 @@ Both versions ran on the same machine, 3 repeats a line.
 
 ### Accuracy without server receipts
 
-- Slow uploads (under about 4 Mbit/s) are counted by the requests the server answered instead of what the browser handed to its socket buffers. If a worker got no answer, the upload has no value. A simulated 0.5 Mbit/s upload read 162% high before.
+- Slow XHR uploads (under about 4 Mbit/s) are counted by the requests the server answered instead of what the browser handed to its socket buffers. If a worker got no answer, the upload has no value. Streaming uploads (HTTPS over HTTP/2) keep the browser's count. A simulated 0.5 Mbit/s upload read 162% high before.
 - Browser-counted uploads are no longer flagged as varied: their counts move in lumps on every line.
 
 ### API and behaviour changes
 
 - `test.latency.loadedIntervalMs` defaults to 400 instead of 750, so more probes land after warmup.
-- When the latency origin is also an HTTP/1.1 bulk origin, Comet plans four connections there instead of six. Probes and receipts waited behind the uploads before. A separate latency origin is still better.
+- When the latency origin is also an HTTP/1.1 bulk origin, Comet plans four connections there instead of six. Probes and receipts waited behind the uploads before. An explicit `workers` count that takes all six leaves that direction without latency under load. A separate latency origin is still better.
 - `selectTarget` sends four requests per candidate and takes the fastest, instead of timing one that also opened the connection. Endpoints see four times the requests.
 - Without upload receipts, XHR upload requests start at 16 KiB instead of 64 KiB below 200 ms of idle delay.
 - A `trend` stop needs a slope that is significant for the few bins a phase has. On a steady but noisy line, 27% to 29% of phases ended as `trend` before.

@@ -72,6 +72,24 @@ describe("selectTarget", () => {
     ]);
   });
 
+  it("doesn't rank a candidate by how fast it refuses", async () => {
+    vi.useFakeTimers();
+    let requests = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      const refused = requests++ > 0;
+      await new Promise((done) => setTimeout(done, refused ? 10 : 80));
+      return new Response(null, { status: refused ? 429 : 204 });
+    });
+    const selection = selectTarget({
+      targets: [{ id: "limited", targets: { download: "/d", upload: "/u" } }],
+      fetch,
+    });
+    await vi.runAllTimersAsync();
+    expect((await selection).diagnostics.candidates[0]).toMatchObject({
+      latencyMs: 80,
+    });
+  });
+
   it("forces a target without probing other candidates", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
 

@@ -1015,6 +1015,14 @@ it("counts downloads from receipts, and only in-order counts move the window end
   expect(held.ok && held.result.download?.bitsPerSecond).toBeGreaterThan(10000);
 });
 
+it("reads latency under load only once the line is full", async () => {
+  const loadedMs = (at: number) => (at < 3000 ? 25 : 120);
+  expect(await measure({ idleRttMs: 20, loadedMs })).toMatchObject({
+    ok: true,
+    result: { latency: { underUploadLoad: { minMs: 120, medianMs: 120 } } },
+  });
+});
+
 it("runs a very slow upload on until its receipts carry a block", async () => {
   // 0.2 Mbit/s carries 200 kB by the 8 s cap.
   const run = await measure({ scale: 20, idleRttMs: 20 });

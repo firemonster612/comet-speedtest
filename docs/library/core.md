@@ -444,8 +444,8 @@ if (unmeasured.upload) {
 ```
 
 - `no-reliable-count`: the server's counts stopped, never came or can't be
-  trusted, and browser counts read too high on a line this slow. A slow upload
-  without receipts gets this if a worker's requests went unanswered.
+  trusted, and browser counts read too high on a line this slow. A slow XHR
+  upload without receipts gets this if a worker's requests went unanswered.
   `downloadCountingFallback` or `uploadCountingFallback` says what happened, and is
   `null` for an upload without receipts.
 - `too-little-data`: the server counted under 250 kB in all, or every connection

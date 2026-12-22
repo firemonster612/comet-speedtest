@@ -37,6 +37,7 @@ import {
   toSpeedTestError,
   updateProgress,
 } from "./lifecycle";
+import { canProbe } from "./loadedLatency";
 import { measuredThroughput, type ThroughputPhaseResult } from "./phaseResult";
 import {
   type DeterministicPhaseAdapter,
@@ -172,7 +173,6 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           runId,
           signal,
           uploadTransport: transport,
-          loadedLatency: selection.loadedLatency[phase],
           workerTargets: planWorkers(
             this.config,
             diagnostics,
@@ -182,6 +182,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
             downloadResult,
             targets.latency,
           ),
+          loadedLatency: canProbe(diagnostics, phase, targets.latency),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
           ...phaseDeadlines(deadlines, phase, downloadResult),
