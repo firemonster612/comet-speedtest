@@ -4,7 +4,7 @@ diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sa
 @@ -340,7 +340,7 @@
      const throughput: ThroughputResult = {
        bitsPerSecond: Math.min(
-         this.declined ? latestLevel(samples) : Infinity,
+         this.declined || change === "falls" ? latestLevel(samples) : Infinity,
 -        rate ?? (measuredFromWarmup ? mean(samples) : finalBitsPerSecond(samples)),
 +        null ?? (measuredFromWarmup ? mean(samples) : finalBitsPerSecond(samples)),
        ),

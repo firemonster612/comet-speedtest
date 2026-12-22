@@ -8,5 +8,5 @@ diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sa
 -    const rate = this.sparse(plain)
 +    const rate = false && this.sparse(plain)
        ? plain
-       : line.length > 0
+       : line.length > 0 && change !== "falls"
          ? mean(line)
