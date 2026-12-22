@@ -555,25 +555,23 @@ it.each([20, 100])(
 );
 
 it.each([
-  [100, true],
-  [21, false],
-])(
-  "a download that fell while latency read %i ms is on a changing line: %s",
-  async (loadedMs, varied) => {
-    const run = await measure({
-      phase: "download",
-      endpoint: false,
-      idleRttMs: 20,
-      loadedMs,
-      // It fell in warmup, so the measured bins hold still.
-      browserBytes: (at) => (at < 2000 ? 2_000_000 : 1_000_000),
-    });
-    expect(run).toMatchObject({
-      ok: true,
-      result: { diagnostics: { variability: { download: { varied } } } },
-    });
-  },
-);
+  ["was full", 100, true],
+  ["was empty", 21, false],
+  ["had drained by the end", (at: number) => (at < 2000 ? 80 : 21), false],
+] as const)("a download that fell while the queue %s", async (_, loadedMs, varied) => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    loadedMs,
+    // It fell in warmup, so the measured bins hold still.
+    browserBytes: (at) => (at < 2000 ? 2_000_000 : 1_000_000),
+  });
+  expect(run).toMatchObject({
+    ok: true,
+    result: { diagnostics: { variability: { download: { varied } } } },
+  });
+});
 
 // The median reads 33 ms over idle until 14 s.
 const dips = (at: number) => (at < 7000 ? 73 : 40);
@@ -586,6 +584,16 @@ it.each([
       endpoint: false,
       browserBytes: (at) => (at < 4000 ? 2e6 : 1e6),
       loadedMs: dips,
+    },
+  ],
+  [
+    // A 12% step keeps its mean moving at 8 s; the fall and the full queue come after.
+    "download that falls once it has run on",
+    {
+      phase: "download",
+      endpoint: false,
+      browserBytes: (at) => (at < 4000 ? 500_000 : at < 8000 ? 440_000 : 250_000),
+      loadedMs: (at) => (at < 5000 ? 40 : 80),
     },
   ],
   [

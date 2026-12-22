@@ -11,6 +11,7 @@ import { assessRates } from "./steadyState";
 import {
   BLOCK_BYTES,
   latestLevel,
+  levels,
   lineChange,
   type LineEvidence,
   mean,
@@ -61,8 +62,6 @@ export class MeasurementRun {
   private server = false;
   /** When the phase ran past its normal end to cover a slow rate change. */
   extendedAt: number | null = null;
-  /** The change it ran on for. It outlives its evidence, but bins can take a rise back. */
-  private extendedFor: ReturnType<typeof lineChange> = null;
   /** Bytes of upload requests the server answered, and when the last one ended. */
   private uploadedBytes = 0;
   private uploadedAt = -Infinity;
@@ -199,12 +198,13 @@ export class MeasurementRun {
   private get change() {
     const samples = this.lineSamples();
     // A slow upload's counts move in lumps, and so do a browser's of any upload.
-    const lumpy = this.phase === "upload" && (!this.server || this.slow(mean(samples)));
+    // One that was fast before it fell can still be judged.
+    const fastest = Math.max(0, ...levels(samples));
+    const lumpy = this.phase === "upload" && (!this.server || this.slow(fastest));
     const end = this.rampEndMs;
     const ramp = this.samples().filter((sample) => middle(sample) < end);
     const shows = this.line.shows && !lumpy;
-    const seen = lineChange(this.phase, ramp, samples, { ...this.line, shows });
-    return seen ?? (shows && this.extendedFor !== "falls" ? null : this.extendedFor);
+    return lineChange(this.phase, ramp, samples, { ...this.line, shows });
   }
 
   /** Whether the line changes and its next step may still be ahead. */
@@ -224,10 +224,7 @@ export class MeasurementRun {
       !this.change &&
       this.falling &&
       warmupLevel(this.lineSamples(), unstableGap) === "above";
-    if (!declining && (this.stepAhead || this.moving)) {
-      this.extendedAt ??= at;
-      this.extendedFor = this.change;
-    }
+    if (!declining && (this.stepAhead || this.moving)) this.extendedAt ??= at;
     this.declined = declining && this.extendedAt === null && this.phase === "download";
     return this.extendedAt !== null;
   }
