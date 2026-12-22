@@ -511,7 +511,7 @@ interface LatencyResult {
 A whole bucket (`latency.idle`, `latency.underDownloadLoad`,
 `latency.underUploadLoad`) is `null` when that latency phase did not run. The
 numeric fields inside are individually `null` when no successful sample exists -
-for example, if every probe timed out, `samples` may be non-empty but `medianMs`
+for example, if every idle probe timed out, `samples` may be non-empty but `medianMs`
 is `null`. Treat each number as possibly missing:
 
 ```ts
@@ -637,7 +637,8 @@ fetch-stream again.
   `(high - low) / median` reaches 15%. A download that fell since warmup without
   a queue is `varied` too, even if its measured bins hold still. An upload's own
   bins need a measured idle median below 100 ms, because upload requests on long
-  paths can produce uneven rates on a steady line. A line too slow to fill one
+  paths can produce uneven rates on a steady line. An upload counted in the browser is
+  never flagged from its own bins, because those counts move in lumps. A line too slow to fill one
   block reports no range. Both directions are `varied` when either one
   showed the line [changing](config.md#sampling), so a flagged direction can
   report a narrow range: it saw one level of a line that has several.

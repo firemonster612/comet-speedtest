@@ -78,7 +78,8 @@ const minSocketWindowBytes = 8 * 1500;
 
 /** HTTP/1.1 browsers open at most this many sockets per origin. */
 export const httpSockets = 6;
-// Other protocols multiplex one.
+
+// Other protocols multiplex one socket.
 // An origin that also answers latency probes or receipts keeps two free for
 // them: behind busy sockets, a probe times the wait for one.
 function sockets(plan: Connection, probed: string[]): number {
