@@ -89,6 +89,14 @@ export function stalled(
   return Math.min(bitsPerSecond, since) <= STALLED_SHARE * warmup;
 }
 
+export const endOf = (samples: readonly SpeedSample[]) =>
+  samples.at(-1)?.endedAtMs ?? -Infinity;
+
+export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
+  const last = endOf(samples.filter((bin) => bin.bytes > 0));
+  return samples.filter((bin) => bin.endedAtMs <= last);
+}
+
 /** Mean rate of the second half of the measured span; Infinity without one. */
 export function latestLevel(samples: readonly SpeedSample[]): number {
   const measured = samples.filter((sample) => !sample.warmup);

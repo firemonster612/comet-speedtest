@@ -180,7 +180,7 @@ async function measure({
         const { workerId, target } = command.job;
         if (command.type !== `start-${phase}`) {
           const other = phase === "download" ? "upload" : "download";
-          for (let at = 1; at < 8000; at += 500) {
+          for (let at = 1; at < 28_000; at += 500) {
             const data = { type: "bytes", phase: other, workerId, bytes: 200_000, at };
             setTimeout(
               () => this.onmessage?.({ data } as MessageEvent<WorkerEvent>),
@@ -264,7 +264,7 @@ async function measure({
   expect(ids.size).toBe(1);
   expect([...ids][0]).toMatch(/^[\w-]{21}[AQgw]$/);
   expect(times).toEqual([...times].sort((a, b) => a - b));
-  return { polls, pollTimes, puts, ...result };
+  return { polls, pollTimes, puts, endedAt: times.at(-1)!, ...result };
 }
 
 it("uses the server clock across ports and resets the error streak on success", async () => {
@@ -634,6 +634,27 @@ it("reads the level a download fell to after it had run on for a smaller step", 
   // 8 Mbit/s; the mean is 10.
   expect(run.result.download?.bitsPerSecond).toBeLessThan(8.1e6);
 });
+
+it.each([6600, 7600, 10_100])(
+  "keeps the rate of a changing download whose line drops out at %i ms",
+  async (dropsAt) => {
+    const run = await measure({
+      phase: "download",
+      endpoint: false,
+      idleRttMs: 20,
+      loadedMs: 80,
+      // 128 Mbit/s, then 64.
+      browserBytes: (at) => (at < 2500 ? 4e6 : at < dropsAt ? 2e6 : 0),
+    });
+    if (!run.ok) throw run.error;
+    const { download, diagnostics } = run.result;
+    expect(download?.bitsPerSecond).toBeCloseTo(64e6, -5);
+    expect(diagnostics.variability.download?.varied).toBe(true);
+    expect(download?.durationMs).toBeLessThan(dropsAt);
+    // Three silent seconds end it, not the 28 s budget.
+    expect(run.endedAt).toBeLessThan(dropsAt + 4000);
+  },
+);
 
 it("takes back a rise that made the phase run on once the next level drops back", async () => {
   // A policer's burst, then 19.2 Mbit/s; a quarter of the report at 6 s comes 500 ms late.

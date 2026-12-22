@@ -644,7 +644,7 @@ or falls while latency under load is at least 30 ms above idle: by 15% or more
 on a download and 25% on an upload, counted from slow start on. A steady line
 does neither: a late packet lifts one level only, and a policer's burst or loss
 slows a transfer without filling a queue. A level spans at least 700 ms and
-250 kB. Uploads at 100 ms idle RTT or more, under 4 Mbit/s, or counted in the
+250 kB. Uploads at 100 ms idle RTT or more, under 4 Mbit/s before they run on, or counted in the
 browser can't show it, since their bins vary on a steady line, and neither can an
 upload that loss holds back.
 
@@ -659,7 +659,8 @@ upload was, the download that ended before it is flagged.
 
 At its normal end (the cap or the time budget) a phase runs on while its running
 mean still moves by more than 2% (and more than bin-to-bin noise explains) over
-the last 3 seconds, and stops once it holds. On a changing line that hasn't both
+the last 3 seconds, and stops once it holds, or once nothing has arrived for
+3 seconds, which it leaves out. On a changing line that hasn't both
 risen and fallen yet, it runs on for at least 3 seconds. A change that first
 shows in the last bin comes too late for that. A decline without a
 queue doesn't extend. Such a download reports no more than its latest level, the

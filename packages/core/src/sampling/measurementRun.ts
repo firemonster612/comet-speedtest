@@ -10,6 +10,7 @@ import { type ByteEvent, bitsPerSecond, SampleCollector } from "./sampleCollecto
 import { assessRates } from "./steadyState";
 import {
   BLOCK_BYTES,
+  endOf,
   latestLevel,
   lineChange,
   type LineEvidence,
@@ -17,6 +18,7 @@ import {
   moving,
   SETTLE_MS,
   stalled,
+  untilSilence,
   warmupLevel,
 } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
@@ -96,25 +98,17 @@ export class MeasurementRun {
     this.collector.record(event);
     this.clientBytes += event.bytes;
     const warm = this.startedAt + this.sampling.warmupMs;
-    if (event.bytes > 0 && event.at >= this.workerStart) {
-      if (event.at >= warm - this.boundarySpanMs) {
-        this.clientRate.record(event.at, this.clientBytes, event.at >= warm);
-      }
+    const from = Math.max(this.workerStart, warm - this.boundarySpanMs);
+    if (event.bytes > 0 && event.at >= from) {
+      this.clientRate.record(event.at, this.clientBytes, event.at >= warm);
     }
   }
 
   /** Compare cumulative counts using the last two complete browser bins. */
-  downloadLead(
-    serverBytes: number,
-    rttMs: number,
-  ): { lead: number; bdp: number } | null {
-    const bins = this.collector.getSamples();
-    const first = bins.at(-2);
-    const last = bins.at(-1);
-    if (!first || !last) return null;
-    const bytesPerMs =
-      (first.bytes + last.bytes) / (first.durationMs + last.durationMs);
-    return { lead: serverBytes - this.clientBytes, bdp: bytesPerMs * rttMs };
+  downloadLead(serverBytes: number, rttMs: number) {
+    const bins = this.collector.getSamples().slice(-2);
+    const bdp = (mean(bins) / 8000) * rttMs;
+    return bins.length < 2 ? null : { lead: serverBytes - this.clientBytes, bdp };
   }
 
   /** A worker sent its first bytes; earlier lead-in readings ran without it. */
@@ -232,11 +226,12 @@ export class MeasurementRun {
     return this.extendedAt !== null;
   }
 
-  /** An extended phase's mean holds, and no step is likely still ahead. */
+  /** An extended phase's mean holds with no step likely ahead, or its line went silent. */
   get settled(): boolean {
-    if (this.extendedAt === null || this.moving) return false;
-    const last = this.samples().at(-1)?.endedAtMs ?? -Infinity;
-    return !this.stepAhead || last - this.extendedAt >= SETTLE_MS;
+    if (this.extendedAt === null) return false;
+    const last = endOf(this.samples());
+    if (endOf(this.collector.getSamples()) - last >= SETTLE_MS) return true;
+    return !this.moving && (!this.stepAhead || last - this.extendedAt >= SETTLE_MS);
   }
 
   /** The bins a changing line's mean covers; a browser counts an upload's buffers filling in warmup. */
@@ -313,9 +308,8 @@ export class MeasurementRun {
   }
 
   private slow(rate: number): boolean {
-    return (
-      (rate * Math.max(SLOW_BIN_MS, this.sampling.intervalMs)) / 8000 < BLOCK_BYTES
-    );
+    const binMs = Math.max(SLOW_BIN_MS, this.sampling.intervalMs);
+    return (rate * binMs) / 8000 < BLOCK_BYTES;
   }
 
   private sparse(rate: number | null): boolean {
@@ -330,8 +324,13 @@ export class MeasurementRun {
     this.server = false;
   }
 
-  private samples(): SpeedSample[] {
+  private bins(): SpeedSample[] {
     return this.server ? this.receipts : this.collector.getSamples();
+  }
+
+  /** A phase that ran on leaves out the silence its line ended in. */
+  private samples(): SpeedSample[] {
+    return this.extendedAt === null ? this.bins() : untilSilence(this.bins());
   }
 
   finish(budgetReached = false) {
@@ -347,7 +346,7 @@ export class MeasurementRun {
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
-      measuredWindowCount === 0;
+      this.bins().every((bin) => bin.warmup);
     // A slow upload's bins hold a few dozen packets each, so moving the window's
     // ends to the reading furthest ahead chases lumps (+17% at 0.5 Mbit/s), and
     // a window that starts in the catch-up after slow start reads high (+19%):
@@ -356,13 +355,14 @@ export class MeasurementRun {
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
+    const measured = (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const rate = this.sparse(plain)
       ? plain
       : line.length > 0 && change !== "falls"
         ? mean(line)
         : clipped
           ? this.serverRate.clippedBitsPerSecond
-          : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+          : measured;
     const throughput: ThroughputResult = {
       bitsPerSecond: Math.min(
         this.declined || change === "falls" ? latestLevel(samples) : Infinity,
@@ -385,9 +385,9 @@ export class MeasurementRun {
         this.stopReason !== "dataLimit" &&
         !measuredFromWarmup &&
         stalled(
-          samples,
+          this.bins(),
           this.startedAt + this.sampling.warmupMs,
-          throughput.bitsPerSecond,
+          Math.min(throughput.bitsPerSecond, measured ?? Infinity),
         ),
       /** Where the bins that show a changing line start. */
       lineFromMs: line[0]?.startedAtMs,
