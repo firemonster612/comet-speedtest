@@ -1,10 +1,10 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -286,7 +286,7 @@ export async function runWorkerPhase(
-         if (!dataLimit.reached) throw error;
+@@ -278,7 +278,7 @@
        }
        const sampledAt = nowMs();
+       run.line = { told, ...lineEvidence(options, latency.aggregate().medianMs) };
 -      budgetReached = sampledAt >= budgetDeadline && budgetDeadline < deadline();
 +      budgetReached = false;
        let maxDurationReached = budgetReached || sampledAt >= deadline();

@@ -28,6 +28,26 @@
 
 <!-- /0.8.0 -->
 
+<!-- 0.8.0 -->
+
+### What changed for users
+
+- Lines whose speed holds for a few seconds and then jumps (satellite, cellular) are recognised by a rise after slow start, or a fall while the line's queue is full. Comet then runs on, averages everything after slow start instead of only the last few seconds, and flags both directions, including one that had already finished.
+- When both directions varied, the note shows the one with the wider range.
+
+### Accuracy on the test farm
+
+- Eight changing lines, nine start points each, same rig as 0.7.1: readings more than 10% off without a flag fell from 53 to 15 of 142 directions, readings more than 10% high from 33 to 17, and directions within 10% and flagged rose from 41 to 95.
+- Steady lines up to 50 ms: the same accuracy as 0.7.1, a median test of 10.4 s (10.1 and 10.3 s in two 0.7.1 runs), and 5 false flags in 204 directions (4 and 6).
+
+### Known limits
+
+- A test that sees only one step in both directions can't know about the others: an 8 s step still read +25% and a 6 s swing at 150 ms ±43%, unflagged. A flagged download that stopped inside one step still reads that step.
+- Tests on changing lines take longer: a median of 27 s instead of 18 s up to 50 ms, within the same 28 s budget. Wi-Fi lines with a 4 s cycle take 18 s instead of 14 s.
+- Steady lines above 50 ms were flagged 3 times in 114 directions (0.7.1: none in two runs).
+
+<!-- /0.8.0 -->
+
 ### What changed for users
 
 - Speed-changing lines (satellite, cellular, Wi-Fi) run longer while their rate keeps moving, within a 28 s budget that includes the latency probes (measured: up to 28.8 s), and are flagged when the change shows within the test. A download that steps down reports its latest level instead of averaging across the step.

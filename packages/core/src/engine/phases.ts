@@ -12,13 +12,12 @@ import type {
 } from "../results/resultTypes";
 import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
-import { variationShows } from "../sampling/variation";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
-import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { downloadWave } from "./downloadWave";
 import { nowMs } from "./lifecycle";
+import { lineEvidence, startLoadedLatency } from "./loadedLatency";
 import {
   buildThroughputPhaseResult,
   measuredThroughput,
@@ -65,6 +64,8 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   runId: string;
   latencyTarget: string;
   idleRttMs: number;
+  /** The phase before this one saw the line's rate change slowly. */
+  lineChanging?: boolean;
   budgetDeadline?: number;
   /** How long a phase whose rate changes slowly may run past its normal end. */
   extendDeadline?: number;
@@ -245,35 +246,18 @@ export async function runWorkerPhase(
       options.loadedLatency &&
       options.config.test.latency.enabled
     ) {
-      const workerId = `${options.phase}-latency`;
-      const handle = await createPreloadedWorker("loaded-latency", workerId);
-      loadedLatency.start(
-        workerId,
-        handle.worker,
-        {
-          type: "start-loaded-latency",
-          job: {
-            workerId,
-            target: options.latencyTarget,
-            phase: options.phase,
-            intervalMs: options.config.test.latency.loadedIntervalMs,
-            timeoutMs: options.config.test.latency.timeoutMs,
-            method: options.config.test.latency.method,
-          },
-        },
-        handle.fallback,
-      );
+      await startLoadedLatency(options, loadedLatency);
     }
 
     // Retries share the phase deadlines and the whole-test budget.
     const ceiling =
       progress.startedAt +
       Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
-    // Only a phase whose variation can show runs past its normal end.
+    const { shows } = lineEvidence(options, null);
+    const told = options.lineChanging ?? false;
+    // Only a phase on a line whose variation can show runs past its normal end.
     const extensionDeadline = Math.min(
-      variationShows(options.phase, options.idleRttMs)
-        ? (options.extendDeadline ?? -Infinity)
-        : -Infinity,
+      shows || told ? (options.extendDeadline ?? -Infinity) : -Infinity,
       progress.startedAt + (throughputConfig.maxDurationMs ?? Infinity),
     );
     const deadline = () =>
@@ -293,6 +277,7 @@ export async function runWorkerPhase(
         if (!dataLimit.reached) throw error;
       }
       const sampledAt = nowMs();
+      run.line = { told, ...lineEvidence(options, latency.aggregate().medianMs) };
       budgetReached = sampledAt >= budgetDeadline && budgetDeadline < deadline();
       let maxDurationReached = budgetReached || sampledAt >= deadline();
       if (

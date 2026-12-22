@@ -15,9 +15,10 @@
     "packages/core/src/sampling/steadyState.ts": "ac399d1c53a93a13879bfb46acddccc1eb9e94df7a0775884f762efb5cf78195",
     "packages/core/src/engine/workerStartup.ts": "baf7fc6d4a7baa56a0a765046c7a7f5bd578449c85b83d37425d86159dc12001",
     "packages/core/src/upload/uploadMethod.ts": "8be594a652e674ec40a0a1d2749283b13ef79dc3539eb1b23fbac7beb8437017",
-    "packages/core/src/engine/budget.ts": "b12299126207b535ade0c8c8620b5514656c20072193dae048830d2b8716f927",
+    "packages/core/src/engine/budget.ts": "4b8aecc959ad2ff86b21ffcbfbcec89b1f67dd35af3b0a9a43b588e0fc3c28bb",
     "packages/core/src/engine/downloadWave.ts": "d8e2c3f45bf79753fc8e5b2837aea874e2f8d26b4fd583ba461ab42d520632ad",
-    "packages/core/src/sampling/variation.ts": "000c7495849ac778fe8c0fa4b72e3fd1c774e88844afdc1676f4f85e11a55ff8",
+    "packages/core/src/engine/loadedLatency.ts": "f569235767158be8096177bd7b8b336ae0918124faf9b1983420ec6b4427a59b",
+    "packages/core/src/sampling/variation.ts": "44a795e68a11a6d2d815b03fb309ece47dc8d4725b6fbcb4b27fda33c360d194",
     "packages/core/src/sampling/windows.ts": "c47bf71eee0741957a5c1e409cd0d57e1826c68d121678667add74a9ba9e323e",
     "packages/core/src/engine/proxyRule.ts": "d3f42d4a46d6c3887eb2268c36572f5df33ca890d95352abba1387b509d85ffd",
     "packages/core/src/upload/xhrChunkedUploadWorker.ts": "cd138561d8822199b49450f303c727facf1d069ead399f60469fbbbcc0347877"

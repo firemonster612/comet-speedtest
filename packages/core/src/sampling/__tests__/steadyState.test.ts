@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 
 import { normalizeConfig } from "../../config";
 import { MeasurementRun } from "../measurementRun";
+import { samplingForPath } from "../steadyState";
 
 const { sampling } = normalizeConfig({
   targets: { download: "/d", upload: "/u" },
@@ -133,4 +134,102 @@ it("reports a fall it doesn't run past at no more than the latest level", () => 
   expect(run.extend(now)).toBe(false);
   expect(run.declined).toBe(true);
   expect(run.finish().throughput.bitsPerSecond).toBe(27_520_000);
+});
+
+// Feeds server-sized bins (100 is 16 Mbit/s) through the phase loop's order: run
+// on at the 8 s cap, stop once settled.
+function runLine(bins: number[], line: Partial<MeasurementRun["line"]> = {}) {
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  run.line = { ...run.line, ...line };
+  for (const count of bins) {
+    now += 500;
+    run.record({ workerId: "w", bytes: count * 10_000, at: now });
+    const ended = run.extendedAt === null && now >= 8000 && !run.extend(now);
+    run.sample(now, undefined, false, ended || run.settled);
+    if (run.stopReason) break;
+  }
+  const { throughput, changing } = run.finish();
+  return { changing, seconds: now / 1000, mbps: throughput.bitsPerSecond / 1e6 };
+}
+const seconds = (level: number, count: number) => Array<number>(2 * count).fill(level);
+
+it("runs on after a step down with a full queue and averages every bin after the ramp", () => {
+  // 250/120/180 Mbit/s satellite steps, scaled down, entered 2 s before the fall.
+  const bins = [20, ...seconds(250, 2), ...seconds(120, 5), ...seconds(180, 5)];
+  const { changing, seconds: ran, mbps } = runLine(bins, { queueMs: 55 });
+  expect(changing).toBe(true);
+  expect(ran).toBeGreaterThan(8);
+  // The latest level alone read 19.2 Mbit/s.
+  expect(mbps).toBeGreaterThan(21);
+});
+
+it("counts a fall from slow start as a change: slow start never outruns the line", () => {
+  const bins = [144, 88, ...seconds(57, 14)];
+  expect(runLine(bins, { queueMs: 49 }).changing).toBe(true);
+  expect(runLine(bins, { queueMs: 1 }).changing).toBe(false);
+});
+
+it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
+  const bins = [150, ...seconds(290, 2), ...seconds(96, 12)];
+  expect(runLine(bins, { queueMs: 1 })).toEqual({
+    changing: false,
+    seconds: 8,
+    mbps: 15.36,
+  });
+});
+
+it("takes a late delivery for what it is, not a rise", () => {
+  // Recorded at 8 Mbit/s: a quarter of one 500 ms bin arrived in the next.
+  const bins = [51, 50, 50, 37, 63, 50, 50, 50, 50, 50, 50];
+  expect(runLine(bins, { queueMs: 118 }).changing).toBe(false);
+});
+
+// Server bins of `ms` each on a path, starting `lateMs` after the first byte.
+function serverBins(
+  phase: "download" | "upload",
+  idleRttMs: number,
+  rates: number[],
+  ms: number,
+  lateMs = 0,
+) {
+  let now = 0;
+  const path = samplingForPath(sampling, idleRttMs);
+  const run = new MeasurementRun(phase, path, true, () => now);
+  now = lateMs;
+  for (const mbps of rates) {
+    const startedAtMs = now;
+    now += ms;
+    run.sample(now, () => ({
+      phase,
+      startedAtMs,
+      endedAtMs: now,
+      durationMs: ms,
+      bytes: mbps * 125 * ms,
+      bitsPerSecond: mbps * 1e6,
+      warmup: now <= 3100,
+      workerBreakdown: [],
+    }));
+  }
+  return run.finish().changing;
+}
+
+it("measures slow start in time when receipts merge a long path's bins", () => {
+  // 150 ms idle: 302 ms bins, but receipts arrive in 700 ms steps.
+  expect(serverBins("download", 151, [4, 4, 4, 10, 10, 10, 10, 10], 700)).toBe(true);
+});
+
+it("starts slow start at an upload's first receipt, not its first byte", () => {
+  // Recorded on a steady 400/40 line at 95 ms.
+  const climb = [8, 28, 36, 38, 38, 38, 38, 38, 38, 38];
+  expect(serverBins("upload", 95, climb, 500, 900)).toBe(false);
+});
+
+it("runs a flat phase on when the other direction showed a change", () => {
+  const flat = [20, ...seconds(100, 14)];
+  expect(runLine(flat).seconds).toBe(4.5);
+  expect(runLine(flat, { told: true })).toMatchObject({
+    changing: true,
+    seconds: 11.5,
+  });
 });

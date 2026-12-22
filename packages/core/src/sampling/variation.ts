@@ -10,8 +10,18 @@ import { finalBitsPerSecond } from "./windows";
  * holds a few dozen packets, and one held back for a resend swings it by half.
  */
 export const BLOCK_BYTES = 250_000;
-/** Warmup blocks also span at least this long. */
-const WARMUP_BLOCK_MS = 700;
+/** Levels compared across a phase also span at least this long. */
+const LEVEL_MS = 700;
+/** Levels this far apart are a change of the line's rate. */
+const LEVEL_GAP = 0.15;
+/** An upload's bins are noisier: its falls need more. */
+const UPLOAD_FALL_GAP = 0.25;
+/**
+ * Latency this far above idle shows a full queue. Recorded falls on policed or
+ * lossy lines added 23 ms at most, and on satellite and cellular lines 45 ms
+ * or more.
+ */
+const QUEUE_MS = 30;
 /** Over this long, the measured mean's movement tells a slow change. */
 export const SETTLE_MS = 3000;
 /** Movement allowed beyond this many standard errors of a block. */
@@ -65,6 +75,51 @@ export function latestLevel(samples: readonly SpeedSample[]): number {
   return late.length > 0 ? finalBitsPerSecond(late) : Infinity;
 }
 
+const levels = (samples: readonly SpeedSample[]) =>
+  blocks(samples, BLOCK_BYTES, LEVEL_MS).map(rate);
+
+/** What the rest of the test says about the line a phase measures. */
+export interface LineEvidence {
+  /** This phase's own bins can show a change. */
+  shows: boolean;
+  /** The other direction already showed one. */
+  told: boolean;
+  /** Median latency under load above idle, once measured. */
+  queueMs: number;
+}
+
+/**
+ * Whether the line's rate changes slowly (a satellite handover, a busy cell).
+ * A steady line's rate doesn't rise after slow start and stay there: a packet
+ * that arrives late lowers one level and raises the next, which then drops back,
+ * so a rise counts unless the level after it drops back. It can fall: a policer's
+ * burst ends, or loss sets the speed. But neither fills a queue, as a line that
+ * slowed down does. Slow start never outruns the line, so a fall from the ramp
+ * counts too. A line that both rose and fell "swings"; one that "changes" may
+ * have its next step still ahead.
+ */
+export function lineChange(
+  phase: ThroughputPhase,
+  ramp: readonly SpeedSample[],
+  samples: readonly SpeedSample[],
+  { shows, told, queueMs }: LineEvidence,
+): "swings" | "changes" | null {
+  const fallGap = phase === "download" ? LEVEL_GAP : UPLOAD_FALL_GAP;
+  let low = Infinity;
+  let high = Math.max(0, ...levels(ramp));
+  let rose = false;
+  let fell = false;
+  const seen = shows ? levels(samples) : [];
+  for (const [i, level] of seen.entries()) {
+    rose ||= Math.min(level, seen[i + 1] ?? level) >= (1 + LEVEL_GAP) * low;
+    fell ||= level <= (1 - fallGap) * high;
+    low = Math.min(low, level);
+    high = Math.max(high, level);
+  }
+  if (rose && fell) return "swings";
+  return told || rose || (fell && queueMs >= QUEUE_MS) ? "changes" : null;
+}
+
 /**
  * Whether the line ran at another level during warmup, after the ramp, than in
  * the measured bins. "above" with a falling measured rate is a decline that
@@ -72,30 +127,25 @@ export function latestLevel(samples: readonly SpeedSample[]): number {
  */
 export function warmupLevel(
   samples: readonly SpeedSample[],
-  rampMs: number,
   gap: number,
 ): "above" | "below" | null {
   const measured = finalBitsPerSecond(samples);
-  const first = samples[0];
-  if (!(measured > 0) || !first) return null;
-  const warmup = samples.filter(
-    (sample) => sample.warmup && sample.startedAtMs >= first.startedAtMs + rampMs,
-  );
-  const levels = blocks(warmup, BLOCK_BYTES, WARMUP_BLOCK_MS).map(rate);
-  if (levels.some((level) => level < (1 - gap) * measured)) return "below";
-  if (levels.some((level) => level > (1 + gap) * measured)) return "above";
+  if (!(measured > 0)) return null;
+  const warmup = levels(samples.filter((sample) => sample.warmup));
+  if (warmup.some((level) => level < (1 - gap) * measured)) return "below";
+  if (warmup.some((level) => level > (1 + gap) * measured)) return "above";
   return null;
 }
 
 /**
- * The running mean of the measured bins moved over the last few seconds by
+ * The running mean of the bins moved over the last few seconds by
  * more than `share` of it and more than block-to-block noise explains. A
  * steady line holds still, and a cycle much shorter than the window barely
  * moves it; a step inside the window or a slow cycle moves it a lot. Too few
  * blocks to tell (a slow line) count as still.
  */
 export function moving(samples: readonly SpeedSample[], share: number): boolean {
-  const measured = blocks(samples.filter((sample) => !sample.warmup));
+  const measured = blocks(samples);
   if (measured.length < 3) return false;
   const rates = measured.map(rate);
   // Steps move few neighbours, so the median gap between neighbours is noise.
