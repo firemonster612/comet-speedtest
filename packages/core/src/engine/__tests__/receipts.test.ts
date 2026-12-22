@@ -679,7 +679,7 @@ it.each([
   [
     "line that tapers off",
     16,
-    24,
+    25,
     (at: number) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
   ],
 ])(
