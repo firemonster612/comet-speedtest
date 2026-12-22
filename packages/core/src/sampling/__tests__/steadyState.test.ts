@@ -322,14 +322,14 @@ it("keeps the one burst that carried nearly all of a download", () => {
   let now = 0;
   const short = { ...sampling, warmupMs: 500 };
   const run = new MeasurementRun("download", short, true, () => now);
-  while (!run.stopReason) {
+  while (now < 8000) {
     now += 500;
     const bytes = now === 500 ? 4 : now === 2000 ? 5e6 : 0;
     if (bytes) run.record({ workerId: "w", bytes, at: now });
     run.sample(now, undefined, false, now === 8000);
   }
-  // 5 MB in the 7.5 s after warmup.
-  expect(run.finish().throughput.bitsPerSecond).toBeCloseTo(5.33e6, -5);
+  // 5 MB in the 1.5 s from the first arrival after warmup to the last.
+  expect(run.finish().throughput.bitsPerSecond).toBeCloseTo(26.67e6, -5);
 });
 
 it("keeps the rate of a line that dies in its first bin after warmup", () => {
