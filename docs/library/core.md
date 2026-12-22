@@ -639,7 +639,7 @@ fetch-stream again.
   `{ reason: "http-429", status: 429, atMs: 4250 }` means the server
   rate-limited the poll that triggered fallback 4.25 seconds after the phase
   started.
-  - `short-path` skips download polls below 36 ms median idle RTT, or when
+  - `short-path` counts in the browser below 36 ms median idle RTT, or when
     idle latency was not measured, because the proxy check cannot verify those paths.
     The median decides because jitter drags a 45 ms path's minimum below 36 ms.
     A download also switches to `short-path` after its first receipt when the
@@ -684,12 +684,16 @@ fetch-stream again.
 - `downloadReceiptsStartMs` and `uploadReceiptsStartMs` measure time from
   phase start to the first successful receipt, or `null` if none arrived.
 - `loss.download` is `{ retransmitRate, basis: "server" }` when download
-  receipts counted the phase and reported TCP segment counters: the share of
+  receipts reported TCP segment counters, and `null` when the server has no
+  such receipts or can't count the test. On a short path, where the browser
+  counts the bytes, the receipts are read for loss alone, and only believed when
+  the server's RTT is at least half the browser's fastest probe: a proxy in
+  between would report its own loss. The value is the share of
   segments the server resent after warmup, less resends the receiver already
   had. It is loss while the download filled the line, and on a shaped test
   rig it tracked the bottleneck's drops within 10%. Most of it is the
   bottleneck queue overflowing under the test's own load, which happens on a
-  healthy line too, so it is not the idle line's loss. `null` otherwise.
+  healthy line too, so it is not the idle line's loss.
 - `origins` reports advertised, reachable and used origins per phase. `restricted`
   flags a run that lost a data or latency origin.
 - `dataLimit` reports each phase's effective `maxBytes` and whether it was reached.
@@ -750,7 +754,7 @@ whose fastest probes took 37.8 to 46 ms. It fired on none of the 1,352 direct
 runs.
 
 At a ratio of 0.3, a 25 ms gap needs about 36 ms of browser RTT. Below a
-36 ms median idle RTT Comet skips download polls. Browser counts stayed within 1% on every short
+36 ms median idle RTT Comet counts in the browser. Browser counts stayed within 1% on every short
 path in the original test grid except wifi300, which also missed with server
 counts. If idle probes were skipped or all failed, the path cannot be
 verified, so Comet counts the download in the browser with the same reason.

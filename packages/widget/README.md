@@ -201,9 +201,9 @@ These attributes are stable: they keep their names and meaning across releases.
 | `[data-comet="error"]`    | The error notice.                                                               |
 
 `data-comet-metric` is one of `download`, `upload`, `idle-latency`,
-`download-latency`, `upload-latency` or `jitter`. Its `data-comet-value` is the
-raw number: bits per second for `download` and `upload`, milliseconds for the
-rest. It is absent while the reading is missing, including a direction that
+`download-latency`, `upload-latency`, `jitter` or `data-resent`. Its
+`data-comet-value` is the raw number: bits per second for `download` and
+`upload`, a share from 0 to 1 for `data-resent`, milliseconds for the rest. It is absent while the reading is missing, including a direction that
 couldn't be measured, which shows `content.unmeasuredNote` instead. Finished phases expose their
 values during the run. Jitter and loaded latencies stay in the DOM while the
 Details button is collapsed.

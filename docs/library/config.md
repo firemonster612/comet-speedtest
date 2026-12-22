@@ -338,7 +338,7 @@ Set `targets.downloadReceipts` to a download counter on the latency origin,
 for example `https://probe.example.com/speedtest/download/receipts`. Comet
 adds `cometTest=<runId>` to every download request. If the fastest successful
 idle probe took less than 36 ms, or no idle probe succeeded, Comet counts in
-the browser and skips download polls. Otherwise it polls the counter as it polls [upload receipts](#upload-receipts), with the same
+the browser and polls only for [loss](core.md). Otherwise it polls the counter as it polls [upload receipts](#upload-receipts), with the same
 response, startup grace, error and fallback rules. Each download receipt also
 carries `requests`, the number of this test's download requests the server
 registered, for example `{"bytes":420000,"serverMs":1340,"nowMs":1343,"requests":6,"minRttMs":41.2}`.

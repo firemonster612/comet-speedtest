@@ -75,6 +75,13 @@ export function speedValue(bitsPerSecond: number | null): string {
   return parts.value;
 }
 
+/** "0%" / "<0.1%" / "1.2%". */
+export function share(value: number | null): string {
+  if (value === null) return "-- %";
+  if (value === 0) return "0%";
+  return value < 0.001 ? "<0.1%" : `${(value * 100).toFixed(1)}%`;
+}
+
 export function latency(value: number | null): string {
   return value === null ? "-- ms" : `${threeDigits(value)} ms`;
 }

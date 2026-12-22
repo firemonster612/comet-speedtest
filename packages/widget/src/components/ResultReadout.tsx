@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { MetricValues } from "../hooks/useSpeedTestView";
-import { latency, speedParts } from "../lib/format";
+import { latency, share, speedParts } from "../lib/format";
 import { MetricInfo, metricInfo, type MetricInfoKey } from "./MetricInfo";
 import { Signal } from "./Signal";
 import { TooltipProvider } from "./ui/tooltip";
@@ -32,6 +32,7 @@ export function ResultReadout({
   downloadBufferbloat,
   uploadBufferbloat,
   jitter = null,
+  resentRate = null,
   belowSpeeds,
   notes,
   children,
@@ -41,6 +42,8 @@ export function ResultReadout({
   downloadBufferbloat?: DirectionBufferbloat | null;
   uploadBufferbloat?: DirectionBufferbloat | null;
   jitter?: ResolvedJitter | null;
+  /** Share of the download sent again; `null` when the server didn't measure it. */
+  resentRate?: number | null;
   belowSpeeds?: ReactNode;
   /** Text shown in place of a direction's missing number. */
   notes?: Record<"download" | "upload", string>;
@@ -133,6 +136,16 @@ export function ResultReadout({
             label={labels.uploadLatency}
             value={values.uploadLatencyMs}
           />
+          {resentRate !== null ? (
+            <Timing
+              infoKey="dataResent"
+              metric="data-resent"
+              label="Data resent"
+              tag="download"
+              value={resentRate}
+              format={share}
+            />
+          ) : null}
         </dl>
         {children}
       </div>
@@ -184,15 +197,22 @@ function Timing({
   bloat,
   detail,
   tag,
+  format = latency,
 }: {
   label: string;
   value: number | null;
   infoKey: MetricInfoKey;
   /** The stable `data-comet-metric` name. */
-  metric: "idle-latency" | "jitter" | "download-latency" | "upload-latency";
+  metric:
+    | "idle-latency"
+    | "jitter"
+    | "download-latency"
+    | "upload-latency"
+    | "data-resent";
   bloat?: DirectionBufferbloat | null | undefined;
   detail?: string | undefined;
   tag?: string | undefined;
+  format?: (value: number | null) => string;
 }) {
   return (
     <div data-comet-metric={metric} data-comet-value={value ?? undefined}>
@@ -203,7 +223,7 @@ function Timing({
         </MetricInfo>
       </dt>
       <dd className="flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tabular-nums">
-        {latency(value)}
+        {format(value)}
         {tag ? (
           <span className="text-xs font-normal text-muted-foreground">{tag}</span>
         ) : null}

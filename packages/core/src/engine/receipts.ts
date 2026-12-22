@@ -8,6 +8,7 @@ import type {
 import type { MeasurementRun } from "../sampling/measurementRun";
 import { bitsPerSecond } from "../sampling/sampleCollector";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
+import { type LossReading, retransmitRate } from "./downloadLoss";
 import type { ThroughputPhaseResult } from "./phaseResult";
 import { proxyBeside, SHORT_PATH_MS } from "./proxyRule";
 
@@ -17,29 +18,12 @@ export function withTestId(target: string, runId: string): string {
   return url.href;
 }
 
-interface Receipt {
+interface Receipt extends LossReading {
   bytes: number;
   serverMs: number;
   nowMs: number;
-  minRttMs?: number;
   /** Download receipts: requests the server registered for this test. */
   requests?: number;
-  /**
-   * Download receipts: TCP segments the server sent, resent, and resent
-   * although the receiver already had them (D-SACK).
-   */
-  segsOut?: number;
-  segsRetrans?: number;
-  dsackDups?: number;
-}
-
-/** A receipt whose TCP segment counters can be compared. */
-function lossCounters(receipt: Receipt | undefined) {
-  if (!receipt) return undefined;
-  const { segsOut, segsRetrans, dsackDups } = receipt;
-  return [segsOut, segsRetrans, dsackDups].every(Number.isSafeInteger)
-    ? { sent: segsOut!, lost: segsRetrans! - dsackDups! }
-    : undefined;
 }
 
 const pollMs = 250;
@@ -319,20 +303,10 @@ export class Receipts {
     }
     if (this.firstReceiptAt === null) return;
     result.receiptsStartMs = this.firstReceiptAt - phaseStartedAt;
-    result.retransmitRate = this.retransmitRate();
-  }
-
-  /**
-   * Share of the download's segments lost after warmup: segments the server
-   * resent, less those the receiver reported it already had, over segments
-   * sent. A full bottleneck queue drops packets too, so this is loss while
-   * the download filled the line, not the idle line's loss.
-   */
-  private retransmitRate(): number | null {
-    const start = lossCounters(this.warmReceipt);
-    const end = lossCounters(this.latest);
-    if (!start || !end || end.sent <= start.sent) return null;
-    return Math.max(0, end.lost - start.lost) / (end.sent - start.sent);
+    // Only a phase the receipts counted has a loss reading from them.
+    if (result.counting === "server") {
+      result.retransmitRate = retransmitRate(this.warmReceipt, this.latest);
+    }
   }
 
   // A missed poll extends the next bin. Never invent a zero-duration rate
