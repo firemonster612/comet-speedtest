@@ -9,4 +9,4 @@ diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sa
 +    return this.receipts.length ? this.receipts : this.collector.getSamples();
    }
  
-   /** A phase that ran on, or fell, leaves out the silence its line ended in. */
+   /** The bins without the silence a line died in. Slow lines have empty bins anyway. */

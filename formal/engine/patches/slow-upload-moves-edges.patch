@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -351,7 +351,7 @@ export class MeasurementRun {
+@@ -353,7 +353,7 @@ export class MeasurementRun {
          ? this.serverRate.plainBitsPerSecond
          : null;
      // Receipts and stragglers go on through a silence: only the bins leave it out.
