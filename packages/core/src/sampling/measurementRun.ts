@@ -350,12 +350,12 @@ export class MeasurementRun {
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
-    // Receipts go on through a silence: only the bins leave it out.
+    // Receipts and stragglers go on through a silence: only the bins leave it out.
     const rate = this.sparse(plain)
       ? plain
       : line.length > 0 && change !== "falls"
         ? mean(line)
-        : this.server && samples.length < this.receipts.length
+        : samples.length < this.bins().length
           ? null
           : clipped
             ? this.serverRate.clippedBitsPerSecond
