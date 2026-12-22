@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -354,7 +354,7 @@ export class MeasurementRun {
+@@ -353,7 +353,7 @@ export class MeasurementRun {
+         ? this.serverRate.plainBitsPerSecond
          : null;
-     const cut = measuredWindowCount > 0 && this.stretched;
      const rate =
--      this.slow(plain) && !cut
-+      false && this.slow(plain) && !cut
+-      this.slow(plain) && !this.stretched
++      false && this.slow(plain) && !this.stretched
          ? plain
          : line.length > 0 && change !== "falls"
            ? mean(line)
