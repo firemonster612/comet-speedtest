@@ -27,6 +27,7 @@ async function measure({
   endpoint = true,
   registered = 2,
   freezeAfter,
+  doubleAfter = Infinity,
   transport = "xhr-chunked",
   scale = phase === "upload" ? 100 : 1,
   browserBytes = phase === "download" ? 200_000 : 500,
@@ -53,6 +54,8 @@ async function measure({
   registered?: number;
   /** From this poll on, the server repeats this poll's reading while time moves on. */
   freezeAfter?: number;
+  /** After this poll, the server's count grows twice as fast. */
+  doubleAfter?: number;
   transport?: "xhr-chunked" | "fetch-stream";
   /**
    * Multiplies receipt bytes: 1 is 10 kbit/s, 1000 is 10 Mbit/s. Uploads default to
@@ -122,7 +125,8 @@ async function measure({
     }
     const reading = Math.min(polls, freezeAfter ?? Infinity);
     const serverMs = 50_000 + reading * 240;
-    const bytes = (reading * 300 - (reading === holdAt ? 250 : 0)) * scale;
+    const units = reading + Math.max(0, reading - doubleAfter);
+    const bytes = (units * 300 - (reading === holdAt ? 250 : 0)) * scale;
     return Response.json({
       bytes: bytes + lead,
       minRttMs,
@@ -384,6 +388,20 @@ it("doesn't take a browser's lumpy upload counts for a changing line", async () 
     result: { diagnostics: { variability: { download: { varied: false } } } },
   });
 });
+
+it.each([
+  [80, true],
+  [120, false],
+])(
+  "at %i ms, a doubled upload shows a changing line: %s",
+  async (idleRttMs, varied) => {
+    // From 100 ms on, an upload's bins vary on a steady line too.
+    expect(await measure({ idleRttMs, scale: 1000, doubleAfter: 16 })).toMatchObject({
+      ok: true,
+      result: { diagnostics: { variability: { upload: { varied } } } },
+    });
+  },
+);
 
 it("gives a changing download the range its rate averages", async () => {
   const run = await measure({

@@ -651,9 +651,9 @@ upload that loss holds back.
 A direction on a changing line never stops as stable, reports the mean of every
 bin after slow start (warmup included), and is flagged `varied`. One that only
 fell, and never rose again, reports its latest level instead: a shaper's burst may
-have ended. If the download
-was changing, the upload counts as changing too; if only the upload was, the
-download that ended before it is flagged.
+have ended. If the download was changing, the upload counts as changing too and
+averages everything after slow start, a shaper's burst included. If only the
+upload was, the download that ended before it is flagged.
 
 At its normal end (the cap or the time budget) a phase runs on while its running
 mean still moves by more than 2% (and more than bin-to-bin noise explains) over

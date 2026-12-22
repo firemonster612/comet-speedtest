@@ -4,8 +4,6 @@ import { normalizeConfig } from "../../config";
 import { aggregateLatency } from "../../latency/latencyProbe";
 import { MeasurementRun } from "../../sampling/measurementRun";
 import { detectCapabilities } from "../../transport/capabilities";
-import { lineEvidence } from "../loadedLatency";
-import type { WorkerPhaseOptions } from "../phases";
 import { buildSuccessResult, createRunDiagnostics } from "../runHelpers";
 
 const config = normalizeConfig({
@@ -87,15 +85,6 @@ it("requires a measured idle RTT below 100 ms for a 40% upload spread", () => {
     });
   }
   expect(measure(rates, 99).upload?.varied).toBe(true);
-});
-
-it("lets an upload show a changing line only below 100 ms", () => {
-  const shows = (idleRttMs: number) =>
-    lineEvidence(
-      { phase: "upload", idleRttMs, extendDeadline: 28_000 } as WorkerPhaseOptions,
-      null,
-    ).shows;
-  expect([99, 100].map(shows)).toEqual([true, false]);
 });
 
 it("includes the 15% threshold in both directions", () => {

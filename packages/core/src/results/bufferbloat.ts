@@ -52,15 +52,15 @@ export function gradeBufferbloat(latency: {
   };
 }
 
+export function addsNoQueue(idleMs: number, loadedMs: number): boolean {
+  return loadedMs - idleMs < 0.03 * idleMs;
+}
+
 /**
  * A loss-based sender running at link capacity fills the bottleneck queue, so
  * latency rises under load. An upload that added under 3% to idle latency
  * never got there: packet loss, not link capacity, set its speed.
  */
-export function addsNoQueue(idleMs: number, loadedMs: number): boolean {
-  return loadedMs - idleMs < 0.03 * idleMs;
-}
-
 export function uploadLossLimited(latency: {
   idle: LatencyResult | null;
   underUploadLoad: LatencyResult | null;
