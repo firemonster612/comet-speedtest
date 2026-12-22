@@ -26,6 +26,8 @@ const QUEUE_MS = 30;
 const STALLED_SHARE = 0.01;
 /** Over this long, the measured mean's movement tells a slow change. */
 export const SETTLE_MS = 3000;
+/** A phase runs on while its mean moves by more than this share, and stops once it holds. */
+const MOVING_SHARE = 0.02;
 /** Movement allowed beyond this many standard errors of a block. */
 const SETTLE_ERRORS = 3;
 
@@ -166,12 +168,12 @@ export function warmupLevel(
 
 /**
  * The running mean of the bins moved over the last few seconds by
- * more than `share` of it and more than block-to-block noise explains. A
+ * more than `MOVING_SHARE` of it and more than block-to-block noise explains. A
  * steady line holds still, and a cycle much shorter than the window barely
  * moves it; a step inside the window or a slow cycle moves it a lot. Too few
  * blocks to tell (a slow line) count as still.
  */
-export function moving(samples: readonly SpeedSample[], share: number): boolean {
+export function moving(samples: readonly SpeedSample[]): boolean {
   const measured = blocks(samples);
   if (measured.length < 3) return false;
   const rates = measured.map(rate);
@@ -192,7 +194,7 @@ export function moving(samples: readonly SpeedSample[], share: number): boolean 
   }
   const latest = means.at(-1)!;
   const allowed = Math.max(
-    share * latest,
+    MOVING_SHARE * latest,
     (SETTLE_ERRORS * noise) / Math.sqrt(measured.length),
   );
   return Math.max(...means) - Math.min(...means) > allowed;

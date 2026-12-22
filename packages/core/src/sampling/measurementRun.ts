@@ -39,10 +39,6 @@ export function holdbackSpanMs(idleRttMs: number): number {
 const steadySpanMs = 3500;
 /** Warmup this far from the measured rate rules out a stable stop. */
 const unstableGap = 0.1;
-// At the normal end, a phase runs on while its mean still moves more than this
-// share over the last few seconds, and stops once it holds.
-const movingShare = 0.02;
-
 /**
  * A line is slow under one block a bin, for bins of at least this long: 4 Mbit/s
  * at the defaults, less on long paths' wider bins. A bin that size holds a few
@@ -65,6 +61,8 @@ export class MeasurementRun {
   private server = false;
   /** When the phase ran past its normal end to cover a slow rate change. */
   extendedAt: number | null = null;
+  /** The fullest queue since then: its median can dip under the bar and hide the fall. */
+  private queueMs = -Infinity;
   /** Bytes of upload requests the server answered, and when the last one ended. */
   private uploadedBytes = 0;
   private uploadedAt = -Infinity;
@@ -138,6 +136,9 @@ export class MeasurementRun {
     limitReached = false,
     capped = false,
   ): SpeedSample | null {
+    if (this.extendedAt !== null) {
+      this.queueMs = Math.max(this.queueMs, this.line.queueMs);
+    }
     const client = this.collector.sample(at);
     if (client.startedAtMs < this.workerStart) client.warmup = true;
     this.server = receipt !== undefined;
@@ -205,7 +206,8 @@ export class MeasurementRun {
     const end = this.rampEndMs;
     const ramp = this.samples().filter((sample) => middle(sample) < end);
     const shows = this.line.shows && !lumpy;
-    return lineChange(this.phase, ramp, samples, { ...this.line, shows });
+    const queueMs = Math.max(this.queueMs, this.line.queueMs);
+    return lineChange(this.phase, ramp, samples, { ...this.line, shows, queueMs });
   }
 
   /** Whether the line changes and its next step may still be ahead. */
@@ -247,7 +249,7 @@ export class MeasurementRun {
     const samples = this.change
       ? this.changingBins()
       : this.samples().filter((sample) => !sample.warmup);
-    return moving(samples, movingShare);
+    return moving(samples);
   }
 
   /**

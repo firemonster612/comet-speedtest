@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { normalizeConfig } from "../../config";
 import { MeasurementRun } from "../measurementRun";
 import { samplingForPath } from "../steadyState";
+import { lineChange } from "../variation";
 
 const { sampling } = normalizeConfig({
   targets: { download: "/d", upload: "/u" },
@@ -140,16 +141,16 @@ it("reports a fall it doesn't run past at no more than the latest level", () => 
 // on at the 8 s cap, stop once settled.
 function runLine(
   bins: number[],
-  line: Partial<MeasurementRun["line"]> = {},
+  line: Partial<MeasurementRun["line"]> | ((at: number) => object) = {},
   phase: "download" | "upload" = "download",
   workerStart = -Infinity,
 ) {
   let now = 0;
   const run = new MeasurementRun(phase, sampling, true, () => now);
-  run.line = { ...run.line, ...line };
   run.workerStart = workerStart;
   for (const count of bins) {
     now += 500;
+    run.line = { ...run.line, ...(typeof line === "function" ? line(now) : line) };
     run.record({ workerId: "w", bytes: count * 10_000, at: now });
     const ended = run.extendedAt === null && now >= 8000 && !run.extend(now);
     run.sample(now, undefined, false, ended || run.settled);
@@ -191,6 +192,33 @@ it("reports the settled rate though the shaper's burst outlasted warmup", () => 
   // After a download that changed, the fall may be a step: the mean covers it.
   expect(runLine(bins, { queueMs: 55, told: true }).mbps).toBeGreaterThan(18);
 });
+
+it("still knows the queue filled when its latency reads a little less later", () => {
+  const bins = [20, ...seconds(250, 3.5), ...seconds(100, 20)];
+  const queue = (at: number) => ({ queueMs: at < 9000 ? 33 : 28 });
+  expect(runLine(bins, queue)).toEqual(runLine(bins, { queueMs: 33 }));
+});
+
+it.each([
+  [80, false],
+  [70, true],
+])(
+  "takes an upload's fall to %i% with a full queue for a change: %s",
+  (to, changes) => {
+    const line = { shows: true, told: false, queueMs: 60 };
+    const samples = [...seconds(100, 3), ...seconds(to, 3)].map((mbps, i) => ({
+      phase: "upload" as const,
+      startedAtMs: i * 500,
+      endedAtMs: (i + 1) * 500,
+      durationMs: 500,
+      bytes: mbps * 62_500,
+      bitsPerSecond: mbps * 1e6,
+      warmup: false,
+      workerBreakdown: [],
+    }));
+    expect(lineChange("upload", [], samples, line)).toBe(changes ? "falls" : null);
+  },
+);
 
 it("runs past a gradual fall that fills a queue, to the rate it settles at", () => {
   const slope = Array.from({ length: 12 }, (_, i) => 240 - 10 * i);
@@ -252,6 +280,33 @@ function serverBins(
 it("measures slow start in time when receipts merge a long path's bins", () => {
   // 150 ms idle: 302 ms bins, but receipts arrive in 700 ms steps.
   expect(serverBins("download", 151, [4, 4, 4, 10, 10, 10, 10, 10], 700)).toBe(true);
+});
+
+it("keeps a fast download whose byte limit lands just after warmup", () => {
+  // The last receipt, taken 100 ms after warmup, still ends inside it.
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  for (const at of [500, 1000, 1500, 2000, 2500, 3000, 3100]) {
+    const startedAtMs = Math.max(0, now - 200);
+    const endedAtMs = at - 200;
+    const durationMs = endedAtMs - startedAtMs;
+    now = at;
+    const bin = { startedAtMs, endedAtMs, durationMs, bytes: 1e5 * durationMs };
+    run.sample(
+      at,
+      (warmup) => ({
+        ...bin,
+        phase: "download",
+        bitsPerSecond: 8e8,
+        warmup,
+        workerBreakdown: [],
+      }),
+      at === 3100,
+    );
+  }
+  const { stopReason, stalled, throughput } = run.finish();
+  expect({ stopReason, stalled }).toEqual({ stopReason: "dataLimit", stalled: false });
+  expect(throughput.bitsPerSecond).toBeCloseTo(8e8, -3);
 });
 
 it("sees a rise that a longer minimum measuring time covers", () => {

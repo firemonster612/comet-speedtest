@@ -610,8 +610,8 @@ the widget shows `content.unmeasuredNote` in place of its number. It defaults to
 
 If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
 more than 10% from the first to the last third of its measured bins, the widget
-shows `content.speedDropNotice` once, unless the direction has `varied: true`
-and so a note of its own. It defaults to "Speed dropped during the test; showing the sustained rate."
+shows `content.speedDropNotice` once, unless the direction has `varied: true`:
+the range note covers those, for the direction with the wider range. It defaults to "Speed dropped during the test; showing the sustained rate."
 Set the notice to `""` to hide it.
 
 ### Sampling
