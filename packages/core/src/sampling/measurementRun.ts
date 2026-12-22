@@ -349,6 +349,7 @@ export class MeasurementRun {
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
+    // Receipts go on through a silence: only the bins leave it out.
     const rate = this.sparse(plain)
       ? plain
       : line.length > 0 && change !== "falls"
