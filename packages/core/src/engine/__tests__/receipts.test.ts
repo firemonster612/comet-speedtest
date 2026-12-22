@@ -587,16 +587,6 @@ it.each([
     },
   ],
   [
-    // A 12% step keeps its mean moving at 8 s; the fall and the full queue come after.
-    "download that falls once it has run on",
-    {
-      phase: "download",
-      endpoint: false,
-      browserBytes: (at) => (at < 4000 ? 500_000 : at < 8000 ? 440_000 : 250_000),
-      loadedMs: (at) => (at < 5000 ? 40 : 80),
-    },
-  ],
-  [
     "upload that rose when latency dips later",
     { scale: 1000, doubleAfter: 14, loadedMs: dips },
   ],
@@ -613,6 +603,20 @@ it.each([
     expect((variability.download ?? variability.upload)?.varied).toBe(true);
   },
 );
+
+it("reads the level a download fell to after it had run on for a smaller step", async () => {
+  // A 12% step keeps its mean moving at 8 s; the fall and the full queue come after.
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 40,
+    loadedMs: (at) => (at < 5000 ? 40 : 80),
+    browserBytes: (at) => (at < 4000 ? 500_000 : at < 8000 ? 440_000 : 250_000),
+  });
+  if (!run.ok) throw run.error;
+  // 8 Mbit/s; the mean is 10.
+  expect(run.result.download?.bitsPerSecond).toBeLessThan(8.1e6);
+});
 
 it("takes back a rise that made the phase run on once the next level drops back", async () => {
   // A policer's burst, then 19.2 Mbit/s; a quarter of the report at 6 s comes 500 ms late.
