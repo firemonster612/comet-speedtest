@@ -1,11 +1,11 @@
 diff --git a/packages/core/src/engine/phaseResult.ts b/packages/core/src/engine/phaseResult.ts
 --- a/packages/core/src/engine/phaseResult.ts
 +++ b/packages/core/src/engine/phaseResult.ts
-@@ -93,7 +93,7 @@
+@@ -93,7 +93,7 @@ export function buildThroughputPhaseResult(input: {
      input.throughputErrors,
    );
    if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
--  const unmeasured = input.unmeasured ?? (stalled ? "too-little-data" : null);
+-  const unmeasured = stalled ? "too-little-data" : (input.unmeasured ?? null);
 +  const unmeasured = input.unmeasured ?? null;
    return {
      unmeasured,
