@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -325,7 +325,7 @@ export class MeasurementRun {
+@@ -319,7 +319,7 @@ export class MeasurementRun {
    }
  
    private bins(): SpeedSample[] {
@@ -9,4 +9,4 @@ diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sa
 +    return this.receipts.length ? this.receipts : this.collector.getSamples();
    }
  
-   /** A phase that ran on leaves out the silence its line ended in. */
+   /** A phase that ran on, or fell, leaves out the silence its line ended in. */
