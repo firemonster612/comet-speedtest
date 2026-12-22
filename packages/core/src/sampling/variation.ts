@@ -127,7 +127,7 @@ const silentRate = (samples: readonly SpeedSample[]) =>
   STALLED_SHARE * mean(samples.filter((bin) => bin.warmup));
 
 /** Whether the line dropped out in its measured bins: no decline falls to nothing. */
-export function droppedOut(samples: readonly SpeedSample[]): boolean {
+function droppedOut(samples: readonly SpeedSample[]): boolean {
   const heard = silentRate(samples);
   return samples.some((bin) => !bin.warmup && bin.bitsPerSecond <= heard);
 }
@@ -234,6 +234,15 @@ export function warmupLevel(
   if (warmup.some((level) => level < (1 - gap) * measured)) return "below";
   if (warmup.some((level) => level > (1 + gap) * measured)) return "above";
   return null;
+}
+
+/**
+ * Whether the line fell since warmup without dropping out. Without a queue,
+ * that's slow start overshooting a lossy line, or a policer's burst: it settles
+ * on its own.
+ */
+export function fellBack(samples: readonly SpeedSample[], gap: number): boolean {
+  return !droppedOut(samples) && warmupLevel(samples, gap) === "above";
 }
 
 /**

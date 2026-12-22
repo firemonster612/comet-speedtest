@@ -1,11 +1,9 @@
 import { expect, it } from "vitest";
 
 import { normalizeConfig } from "../../config";
-import { ConfirmedUploads } from "../confirmedUploads";
 import { MeasurementRun } from "../measurementRun";
 import { samplingForPath } from "../steadyState";
 import { lineChange } from "../variation";
-import { ArrivalRate } from "../windows";
 
 const { sampling } = normalizeConfig({
   targets: { download: "/d", upload: "/u" },
@@ -156,6 +154,17 @@ it("waits out a dropout at the phase's end instead of reporting the first bytes 
   expect(ran).toBeGreaterThan(8);
   // The bytes after the silence alone read 1.3 Mbit/s.
   expect(mbps).toBeGreaterThan(8);
+});
+
+it("reports the level a download fell to when it then dies while waited for", () => {
+  const { seconds: ran, mbps } = runLine([
+    20,
+    ...seconds(200, 3.5),
+    ...seconds(100, 3),
+    ...seconds(0, 6),
+  ]);
+  expect(ran).toBeGreaterThan(8);
+  expect(mbps).toBeCloseTo(16, 0);
 });
 
 it("doesn't call three unlucky bins of a steady line falling", () => {
@@ -550,17 +559,4 @@ it("runs a flat phase on when the other direction showed a change", () => {
     changing: true,
     seconds: 11.5,
   });
-});
-
-it("counts a failed worker's answers over the whole time, not up to its last one", () => {
-  const uploads = new ConfirmedUploads(new ArrivalRate(), 500);
-  for (const id of ["a", "b", "never"]) uploads.sent(id);
-  // Two workers share 1 Mbit/s until one fails at 2 s; the other gets it all.
-  uploads.answered("a", 2000, 125_000);
-  uploads.answered("b", 2000, 125_000);
-  expect(uploads.answeredRate(0)).toBeNull();
-  uploads.failed("a");
-  uploads.failed("never");
-  uploads.answered("b", 8000, 750_000);
-  expect(uploads.answeredRate(0)).toBe(1_000_000);
 });

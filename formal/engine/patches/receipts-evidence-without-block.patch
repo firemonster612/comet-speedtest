@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/sampling/confirmedUploads.ts b/packages/core/src/sampling/confirmedUploads.ts
 --- a/packages/core/src/sampling/confirmedUploads.ts
 +++ b/packages/core/src/sampling/confirmedUploads.ts
-@@ -46,7 +46,7 @@ export class ConfirmedUploads {
+@@ -58,7 +58,7 @@ export class ConfirmedUploads {
     * counts as slow.
     */
    slow(startedAt: number): boolean {
@@ -9,4 +9,4 @@ diff --git a/packages/core/src/sampling/confirmedUploads.ts b/packages/core/src/
 +    if (this.receipts.plainBitsPerSecond !== null)
        return slowRate(this.receipts.plainBitsPerSecond, this.intervalMs);
      const answers = [...this.workers.values()];
-     const last = Math.max(...answers.map(({ at }) => at));
+     const last = this.lastAnswerAt;

@@ -174,7 +174,8 @@ The events and their payloads:
   so every `window` for a phase arrives together just before its
   `phase-complete`, not while the phase runs.
 - `latency-sample` - `{ sample }`. One latency probe, idle or under load.
-  `sample.ok` is `false` for a probe that timed out or failed.
+  `sample.ok` is `false` for a probe that failed, or an idle one that timed out. A
+  loaded one without an answer in `test.latency.timeoutMs` counts as that slow.
 - `phase-complete` - `{ phase, result }`. One phase finished. `result` is a
   `ThroughputResult` for download/upload phases, or a `LatencyResult` for
   `idle-latency`. Check `event.phase` and TypeScript narrows `result` to match.

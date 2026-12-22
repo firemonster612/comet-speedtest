@@ -11,8 +11,8 @@ import { ConfirmedUploads } from "./confirmedUploads";
 import { type ByteEvent, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
 import {
-  droppedOut,
   endOf,
+  fellBack,
   latestLevel,
   lineChange,
   type LineEvidence,
@@ -200,25 +200,22 @@ export class MeasurementRun {
   }
 
   /**
-   * At the normal end of the phase: run on if the rate changes more slowly
-   * than the window averages, unless it has fallen since warmup with no queue
-   * (slow start overshooting a lossy line, or a policer's burst: it settles on
-   * its own) without dropping out. Returns whether the phase is extended.
+   * At the normal end of the phase: run on if the line is silent or its rate
+   * changes more slowly than the window averages. Returns whether it's extended.
    */
   extend(at: number): boolean {
-    const declining =
-      !this.change &&
-      this.falling &&
-      !this.silent &&
-      !droppedOut(this.lineSamples()) &&
-      warmupLevel(this.lineSamples(), unstableGap) === "above";
-    const unsettled = this.stepAhead || this.moving || this.silent;
-    if ((this.thinUpload && this.uploads.filling) || (!declining && unsettled)) {
+    const runsOn = this.silent || (!this.declining && (this.stepAhead || this.moving));
+    if (runsOn || (this.thinUpload && this.uploads.filling)) {
       this.extendedAt ??= at;
       this.ranOnFast = this.server && !this.slow(mean(this.lineSamples()));
     }
-    this.declined = declining && this.extendedAt === null && this.phase === "download";
+    this.declined =
+      this.extendedAt === null && this.declining && this.phase === "download";
     return this.extendedAt !== null;
+  }
+
+  private get declining(): boolean {
+    return !this.change && this.falling && fellBack(this.lineSamples(), unstableGap);
   }
 
   /** An extended phase's mean holds with no step likely ahead, or its line went silent. */
@@ -325,6 +322,8 @@ export class MeasurementRun {
   }
 
   finish(budgetReached = false) {
+    // It ran on in silence and never came back: the fall was a decline after all.
+    if (this.silent && this.declining) this.declined = this.phase === "download";
     const budget = budgetReached && this.stopReason !== "dataLimit";
     // A clipped upload can miss part of a rate cycle, so its rate runs to the
     // last receipt. The start still moves past data TCP held back.

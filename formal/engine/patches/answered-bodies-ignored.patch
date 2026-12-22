@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/confirmedUploads.ts b/packages/core/src/sampling/confirmedUploads.ts
 --- a/packages/core/src/sampling/confirmedUploads.ts
 +++ b/packages/core/src/sampling/confirmedUploads.ts
-@@ -48,7 +48,7 @@ export class ConfirmedUploads {
-   slow(startedAt: number): boolean {
+@@ -61,7 +61,7 @@ export class ConfirmedUploads {
      if (this.receipts.countedBytes >= BLOCK_BYTES)
        return slowRate(this.receipts.plainBitsPerSecond, this.intervalMs);
--    const answers = [...this.workers.values()];
-+    const answers: { bytes: number; at: number }[] = [];
-     const last = Math.max(...answers.map(({ at }) => at));
+     const answers = [...this.workers.values()];
+-    const last = this.lastAnswerAt;
++    const last = -Infinity;
      const bytes = answers.reduce((sum, answer) => sum + answer.bytes, 0);
      return (
+       !(last > startedAt) ||

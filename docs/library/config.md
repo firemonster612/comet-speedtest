@@ -422,7 +422,8 @@ missing or probes are disabled on HTTPS.
 - HTTP/1.1 allows up to six parallel connections per origin. Four bulk
   origins can supply up to 24 connections with an explicit worker count.
   Automatic counts plan four on an origin that also answers loaded-latency probes
-  or receipts, which would otherwise wait for a free connection.
+  or receipts, which would otherwise wait for a free connection. An explicit count
+  that takes all six there leaves that direction without latency under load.
 - Automatic downloads plan one connection per 10 ms of idle RTT, and at least
   four or one per origin. Past that minimum they start in two waves: the
   minimum first, then the rest at the end of the first bin while the transfer
@@ -576,7 +577,7 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
 
 The estimator uses the measured windows available. If a byte or time cap leaves
 none, Comet estimates throughput from the windows after slow start, or from
-all of them if there are none. The phase's `diagnostics.dataLimit` entry
+all of them if those don't fill one bin. The phase's `diagnostics.dataLimit` entry
 sets `measuredFromWarmup: true` in that case.
 
 `diagnostics.dataLimit.download` and `.upload` report the effective
@@ -671,7 +672,7 @@ At its normal end (the cap or the time budget) a phase runs on while its running
 mean still moves by more than 2% (and more than bin-to-bin noise explains) over
 the last 3 seconds, and stops once it holds, or once the line went silent for
 3 seconds. It also runs on if the line is silent just then, to tell a dropout from
-a dead line. On a changing line that hasn't both
+a dead line (an upload at 100 ms idle RTT or more only after a changing download). On a changing line that hasn't both
 risen and fallen yet, it runs on for at least 3 seconds. A change that first
 shows in the last bin comes too late for that. A decline without a
 queue doesn't extend, unless the line dropped out in between. Such a download reports no more than its latest level, the

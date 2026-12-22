@@ -41,7 +41,7 @@ export class ConfirmedUploads {
   answeredRate(startedAt: number): number | null {
     if (!this.slow(startedAt)) return null;
     let total = 0;
-    const last = Math.max(...[...this.workers.values()].map(({ at }) => at));
+    const last = this.lastAnswerAt;
     if (!(last > startedAt)) return null;
     for (const [id, { bytes, at }] of this.workers) {
       const until = this.stopped.has(id) ? last : at;
@@ -61,12 +61,16 @@ export class ConfirmedUploads {
     if (this.receipts.countedBytes >= BLOCK_BYTES)
       return slowRate(this.receipts.plainBitsPerSecond, this.intervalMs);
     const answers = [...this.workers.values()];
-    const last = Math.max(...answers.map(({ at }) => at));
+    const last = this.lastAnswerAt;
     const bytes = answers.reduce((sum, answer) => sum + answer.bytes, 0);
     return (
       !(last > startedAt) ||
       slowRate(bitsPerSecond(bytes, last - startedAt), this.intervalMs)
     );
+  }
+
+  private get lastAnswerAt(): number {
+    return Math.max(...[...this.workers.values()].map(({ at }) => at));
   }
 
   /**
