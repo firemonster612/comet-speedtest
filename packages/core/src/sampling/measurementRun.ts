@@ -325,7 +325,8 @@ export class MeasurementRun {
   /** The bins without the silence a line died in. Slow lines have empty bins anyway. */
   private samples(): SpeedSample[] {
     const bins = this.bins();
-    const slow = this.slow(mean(bins.filter((bin) => bin.warmup)));
+    const lumpy = this.phase === "upload" && !this.server;
+    const slow = lumpy || this.slow(mean(bins.filter((bin) => bin.warmup)));
     const died = !slow || this.extendedAt !== null || this.declined;
     return died ? untilSilence(bins) : bins;
   }

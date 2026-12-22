@@ -679,11 +679,11 @@ it.each([
     24,
     (at) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
   ],
-  // 1 Mbit/s is slow, not silent.
+  // Under 1% of the first second, but not of warmup: slow, not silent.
   [
-    "line that slows from 100 Mbit/s after a second",
-    1,
-    (at) => (at < 1000 ? 3_125_000 : 31_250),
+    "line that slows from 512 Mbit/s to 100 and 4",
+    4,
+    (at) => (at < 1000 ? 16_000_000 : at < 5000 ? 3_125_000 : 125_000),
   ],
 ] satisfies [string, number, (at: number) => number][])(
   "reads the last rate of a %s: %d Mbit/s",
@@ -700,6 +700,17 @@ it.each([
     expect(Math.abs(read / mbps - 1)).toBeLessThan(0.1);
   },
 );
+
+it("doesn't take the gaps between a browser's upload counts for silence", async () => {
+  // 5 Mbit/s: each socket fills its 4 MB buffer, then takes 625 kB every 2 s.
+  const run = await measure({
+    endpoint: false,
+    idleRttMs: 20,
+    browserBytes: (at) => (at === 1 ? 4_000_000 : at % 2000 === 501 ? 625_000 : 0),
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.upload?.bitsPerSecond).toBeCloseTo(5e6, -5);
+});
 
 it("keeps the rate of a changing download when the server's count stops too", async () => {
   // 32 Mbit/s, then 16 from 2.4 s; nothing arrives after 7.6 s.

@@ -477,7 +477,8 @@ A `ThroughputResult` carries these readings.
 - `bitsPerSecond` divides the change in cumulative bytes by the time between
   the first arrival at or after warmup and the last arrival before the stop,
   converted to bits per second. The first arrival supplies the baseline.
-  With fewer than two distinct arrival times, Comet uses the measured bins.
+  With fewer than two distinct arrival times, or when the line went silent
+  before the stop, Comet uses the measured bins.
   On a [changing](config.md#sampling) line it averages from slow start on, or gives
   the latest level.
   A byte or time limit reached during warmup uses the available data.

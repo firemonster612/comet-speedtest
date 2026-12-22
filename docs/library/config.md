@@ -664,8 +664,9 @@ the last 3 seconds, and stops once it holds, or once nothing has arrived for
 risen and fallen yet, it runs on for at least 3 seconds. A change that first
 shows in the last bin comes too late for that. A decline without a
 queue doesn't extend. Such a download reports no more than its latest level, the
-mean of the second half of its measured span, and is flagged `varied`. If nothing
-arrived at the end, that part is left out too.
+mean of the second half of its measured span, and is flagged `varied`. If a
+line over 4 Mbit/s goes silent (under 1% of its warmup rate) before the phase
+ends, the silence is left out too, except of an upload counted in the browser.
 Extensions end within a 28 s test, or the normal budget where that is longer.
 
 A downward slope more than 1.96 standard errors below zero with a fitted
