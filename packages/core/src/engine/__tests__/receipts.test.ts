@@ -712,6 +712,19 @@ it("doesn't take the gaps between a browser's upload counts for silence", async 
   expect(run.result.upload?.bitsPerSecond).toBeCloseTo(5e6, -5);
 });
 
+it("keeps the rate of a burst line whose cap leaves an empty sliver of a bin", async () => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    loadedMs: 80,
+    maxDurationMs: 3550,
+    browserBytes: (at) => (at < 1000 ? 4e6 : 1e6),
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.download?.bitsPerSecond).toBeCloseTo(32e6, -5);
+});
+
 it("keeps the rate of a changing download when the server's count stops too", async () => {
   // 32 Mbit/s, then 16 from 2.4 s; nothing arrives after 7.6 s.
   const run = await measure({

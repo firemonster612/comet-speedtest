@@ -99,8 +99,10 @@ export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
   const warmup = mean(samples.filter((bin) => bin.warmup));
   const heard = samples.filter((bin) => bin.bitsPerSecond > STALLED_SHARE * warmup);
   const last = endOf(heard);
-  if (endOf(samples) - last < SILENT_MS) return samples;
-  return samples.filter((bin) => bin.endedAtMs < last);
+  const silent = endOf(samples) - last >= SILENT_MS;
+  return samples.filter((bin) =>
+    silent ? bin.endedAtMs < last : bin.endedAtMs <= last,
+  );
 }
 
 /** Mean rate of the second half of the measured span; Infinity without one. */
