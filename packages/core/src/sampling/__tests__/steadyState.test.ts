@@ -95,7 +95,7 @@ function extendsAt(bins: number[]) {
   return run.extend(now);
 }
 
-it("extends a phase whose line rose by a quarter since warmup", () => {
+it("extends a phase whose line rose since warmup", () => {
   expect(
     extendsAt([20, 100, 100, 100, 100, 100, 150, 150, 150, 150, 150, 150, 150]),
   ).toBe(true);
@@ -141,7 +141,7 @@ it("reports a fall it doesn't run past at no more than the latest level", () => 
 // on at the 8 s cap, stop once settled.
 function runLine(
   bins: number[],
-  line: Partial<MeasurementRun["line"]> | ((at: number) => object) = {},
+  line: Partial<MeasurementRun["line"]> = {},
   phase: "download" | "upload" = "download",
   workerStart = -Infinity,
 ) {
@@ -150,7 +150,7 @@ function runLine(
   run.workerStart = workerStart;
   for (const count of bins) {
     now += 500;
-    run.line = { ...run.line, ...(typeof line === "function" ? line(now) : line) };
+    run.line = { ...run.line, ...line };
     run.record({ workerId: "w", bytes: count * 10_000, at: now });
     const ended = run.extendedAt === null && now >= 8000 && !run.extend(now);
     run.sample(now, undefined, false, ended || run.settled);
@@ -193,21 +193,18 @@ it("reports the settled rate though the shaper's burst outlasted warmup", () => 
   expect(runLine(bins, { queueMs: 55, told: true }).mbps).toBeGreaterThan(18);
 });
 
-it("still knows the queue filled when its latency reads a little less later", () => {
-  const bins = [20, ...seconds(250, 3.5), ...seconds(100, 20)];
-  const queue = (at: number) => ({ queueMs: at < 9000 ? 33 : 28 });
-  expect(runLine(bins, queue)).toEqual(runLine(bins, { queueMs: 33 }));
-});
-
 it.each([
-  [80, false],
-  [70, true],
-])(
-  "takes an upload's fall to %i% with a full queue for a change: %s",
-  (to, changes) => {
-    const line = { shows: true, told: false, queueMs: 60 };
-    const samples = [...seconds(100, 3), ...seconds(to, 3)].map((mbps, i) => ({
-      phase: "upload" as const,
+  ["upload", [100, 80], null],
+  ["upload", [100, 70], "falls"],
+  ["download", [100, 130], "changes"],
+  // Both steps seen: none is likely still ahead.
+  ["download", [100, 130, 100], "swings"],
+] as const)(
+  "on a full queue, %s levels of %j Mbit/s give %s",
+  (phase, levels, change) => {
+    const bins = levels.flatMap((level) => seconds(level, 3));
+    const samples = bins.map((mbps, i) => ({
+      phase,
       startedAtMs: i * 500,
       endedAtMs: (i + 1) * 500,
       durationMs: 500,
@@ -216,7 +213,8 @@ it.each([
       warmup: false,
       workerBreakdown: [],
     }));
-    expect(lineChange("upload", [], samples, line)).toBe(changes ? "falls" : null);
+    const line = { shows: true, told: false, queueMs: 60 };
+    expect(lineChange(phase, [], samples, line)).toBe(change);
   },
 );
 
@@ -238,6 +236,14 @@ it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
     seconds: 8,
     mbps: 15.36,
   });
+});
+
+it.each([
+  [110, false],
+  [120, true],
+])("takes a rise to %i% for a change of the line: %s", (to, changes) => {
+  const bins = [20, ...seconds(100, 3), ...seconds(to, 16)];
+  expect(runLine(bins).changing).toBe(changes);
 });
 
 it("takes a late delivery for what it is, not a rise", () => {

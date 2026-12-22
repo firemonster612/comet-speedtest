@@ -86,7 +86,7 @@ async function measure({
   /** When the user stops the test. */
   stopAt?: number;
   /** What latency reads under load; unset leaves it unmeasured. */
-  loadedMs?: number;
+  loadedMs?: number | ((at: number) => number);
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -159,12 +159,12 @@ async function measure({
       postMessage(command: WorkerCommand) {
         if (command.type === "start-loaded-latency") {
           const { workerId } = command.job;
-          for (let at = 1; at < 8000; at += 750) {
+          for (let at = 1; at < 28_000; at += 750) {
             const data = {
               type: "latency",
               phase,
               workerId,
-              latencyMs: loadedMs,
+              latencyMs: typeof loadedMs === "function" ? loadedMs(at) : loadedMs,
               at,
               ok: true,
             };
@@ -459,6 +459,21 @@ it.each([
   },
 );
 
+it("keeps a fast browser-counted download capped inside warmup", async () => {
+  expect(
+    await measure({
+      phase: "download",
+      idleRttMs: 40,
+      uncountedAt: 1,
+      browserBytes: 2e6,
+      maxDurationMs: 2500,
+    }),
+  ).toMatchObject({
+    ok: true,
+    result: { download: { bitsPerSecond: expect.any(Number) } },
+  });
+});
+
 it("keeps a slow upload's browser count out of a stopped test", async () => {
   // Socket buffers take 100 Mbit/s while no request is answered.
   expect(
@@ -556,6 +571,27 @@ it.each([
     expect(run).toMatchObject({
       ok: true,
       result: { diagnostics: { variability: { download: { varied } } } },
+    });
+  },
+);
+
+it.each([
+  // It fell at 4 s. The median reads 33 ms over idle until 14 s.
+  ["download that fell", "download", (at: number) => (at < 4000 ? 2e6 : 1e6)],
+  ["upload that rose", "upload", undefined],
+] as const)(
+  "a %s stays on a changing line when latency dips later",
+  async (_, phase, bytes) => {
+    const run = await measure({
+      phase,
+      endpoint: phase === "upload",
+      idleRttMs: 40,
+      loadedMs: (at) => (at < 7000 ? 73 : 40),
+      ...(bytes ? { browserBytes: bytes } : { scale: 1000, doubleAfter: 14 }),
+    });
+    expect(run).toMatchObject({
+      ok: true,
+      result: { diagnostics: { variability: { [phase]: { varied: true } } } },
     });
   },
 );
