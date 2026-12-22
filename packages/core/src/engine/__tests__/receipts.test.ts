@@ -575,26 +575,46 @@ it.each([
   },
 );
 
+// The median reads 33 ms over idle until 14 s.
+const dips = (at: number) => (at < 7000 ? 73 : 40);
+
 it.each([
-  // It fell at 4 s. The median reads 33 ms over idle until 14 s.
-  ["download that fell", "download", (at: number) => (at < 4000 ? 2e6 : 1e6)],
-  ["upload that rose", "upload", undefined],
-] as const)(
-  "a %s stays on a changing line when latency dips later",
-  async (_, phase, bytes) => {
-    const run = await measure({
-      phase,
-      endpoint: phase === "upload",
-      idleRttMs: 40,
-      loadedMs: (at) => (at < 7000 ? 73 : 40),
-      ...(bytes ? { browserBytes: bytes } : { scale: 1000, doubleAfter: 14 }),
-    });
-    expect(run).toMatchObject({
-      ok: true,
-      result: { diagnostics: { variability: { [phase]: { varied: true } } } },
-    });
+  [
+    "download that fell when latency dips later",
+    {
+      phase: "download",
+      endpoint: false,
+      browserBytes: (at) => (at < 4000 ? 2e6 : 1e6),
+      loadedMs: dips,
+    },
+  ],
+  [
+    "upload that rose when latency dips later",
+    { scale: 1000, doubleAfter: 14, loadedMs: dips },
+  ],
+  [
+    "upload that fell from 8 to 2 Mbit/s, too slow to judge by its bins",
+    { scale: 800, freezeAfter: 13, trickle: 0.25, loadedMs: 80 },
+  ],
+] satisfies [string, Parameters<typeof measure>[0]][])(
+  "stays on a changing line after running on: %s",
+  async (_, options) => {
+    const run = await measure({ idleRttMs: 40, ...options });
+    if (!run.ok) throw run.error;
+    const { variability } = run.result.diagnostics;
+    expect((variability.download ?? variability.upload)?.varied).toBe(true);
   },
 );
+
+it("doesn't take slow start for a change without an idle latency to time it by", async () => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    browserBytes: (at) => (at < 2500 ? 1_000_000 : 2_000_000),
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.download?.bitsPerSecond).toBe(64e6);
+});
 
 it("gives a changing download the range its rate averages", async () => {
   const run = await measure({

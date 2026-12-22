@@ -653,7 +653,8 @@ bin after slow start (warmup included), and is flagged `varied`. One that only
 fell, and never rose again, reports its latest level instead: a shaper's burst may
 have ended. If the download was changing, the upload counts as changing too and
 averages everything after slow start, a shaper's burst included (after warmup if
-the browser counted it, as socket buffers fill first). If only the
+the browser counted it, as socket buffers fill first; from its first receipt if
+it is under 4 Mbit/s, as always). If only the
 upload was, the download that ended before it is flagged.
 
 At its normal end (the cap or the time budget) a phase runs on while its running

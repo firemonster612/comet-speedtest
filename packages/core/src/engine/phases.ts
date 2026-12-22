@@ -220,7 +220,6 @@ export async function runWorkerPhase(
 
   let firstByteAt: number | undefined;
   let sampleCount = 0;
-  let loadedMs: number | null = null;
   let readyThroughputWorkers = 0;
   // Workers signal readiness when dispatching their first request. The
   // hard deadline includes setup, but worker creation cannot trip the watchdog.
@@ -278,12 +277,7 @@ export async function runWorkerPhase(
         if (!dataLimit.reached) throw error;
       }
       const sampledAt = nowMs();
-      // Once a change has made the phase run on, a median that dips again
-      // doesn't take back that the queue was full.
-      const { medianMs } = latency.aggregate();
-      if (run.extendedAt === null || (medianMs ?? 0) > (loadedMs ?? 0))
-        loadedMs = medianMs;
-      run.line = { told, ...lineEvidence(options, loadedMs) };
+      run.line = { told, ...lineEvidence(options, latency.aggregate().medianMs) };
       budgetReached = sampledAt >= budgetDeadline && budgetDeadline < deadline();
       let maxDurationReached = budgetReached || sampledAt >= deadline();
       if (

@@ -61,6 +61,8 @@ export class MeasurementRun {
   private server = false;
   /** When the phase ran past its normal end to cover a slow rate change. */
   extendedAt: number | null = null;
+  /** The change it ran on for, kept though later bins or latency may not show it. */
+  private extendedFor: ReturnType<typeof lineChange> = null;
   /** Bytes of upload requests the server answered, and when the last one ended. */
   private uploadedBytes = 0;
   private uploadedAt = -Infinity;
@@ -201,7 +203,8 @@ export class MeasurementRun {
     const end = this.rampEndMs;
     const ramp = this.samples().filter((sample) => middle(sample) < end);
     const shows = this.line.shows && !lumpy;
-    return lineChange(this.phase, ramp, samples, { ...this.line, shows });
+    const seen = lineChange(this.phase, ramp, samples, { ...this.line, shows });
+    return seen ?? this.extendedFor;
   }
 
   /** Whether the line changes and its next step may still be ahead. */
@@ -221,7 +224,10 @@ export class MeasurementRun {
       !this.change &&
       this.falling &&
       warmupLevel(this.lineSamples(), unstableGap) === "above";
-    if (!declining && (this.stepAhead || this.moving)) this.extendedAt ??= at;
+    if (!declining && (this.stepAhead || this.moving)) {
+      this.extendedAt ??= at;
+      this.extendedFor = this.change;
+    }
     this.declined = declining && this.extendedAt === null && this.phase === "download";
     return this.extendedAt !== null;
   }

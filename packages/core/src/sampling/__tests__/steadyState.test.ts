@@ -148,9 +148,9 @@ function runLine(
   let now = 0;
   const run = new MeasurementRun(phase, sampling, true, () => now);
   run.workerStart = workerStart;
+  run.line = { ...run.line, ...line };
   for (const count of bins) {
     now += 500;
-    run.line = { ...run.line, ...line };
     run.record({ workerId: "w", bytes: count * 10_000, at: now });
     const ended = run.extendedAt === null && now >= 8000 && !run.extend(now);
     run.sample(now, undefined, false, ended || run.settled);
@@ -218,6 +218,11 @@ it.each([
   },
 );
 
+it("stops as soon as the mean holds once a line both rose and fell", () => {
+  const bins = [20, ...seconds(100, 2.5), ...seconds(118, 2), ...seconds(100, 14)];
+  expect(runLine(bins)).toMatchObject({ changing: true, seconds: 10.5 });
+});
+
 it("runs past a gradual fall that fills a queue, to the rate it settles at", () => {
   const slope = Array.from({ length: 12 }, (_, i) => 240 - 10 * i);
   const bins = [20, ...seconds(250, 1.5), ...slope, ...seconds(125, 14)];
@@ -231,7 +236,8 @@ it("doesn't take a worker that joins late for a rise", () => {
 
 it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
   const bins = [150, ...seconds(290, 2), ...seconds(96, 12)];
-  expect(runLine(bins, { queueMs: 1 })).toEqual({
+  // The most that recorded policed or lossy lines added.
+  expect(runLine(bins, { queueMs: 23 })).toEqual({
     changing: false,
     seconds: 8,
     mbps: 15.36,
