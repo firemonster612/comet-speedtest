@@ -1,0 +1,13 @@
+diff --git a/packages/core/src/engine/phaseResult.ts b/packages/core/src/engine/phaseResult.ts
+index b9bbe32..469ceac 100644
+--- a/packages/core/src/engine/phaseResult.ts
++++ b/packages/core/src/engine/phaseResult.ts
+@@ -94,7 +94,7 @@ export function buildThroughputPhaseResult(input: {
+   return {
+     // Every connection can stall for seconds: 0 is not the line's speed.
+     unmeasured:
+-      input.unmeasured ?? (throughput.bitsPerSecond > 0 ? null : "too-little-data"),
++      input.unmeasured ?? null,
+     stopReason,
+     counting,
+     changing,

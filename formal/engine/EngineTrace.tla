@@ -332,6 +332,11 @@ ReceiptEvents ==
   TicksThrough(EndTick)
   \o [i \in 1..(IF Uncounted THEN 0 ELSE IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,ReceiptPhase)]
 
+RECURSIVE TrickledSamples(_)
+TrickledSamples(t) ==
+  IF t = 0 THEN <<>>
+  ELSE TrickledSamples(t-1) \o Trickled(t)
+       \o <<Value("sample",ReceiptPhase,Bytes - Cardinality(Trickle) + TrickleBy(t*Width))>>
 \* A late POST reports after 27 full ticks. Its data still counts.
 ClientEvents(p) ==
   IF Late = 1 THEN [i \in 1..27 |-> Value("sample",p,3)]
@@ -340,7 +345,7 @@ ClientEvents(p) ==
   ELSE IF Stream = 1 THEN
     [i \in 1..(2*Samples) |-> Value(IF i % 2 = 1 THEN "bytes" ELSE "sample", p,
                                     StartBytes + StreamSent((i+1) \div 2))]
-  ELSE [i \in 1..Samples |-> Value("sample",p,Bytes)]
+  ELSE TrickledSamples(Samples)
 
 \* The failed streaming attempt of a retried phase.
 FirstAttempt(p) ==

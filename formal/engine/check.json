@@ -648,6 +648,12 @@
       "scenario": "a server beside a fast probe counts a slow download in the browser as a short path"
     },
     {
+      "kind": "regression",
+      "change": "A download whose connections all stalled after warmup reported 0 Mbit/s as its speed.",
+      "patch": "patches/stalled-phase-reports-zero.patch",
+      "scenario": "a download without idle latency counts in the browser"
+    },
+    {
       "kind": "mutation",
       "change": "Receipts under one block decide whether an upload whose receipts gave out is slow.",
       "patch": "patches/receipts-evidence-without-block.patch",

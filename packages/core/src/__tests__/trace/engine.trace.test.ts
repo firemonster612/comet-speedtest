@@ -991,11 +991,10 @@ function stubNetwork(trace: TraceLine[], network: Network) {
           ...(method && { ps: [method] }),
         });
         const ready = () => this.emit({ type: "ready", workerId });
-        const send = () => {
+        const send = (size = network.burst ? 10_000_000 : 1) => {
           if (!this.onmessage) return;
           const phase = network.phase;
           if (network.receipts === 8) this.emit({ type: "response", workerId });
-          const size = network.burst ? 10_000_000 : 1;
           bytes += size;
           trace.push({ k: "bytes", r: 1, p: phase, a: bytes });
           this.emit({
@@ -1011,15 +1010,16 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         };
         if (network.silent && workerId.endsWith("-3")) {
           setTimeout(ready, 150);
-          if (network.phase === "upload" && !network.idleRttMs) setTimeout(send, 2710);
+          if (network.phase === "upload" && !network.idleRttMs)
+            setTimeout(() => send(), 2710);
           return;
         }
         if (network.dispatchMs) setTimeout(ready, network.dispatchMs);
         else ready();
-        if (network.firstByteMs) setTimeout(send, network.firstByteMs);
+        if (network.firstByteMs) setTimeout(() => send(), network.firstByteMs);
         else send();
         if (workerId.endsWith("-0")) {
-          for (const ms of network.trickle ?? []) setTimeout(send, ms);
+          for (const ms of network.trickle ?? []) setTimeout(() => send(1), ms);
           if (network.answered) {
             const [ms, bytes] = network.answered;
             setTimeout(() => {
@@ -1083,12 +1083,14 @@ const networks: Record<string, Network> = {
     budget: 1_000_000_000,
     warmup: 1,
     burst: 10_000,
+    trickle: [150],
   },
   "the operator ceiling bounds the warmup allowance": {
     phase: "download",
     budget: 1_000_000_000,
     warmup: 1,
     burst: 2000,
+    trickle: [150],
   },
   "a late upload still contributes after the wait": {
     phase: "upload",
@@ -1100,17 +1102,20 @@ const networks: Record<string, Network> = {
     budget: 5,
     silent: true,
     idleRttMs: 250,
+    trickle: [3600],
   },
   "a stalled download gets one second from dispatch": {
     phase: "download",
     budget: 5,
     silent: true,
+    trickle: [1250],
   },
   "a distant download gets eight round trips from dispatch": {
     phase: "download",
     budget: 5,
     silent: true,
     idleRttMs: 200,
+    trickle: [2100],
   },
   "the absolute ceiling reports a late upload from warmup": {
     phase: "upload",
@@ -1146,6 +1151,7 @@ const networks: Record<string, Network> = {
       receipts: 1,
       errors: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
       answered: [1000, 1_000_000],
+      trickle: [3800],
     },
   "a stalled poll gets three two-second timeouts": {
     phase: "upload",
@@ -1159,6 +1165,7 @@ const networks: Record<string, Network> = {
     receipts: 7,
     idleRttMs: 400,
     unit: 2000,
+    trickle: [9000],
   },
   "eight idle RTTs allow a late first receipt": {
     phase: "upload",
