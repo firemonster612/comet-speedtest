@@ -27,12 +27,19 @@ async function measure({
   endpoint = true,
   registered = 2,
   freezeAfter,
+  trickle,
+  changesAfter = Infinity,
+  changesTo = 2,
   transport = "xhr-chunked",
   scale = phase === "upload" ? 100 : 1,
   browserBytes = phase === "download" ? 200_000 : 500,
   answered = 0,
   uncountedAt,
   resent,
+  both = false,
+  maxDurationMs,
+  stopAt,
+  loadedMs,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -52,14 +59,19 @@ async function measure({
   registered?: number;
   /** From this poll on, the server repeats this poll's reading while time moves on. */
   freezeAfter?: number;
+  /** What still arrives after that, as a share of the rate before; the clock goes on too. */
+  trickle?: number;
+  /** After this poll, the server's count grows `changesTo` times as fast: twice, by default. */
+  changesAfter?: number;
+  changesTo?: number;
   transport?: "xhr-chunked" | "fetch-stream";
   /**
    * Multiplies receipt bytes: 1 is 10 kbit/s, 1000 is 10 Mbit/s. Uploads default to
    * 100: under about 30, an upload's receipts carry under one block.
    */
   scale?: number;
-  /** Bytes each worker reports every 500 ms: downloads default to 6.4 Mbit/s. */
-  browserBytes?: number;
+  /** Bytes each worker reports every 500 ms, by the time: downloads default to 6.4 Mbit/s. */
+  browserBytes?: number | ((at: number) => number);
   /** Body bytes of an upload request each worker gets answered every 500 ms. */
   answered?: number;
   /** From this poll on, the server can't count the test: another test shares its connection. */
@@ -70,6 +82,13 @@ async function measure({
    * second poll, in warmup.
    */
   resent?: number;
+  /** Also run the other direction, at 6.4 Mbit/s in browser counts, without receipts. */
+  both?: boolean;
+  maxDurationMs?: number;
+  /** When the user stops the test. */
+  stopAt?: number;
+  /** What latency reads under load; unset leaves it unmeasured. */
+  loadedMs?: number | ((at: number) => number);
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -118,8 +137,12 @@ async function measure({
       return Response.json({ uncounted: "shared-connection" }, { status: 409 });
     }
     const reading = Math.min(polls, freezeAfter ?? Infinity);
-    const serverMs = 50_000 + reading * 240;
-    const bytes = (reading * 300 - (reading === holdAt ? 250 : 0)) * scale;
+    const serverMs = 50_000 + (trickle === undefined ? reading : polls) * 240;
+    const units =
+      reading +
+      (changesTo - 1) * Math.max(0, reading - changesAfter) +
+      (trickle ?? 0) * (polls - reading);
+    const bytes = (units * 300 - (reading === holdAt ? 250 : 0)) * scale;
     return Response.json({
       bytes: bytes + lead,
       minRttMs,
@@ -138,20 +161,51 @@ async function measure({
     class {
       onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
       postMessage(command: WorkerCommand) {
+        if (command.type === "start-loaded-latency") {
+          const { workerId } = command.job;
+          for (let at = 1; at < 28_000; at += 750) {
+            const data = {
+              type: "latency",
+              phase,
+              workerId,
+              latencyMs: typeof loadedMs === "function" ? loadedMs(at) : loadedMs,
+              at,
+              ok: true,
+            };
+            setTimeout(
+              () => this.onmessage?.({ data } as MessageEvent<WorkerEvent>),
+              at,
+            );
+          }
+          return;
+        }
         if (command.type !== "start-download" && command.type !== "start-upload")
           return;
         const { workerId, target } = command.job;
+        if (command.type !== `start-${phase}`) {
+          const other = phase === "download" ? "upload" : "download";
+          for (let at = 1; at < 28_000; at += 500) {
+            const data = { type: "bytes", phase: other, workerId, bytes: 200_000, at };
+            setTimeout(
+              () => this.onmessage?.({ data } as MessageEvent<WorkerEvent>),
+              at,
+            );
+          }
+          return;
+        }
         ids.add(new URL(target).searchParams.get("cometTest"));
         const response = {
           data: { type: "response", workerId },
         } as MessageEvent<WorkerEvent>;
         if (phase === "download")
           setTimeout(() => this.onmessage?.(response), progressMs);
-        for (let at = progressMs; at < 8000; at += 500) {
+        for (let at = progressMs; at < 30_000; at += 500) {
+          const bytes =
+            typeof browserBytes === "number" ? browserBytes : browserBytes(at);
           setTimeout(
             () =>
               this.onmessage?.({
-                data: { type: "bytes", phase, workerId, bytes: browserBytes, at },
+                data: { type: "bytes", phase, workerId, bytes, at },
               } as MessageEvent<WorkerEvent>),
             at,
           );
@@ -178,10 +232,17 @@ async function measure({
       },
       test: {
         selection: {
-          phases: idleRttMs || idleSamples ? ["idle-latency", phase] : [phase],
-          loadedLatency: false,
+          phases: [
+            ...(idleRttMs || idleSamples ? (["idle-latency"] as const) : []),
+            ...(both ? (["download", "upload"] as const) : [phase]),
+          ],
+          loadedLatency: loadedMs !== undefined,
         },
-        download: { workers: 2, maxBytes: maxBytes ?? null },
+        download: {
+          workers: 2,
+          maxBytes: maxBytes ?? null,
+          maxDurationMs: maxDurationMs ?? null,
+        },
         upload: { workers: 2, transport, maxBytes: maxBytes ?? null },
         latency: { idleRequests: idleSamples?.length ?? 1, reachabilityCheck: false },
       },
@@ -200,13 +261,14 @@ async function measure({
   const times: number[] = [];
   engine.on("sample", ({ sample }) => times.push(sample.endedAtMs));
   const run = engine.run();
+  if (stopAt) setTimeout(() => engine.stop(), stopAt);
   await vi.runAllTimersAsync();
   const result = await run;
   expect(peak).toBeLessThanOrEqual(1);
   expect(ids.size).toBe(1);
   expect([...ids][0]).toMatch(/^[\w-]{21}[AQgw]$/);
   expect(times).toEqual([...times].sort((a, b) => a - b));
-  return { polls, pollTimes, puts, ...result };
+  return { polls, pollTimes, puts, endedAt: times.at(-1)!, ...result };
 }
 
 it("uses the server clock across ports and resets the error streak on success", async () => {
@@ -272,6 +334,485 @@ it("falls back after the warmup plus eight RTTs without a first receipt", async 
       },
     },
   });
+});
+
+// Each of the two workers reports this much every 500 ms; warmup ends at 3 s.
+const steps = (at: number) => (at < 2400 ? 1_000_000 : 2_000_000);
+it.each([
+  ["steady line", (at: number) => (at < 3400 ? 2_000_000 : 0)],
+  ["line whose rate rose in warmup", (at: number) => (at < 3400 ? steps(at) : 0)],
+  [
+    "line that delivers a few late bytes",
+    (at: number) => (at < 3400 ? 2_000_000 : at > 4000 && at < 5000 ? 64_000 : 0),
+  ],
+  [
+    "line whose rate rose in warmup and that delivers a few late bytes",
+    (at: number) => (at < 3400 ? steps(at) : at > 4000 && at < 5000 ? 26_000 : 0),
+  ],
+])(
+  "reports no download when every connection stalls after warmup: a %s",
+  async (_, browserBytes) => {
+    expect(
+      await measure({
+        phase: "download",
+        endpoint: false,
+        idleRttMs: 20,
+        browserBytes,
+        both: true,
+      }),
+    ).toMatchObject({
+      ok: true,
+      result: {
+        download: null,
+        upload: { bitsPerSecond: expect.any(Number) },
+        diagnostics: {
+          unmeasured: { download: "too-little-data", upload: null },
+          variability: { download: null, upload: { varied: false } },
+        },
+      },
+    });
+  },
+);
+
+it.each([
+  ["at any speed", 1000],
+  ["on a slow line", 200],
+])(
+  "reports no upload when the server's count freezes as warmup ends: %s",
+  async (_, scale) => {
+    // The last reading, taken just after warmup, still ends inside it.
+    expect(
+      await measure({ idleRttMs: 40, both: true, freezeAfter: 12, scale }),
+    ).toMatchObject({
+      ok: true,
+      result: {
+        upload: null,
+        diagnostics: { unmeasured: { download: null, upload: "too-little-data" } },
+      },
+    });
+  },
+);
+
+it("reports no upload when all but a trickle stops just after warmup", async () => {
+  // The reading that crosses out of warmup still carries the full rate.
+  expect(
+    await measure({ idleRttMs: 40, both: true, freezeAfter: 13, trickle: 0.007 }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      upload: null,
+      diagnostics: { unmeasured: { download: null, upload: "too-little-data" } },
+    },
+  });
+});
+
+it.each([
+  [40, false],
+  [90, true],
+])(
+  "an upload that rose while latency read %i ms is on a changing line: %s",
+  async (loadedMs, varied) => {
+    // At idle latency, loss holds it back, which says nothing about the line.
+    expect(
+      await measure({ idleRttMs: 40, loadedMs, scale: 1000, changesAfter: 14 }),
+    ).toMatchObject({
+      ok: true,
+      result: { diagnostics: { variability: { upload: { varied } } } },
+    });
+  },
+);
+
+it.each([
+  [
+    "one report after warmup",
+    {
+      browserBytes: (at) => (at < 3000 || at === 4001 ? 1e4 : 0),
+      maxDurationMs: 4600,
+    },
+  ],
+  [
+    "two reports that arrive faster than the line",
+    {
+      browserBytes: (at) => (at < 3000 ? 1e5 : at === 4001 || at === 4501 ? 1.5e5 : 0),
+    },
+  ],
+  [
+    "reports held back in warmup that catch up after it",
+    {
+      browserBytes: (at) =>
+        at === 1 ? 1 : at === 1001 ? 1e4 : at < 3501 ? 1e5 : 1.3e5,
+      maxDurationMs: 4501,
+    },
+  ],
+  ["a cap inside warmup", { browserBytes: 1e4, maxDurationMs: 2500 }],
+] satisfies [string, Parameters<typeof measure>[0]][])(
+  "reports no browser-counted download on a slow line: %s",
+  async (_, options) => {
+    expect(
+      await measure({
+        phase: "download",
+        idleRttMs: 40,
+        uncountedAt: 1,
+        both: true,
+        ...options,
+      }),
+    ).toMatchObject({
+      ok: true,
+      result: {
+        download: null,
+        diagnostics: { unmeasured: { download: "no-reliable-count" } },
+      },
+    });
+  },
+);
+
+it("keeps a fast browser-counted download capped inside warmup", async () => {
+  expect(
+    await measure({
+      phase: "download",
+      idleRttMs: 40,
+      uncountedAt: 1,
+      browserBytes: 2e6,
+      maxDurationMs: 2500,
+    }),
+  ).toMatchObject({
+    ok: true,
+    result: { download: { bitsPerSecond: expect.any(Number) } },
+  });
+});
+
+it("keeps a slow upload's browser count out of a stopped test", async () => {
+  // Socket buffers take 100 Mbit/s while no request is answered.
+  expect(
+    await measure({ sinkMs: 30_000, idleRttMs: 20, browserBytes: 3e6, stopAt: 4500 }),
+  ).toMatchObject({
+    ok: false,
+    error: { code: "aborted" },
+    partial: {
+      completedPhases: { upload: null },
+      diagnostics: { unmeasured: { upload: "no-reliable-count" } },
+    },
+  });
+});
+
+it("says why the server's counts gave out in a stopped test too", async () => {
+  expect(
+    await measure({ uncountedAt: 1, idleRttMs: 20, browserBytes: 3e6, stopAt: 4500 }),
+  ).toMatchObject({
+    partial: {
+      diagnostics: {
+        unmeasured: { upload: "no-reliable-count" },
+        uploadCountingFallback: {
+          reason: "server-uncounted",
+          detail: "shared-connection",
+        },
+      },
+    },
+  });
+});
+
+// Socket buffers swallow a burst, then the count waits for them to drain.
+const lumps = (at: number) => (Math.floor(at / 1500) % 2 ? 300_000 : 900_000);
+
+it("doesn't judge a slow upload by its bins when it ran on in fast browser counts", async () => {
+  const run = await measure({
+    idleRttMs: 40,
+    both: true,
+    // 1.2 Mbit/s, then 2.4. The receipts give out at 6 s and the browser counts 19.
+    scale: 120,
+    changesAfter: 14,
+    errors: [26, 27, 28],
+    browserBytes: lumps,
+  });
+  if (!run.ok) throw run.error;
+  const { uploadCounting, variability } = run.result.diagnostics;
+  expect(uploadCounting).toBe("server");
+  expect(variability.download?.varied).toBe(false);
+});
+
+it("doesn't take a browser's lumpy upload counts for a changing line", async () => {
+  const run = await measure({
+    phase: "upload",
+    endpoint: false,
+    idleRttMs: 20,
+    browserBytes: lumps,
+    both: true,
+  });
+  expect(run).toMatchObject({
+    ok: true,
+    result: { diagnostics: { variability: { download: { varied: false } } } },
+  });
+});
+
+it.each([
+  [80, true],
+  [120, false],
+])(
+  "at %i ms, a doubled upload shows a changing line: %s",
+  async (idleRttMs, varied) => {
+    // From 100 ms on, an upload's bins vary on a steady line too.
+    expect(await measure({ idleRttMs, scale: 1000, changesAfter: 16 })).toMatchObject({
+      ok: true,
+      result: { diagnostics: { variability: { upload: { varied } } } },
+    });
+  },
+);
+
+// At 100 ms an upload's own bins can't show a change, so only the download tells it.
+it.each([20, 100])(
+  "runs a flat upload on after a download that changed, at %i ms",
+  async (idleRttMs) => {
+    const seconds = async (browserBytes: (at: number) => number) => {
+      const run = await measure({
+        phase: "download",
+        endpoint: false,
+        idleRttMs,
+        browserBytes,
+        both: true,
+      });
+      if (!run.ok) throw run.error;
+      return run.result.upload!.durationMs / 1000;
+    };
+    expect(await seconds(() => 2_000_000)).toBeLessThan(6);
+    expect(await seconds(steps)).toBeGreaterThan(9);
+  },
+);
+
+it.each([
+  ["was full", 100, true],
+  ["was empty", 21, false],
+  ["had drained by the end", (at: number) => (at < 2000 ? 80 : 21), false],
+] as const)("a download that fell while the queue %s", async (_, loadedMs, varied) => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    loadedMs,
+    // It fell in warmup, so the measured bins hold still.
+    browserBytes: (at) => (at < 2000 ? 2_000_000 : 1_000_000),
+  });
+  expect(run).toMatchObject({
+    ok: true,
+    result: { diagnostics: { variability: { download: { varied } } } },
+  });
+});
+
+// The median reads 33 ms over idle until 14 s.
+const dips = (at: number) => (at < 7000 ? 73 : 40);
+
+it.each([
+  [
+    "download that fell when latency dips later",
+    {
+      phase: "download",
+      endpoint: false,
+      browserBytes: (at) => (at < 4000 ? 2e6 : 1e6),
+      loadedMs: dips,
+    },
+  ],
+  [
+    "upload that rose when latency dips later",
+    { scale: 1000, changesAfter: 14, loadedMs: dips },
+  ],
+  [
+    "upload that fell from 8 to 2 Mbit/s, too slow to judge by its bins",
+    { scale: 800, freezeAfter: 13, trickle: 0.25, loadedMs: 80 },
+  ],
+] satisfies [string, Parameters<typeof measure>[0]][])(
+  "stays on a changing line after running on: %s",
+  async (_, options) => {
+    const run = await measure({ idleRttMs: 40, ...options });
+    if (!run.ok) throw run.error;
+    const { variability } = run.result.diagnostics;
+    expect((variability.download ?? variability.upload)?.varied).toBe(true);
+  },
+);
+
+it("reads the level a download fell to after it had run on for a smaller step", async () => {
+  // A 12% step keeps its mean moving at 8 s; the fall and the full queue come after.
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 40,
+    loadedMs: (at) => (at < 5000 ? 40 : 80),
+    browserBytes: (at) => (at < 4000 ? 500_000 : at < 8000 ? 440_000 : 250_000),
+  });
+  if (!run.ok) throw run.error;
+  // 8 Mbit/s; the mean is 10.
+  expect(run.result.download?.bitsPerSecond).toBeLessThan(8.1e6);
+});
+
+it.each([
+  [6600, 0],
+  [7600, 0],
+  [10_100, 0],
+  // A last packet arrives two seconds later.
+  [7600, 1440],
+])(
+  "keeps the rate of a changing download whose line drops out at %i ms, but for %i bytes",
+  async (dropsAt, straggler) => {
+    const run = await measure({
+      phase: "download",
+      endpoint: false,
+      idleRttMs: 20,
+      loadedMs: 80,
+      // 128 Mbit/s, then 64.
+      browserBytes: (at) =>
+        at < 2500 ? 4e6 : at < dropsAt ? 2e6 : at === 9501 ? straggler : 0,
+    });
+    if (!run.ok) throw run.error;
+    const { download, diagnostics } = run.result;
+    expect(download?.bitsPerSecond).toBeCloseTo(64e6, -5);
+    expect(diagnostics.variability.download?.varied).toBe(true);
+    expect(download?.durationMs).toBeLessThan(dropsAt);
+    // Three silent seconds end it, not the 28 s budget.
+    expect(run.endedAt).toBeLessThan(dropsAt + 6000);
+  },
+);
+
+it.each([
+  // 10% noise keeps it from stopping early.
+  [
+    "steady line that dies",
+    20,
+    (at) => (at < 5800 ? 625_000 + ((at * 7919) % 125_000) - 62_500 : 0),
+  ],
+  [
+    "line that slows from 24 Mbit/s to 16 and dies",
+    20,
+    (at) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
+  ],
+  // Under 1% of the first second, but not of warmup: slow, not silent.
+  [
+    "line that slows from 512 Mbit/s to 100 and 4",
+    4,
+    (at) => (at < 1000 ? 16_000_000 : at < 5000 ? 3_125_000 : 125_000),
+  ],
+] satisfies [string, number, (at: number) => number][])(
+  "reads the last rate of a %s: %d Mbit/s",
+  async (_, mbps, browserBytes) => {
+    const run = await measure({
+      phase: "download",
+      endpoint: false,
+      idleRttMs: 20,
+      loadedMs: 80,
+      browserBytes,
+    });
+    if (!run.ok) throw run.error;
+    const read = run.result.download!.bitsPerSecond / 1e6;
+    expect(Math.abs(read / mbps - 1)).toBeLessThan(0.1);
+  },
+);
+
+it("doesn't take the gaps between a browser's upload counts for silence", async () => {
+  // 5 Mbit/s: each socket fills its 4 MB buffer, then takes 625 kB every 2 s.
+  const run = await measure({
+    endpoint: false,
+    idleRttMs: 20,
+    browserBytes: (at) => (at === 1 ? 4_000_000 : at % 2000 === 501 ? 625_000 : 0),
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.upload?.bitsPerSecond).toBeCloseTo(5e6, -5);
+});
+
+it("doesn't take a browser-counted line that dies for a slow one", async () => {
+  // 48 Mbit/s for a second, then 8, and a last packet later; the server can't count it.
+  const run = await measure({
+    phase: "download",
+    idleRttMs: 40,
+    loadedMs: 90,
+    uncountedAt: 1,
+    browserBytes: (at) =>
+      at < 1000 ? 1_500_000 : at < 5800 ? 250_000 : at === 8001 ? 1440 : 0,
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.download?.bitsPerSecond).toBeCloseTo(8e6, -6);
+});
+
+it("keeps a download that all came at once, under a 1 s cap", async () => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    maxDurationMs: 1000,
+    browserBytes: (at) => (at === 1 ? 1e6 : 0),
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.download?.bitsPerSecond).toBeCloseTo(16e6, -5);
+});
+
+it("keeps the rate of a burst line whose cap leaves an empty sliver of a bin", async () => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    loadedMs: 80,
+    maxDurationMs: 3550,
+    browserBytes: (at) => (at < 1000 ? 4e6 : 1e6),
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.download?.bitsPerSecond).toBeCloseTo(32e6, -5);
+});
+
+it("keeps the rate of a changing download when the server's count stops too", async () => {
+  // 32 Mbit/s, then 16 from 2.4 s; nothing arrives after 7.6 s.
+  const run = await measure({
+    phase: "download",
+    idleRttMs: 40,
+    loadedMs: 100,
+    scale: 3200,
+    changesAfter: 10,
+    changesTo: 0.5,
+    freezeAfter: 32,
+    trickle: 0,
+    browserBytes: (at) => (at < 2400 ? 1e6 : at < 7600 ? 5e5 : 0),
+  });
+  if (!run.ok) throw run.error;
+  const { download, diagnostics } = run.result;
+  expect(diagnostics.downloadCounting).toBe("server");
+  expect(download?.bitsPerSecond).toBeGreaterThan(15e6);
+  expect(download?.bitsPerSecond).toBeLessThan(17e6);
+});
+
+it("takes back a rise that made the phase run on once the next level drops back", async () => {
+  // A policer's burst, then 19.2 Mbit/s; a quarter of the report at 6 s comes 500 ms late.
+  const late = (at: number) => (at < 5900 || at > 6900 ? 0 : at < 6400 ? -0.25 : 0.25);
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    loadedMs: 21,
+    browserBytes: (at) => (at < 2500 ? 1_800_000 : 600_000 * (1 + late(at))),
+  });
+  if (!run.ok) throw run.error;
+  const { download, diagnostics } = run.result;
+  expect(diagnostics.variability.download?.varied).toBe(false);
+  expect(download?.bitsPerSecond).toBeCloseTo(19.2e6, -5);
+});
+
+it("doesn't take slow start for a change without an idle latency to time it by", async () => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    browserBytes: (at) => (at < 2500 ? 1_000_000 : 2_000_000),
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.download?.bitsPerSecond).toBe(64e6);
+});
+
+it("gives a changing download the range its rate averages", async () => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    browserBytes: steps,
+  });
+  if (!run.ok) throw run.error;
+  const { download, diagnostics } = run.result;
+  const range = diagnostics.variability.download;
+  expect(range).toMatchObject({ low: 32e6, varied: true });
+  expect(download!.bitsPerSecond).toBeGreaterThan(range!.low!);
+  expect(download!.bitsPerSecond).toBeLessThan(range!.high!);
 });
 
 // Whether an upload whose receipts gave out is slow comes from what the server
@@ -484,6 +1025,40 @@ it("reports no upload rate when its receipts carry under one block", async () =>
     },
   });
 });
+
+it.each([
+  ["an upload too thin to count", "upload", { scale: 1 }, "too-little-data"],
+  ["a slow upload without receipts", "upload", { sinkMs: 60_000 }, "no-reliable-count"],
+  [
+    "a slow download without receipts",
+    "download",
+    { idleRttMs: 40, progressMs: 900, sinkMs: 5000, browserBytes: 500 },
+    "no-reliable-count",
+  ],
+  // A server 3 ms away whose probes all take 40 ms looks like a proxy.
+  [
+    "a slow direct download behind a slow latency endpoint",
+    "download",
+    { idleRttMs: 40, minRttMs: 3, browserBytes: 500 },
+    "no-reliable-count",
+  ],
+] satisfies [string, "download" | "upload", Parameters<typeof measure>[0], string][])(
+  "keeps the measured direction beside %s",
+  async (_, phase, options, reason) => {
+    const other = phase === "download" ? "upload" : "download";
+    expect(await measure({ phase, both: true, ...options })).toMatchObject({
+      ok: true,
+      result: {
+        [phase]: null,
+        [other]: { bitsPerSecond: 6_400_000 },
+        diagnostics: {
+          unmeasured: { [phase]: reason, [other]: null },
+          variability: { [phase]: null },
+        },
+      },
+    });
+  },
+);
 
 it("counts a slow upload from its first receipt, moving no edge to a lump", async () => {
   // At 1 Mbit/s a bin holds far less than one block: the rate runs from the

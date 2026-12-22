@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
+--- a/packages/core/src/engine/phases.ts
++++ b/packages/core/src/engine/phases.ts
+@@ -361,6 +361,8 @@ export async function runWorkerPhase(
+     }
+     return result;
+   };
++  const early = finish();
++  if (early.unmeasured) return early;
+   if (options.signal.aborted) {
+     throw new PartialThroughputPhaseError("Run aborted", finish());
+   }

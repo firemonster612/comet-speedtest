@@ -1,12 +1,20 @@
 import { expect, it } from "vitest";
 
 import { normalizeConfig } from "../../config";
-import type { SpeedTestDiagnostics } from "../../results/resultTypes";
+import type {
+  SpeedTestDiagnostics,
+  ThroughputResult,
+  UnmeasuredReason,
+} from "../../results/resultTypes";
 import { planWorkers } from "../phaseTargets";
 
 const origins = [8080, 8478, 8479, 8480, 8481].map((port) => `http://s.test:${port}`);
 
-function uploadSockets(downloadMbps: number, idleRttMs: number): number {
+function uploadSockets(
+  downloadMbps: number,
+  idleRttMs: number,
+  unmeasured: UnmeasuredReason | null = null,
+): number {
   const diagnostics = {
     connections: {
       upload: origins.map((origin) => ({
@@ -19,8 +27,11 @@ function uploadSockets(downloadMbps: number, idleRttMs: number): number {
   } as unknown as SpeedTestDiagnostics;
   const urls = origins.map((origin) => `${origin}/upload`);
   const config = normalizeConfig({ targets: { download: "/d", upload: urls } });
-  return planWorkers(config, diagnostics, "upload", urls, idleRttMs, downloadMbps * 1e6)
-    .length;
+  const throughput = { bitsPerSecond: downloadMbps * 1e6 } as ThroughputResult;
+  return planWorkers(config, diagnostics, "upload", urls, idleRttMs, {
+    throughput,
+    unmeasured,
+  }).length;
 }
 
 it.each([
@@ -40,4 +51,6 @@ it.each([
 
 it("keeps the full upload plan without a download rate", () => {
   expect(uploadSockets(0, 20)).toBe(24);
+  // A few late bytes of a stalled download.
+  expect(uploadSockets(0.5, 50, "too-little-data")).toBe(24);
 });

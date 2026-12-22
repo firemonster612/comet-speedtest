@@ -19,7 +19,12 @@ import type {
 } from "../results/resultTypes";
 import { type ResolvedTransports, resolveTransports } from "../transport/registry";
 import { nowMs, toSpeedTestError } from "./lifecycle";
-import { PartialThroughputPhaseError, type ThroughputPhaseResult } from "./phaseResult";
+import {
+  measuredThroughput,
+  PartialThroughputPhaseError,
+  type ThroughputPhaseResult,
+  unmeasuredError,
+} from "./phaseResult";
 import { variability } from "./variability";
 
 export function phaseProgress(
@@ -55,6 +60,7 @@ export function createRunDiagnostics(input: {
   const { config, selection, selectedThroughputPhases, capabilities } = input;
   return {
     stopReason: { download: null, upload: null },
+    unmeasured: { download: null, upload: null },
     downloadCounting: "client",
     downloadCountingFallback: null,
     downloadReceiptsStartMs: null,
@@ -125,10 +131,7 @@ export function buildSuccessResult(ctx: {
   upload: ThroughputPhaseResult | null;
   diagnostics: SpeedTestDiagnostics;
 }): SpeedTestResult {
-  ctx.diagnostics.variability = {
-    download: variability(ctx.download, "download", ctx.idle),
-    upload: variability(ctx.upload, "upload", ctx.idle),
-  };
+  ctx.diagnostics.variability = variability(ctx.download, ctx.upload, ctx.idle);
   const latency = {
     idle: ctx.idle,
     underDownloadLoad: ctx.download?.loadedLatency ?? null,
@@ -140,8 +143,8 @@ export function buildSuccessResult(ctx: {
     startedAt: ctx.startedAt,
     completedAt: new Date().toISOString(),
     configHash: ctx.configHash,
-    download: ctx.download?.throughput ?? null,
-    upload: ctx.upload?.throughput ?? null,
+    download: measuredThroughput(ctx.download),
+    upload: measuredThroughput(ctx.upload),
     latency,
     bufferbloat: gradeBufferbloat(latency),
     diagnostics: ctx.diagnostics,
@@ -178,18 +181,12 @@ export function buildFailureOutcome(
   if (ctx.phase) {
     fallbackError.phase = ctx.phase;
   }
+  const { phase } = ctx;
   const partialPhase = readPartialPhaseResult(error);
-  if (partialPhase && ctx.phase === "download" && !download) {
-    download = partialPhase;
-    diagnostics.workersStarted.download = partialPhase.workersStarted;
-    diagnostics.httpProtocol.download = partialPhase.httpProtocol ?? null;
-    diagnostics.errors.push(...partialPhase.workerErrors);
-  }
-  if (partialPhase && ctx.phase === "upload" && !upload) {
-    upload = partialPhase;
-    diagnostics.workersStarted.upload = partialPhase.workersStarted;
-    diagnostics.httpProtocol.upload = partialPhase.httpProtocol ?? null;
-    diagnostics.errors.push(...partialPhase.workerErrors);
+  if (partialPhase && (phase === "download" || phase === "upload") && !ctx[phase]) {
+    if (phase === "download") download = partialPhase;
+    else upload = partialPhase;
+    recordPhase(diagnostics, phase, partialPhase);
   }
   const speedError = toSpeedTestError(error, fallbackError);
   const completedAt = new Date().toISOString();
@@ -199,10 +196,7 @@ export function buildFailureOutcome(
     recoverable: speedError.recoverable,
     ...(speedError.phase ? { phase: speedError.phase } : {}),
   });
-  diagnostics.variability = {
-    download: variability(download, "download", ctx.idle),
-    upload: variability(upload, "upload", ctx.idle),
-  };
+  diagnostics.variability = variability(download, upload, ctx.idle);
   const partial: PartialResult = {
     runId: ctx.runId,
     startedAt: ctx.startedAt,
@@ -210,9 +204,9 @@ export function buildFailureOutcome(
     configHash: ctx.configHash,
     completedPhases: {
       idleLatency: ctx.idle,
-      download: download?.throughput ?? null,
+      download: measuredThroughput(download),
       underDownloadLoad: download?.loadedLatency ?? null,
-      upload: upload?.throughput ?? null,
+      upload: measuredThroughput(upload),
       underUploadLoad: upload?.loadedLatency ?? null,
     },
     diagnostics,
@@ -289,9 +283,21 @@ export function recordPhase(
   if (counting === "server")
     diagnostics.measurementBasis[phase] = `server ${phase} receipts`;
   diagnostics.stopReason[phase] = result.stopReason ?? null;
+  diagnostics.unmeasured[phase] = result.unmeasured ?? null;
   diagnostics.workersStarted[phase] = result.workersStarted;
   diagnostics.httpProtocol[phase] = result.httpProtocol ?? null;
   diagnostics.errors.push(...result.workerErrors);
+}
+
+/** One measured direction makes a result; a run that measured none fails. */
+export function requireMeasured(
+  diagnostics: SpeedTestDiagnostics,
+  phase: ThroughputPhase,
+  result: ThroughputPhaseResult,
+): void {
+  const { testSelection, unmeasured } = diagnostics;
+  if (testSelection.phases.every((p) => p === "idle-latency" || unmeasured[p]))
+    throw unmeasuredError(phase, result);
 }
 
 export function measurementBasisFor(actualTransports: {

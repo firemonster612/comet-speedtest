@@ -10,17 +10,18 @@ import type {
   ThroughputPhase,
   UploadMethod,
 } from "../results/resultTypes";
-import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
+import { MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
-import { variationShows } from "../sampling/variation";
+import { holdbackSpanMs } from "../sampling/windows";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
-import { createPreloadedWorker } from "../workers/createWorker";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
 import { downloadWave } from "./downloadWave";
 import { nowMs } from "./lifecycle";
+import { lineEvidence, startLoadedLatency } from "./loadedLatency";
 import {
   buildThroughputPhaseResult,
+  measuredThroughput,
   PartialThroughputPhaseError,
   type ThroughputPhaseResult,
 } from "./phaseResult";
@@ -64,6 +65,8 @@ export interface WorkerPhaseOptions extends PhaseOptions {
   runId: string;
   latencyTarget: string;
   idleRttMs: number;
+  /** The phase before this one saw the line's rate change slowly. */
+  lineChanging?: boolean;
   budgetDeadline?: number;
   /** How long a phase whose rate changes slowly may run past its normal end. */
   extendDeadline?: number;
@@ -218,6 +221,7 @@ export async function runWorkerPhase(
 
   let firstByteAt: number | undefined;
   let sampleCount = 0;
+  let loadedMs: number | null = null;
   let readyThroughputWorkers = 0;
   // Workers signal readiness when dispatching their first request. The
   // hard deadline includes setup, but worker creation cannot trip the watchdog.
@@ -244,35 +248,18 @@ export async function runWorkerPhase(
       options.loadedLatency &&
       options.config.test.latency.enabled
     ) {
-      const workerId = `${options.phase}-latency`;
-      const handle = await createPreloadedWorker("loaded-latency", workerId);
-      loadedLatency.start(
-        workerId,
-        handle.worker,
-        {
-          type: "start-loaded-latency",
-          job: {
-            workerId,
-            target: options.latencyTarget,
-            phase: options.phase,
-            intervalMs: options.config.test.latency.loadedIntervalMs,
-            timeoutMs: options.config.test.latency.timeoutMs,
-            method: options.config.test.latency.method,
-          },
-        },
-        handle.fallback,
-      );
+      await startLoadedLatency(options, loadedLatency);
     }
 
     // Retries share the phase deadlines and the whole-test budget.
     const ceiling =
       progress.startedAt +
       Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
-    // Only a phase whose variation can show runs past its normal end.
+    const { shows } = lineEvidence(options, null);
+    const told = options.lineChanging ?? false;
+    // Only a phase on a line whose variation can show runs past its normal end.
     const extensionDeadline = Math.min(
-      variationShows(options.phase, options.idleRttMs)
-        ? (options.extendDeadline ?? -Infinity)
-        : -Infinity,
+      shows || told ? (options.extendDeadline ?? -Infinity) : -Infinity,
       progress.startedAt + (throughputConfig.maxDurationMs ?? Infinity),
     );
     const deadline = () =>
@@ -292,6 +279,12 @@ export async function runWorkerPhase(
         if (!dataLimit.reached) throw error;
       }
       const sampledAt = nowMs();
+      // Once a change has made the phase run on, a median that dips again
+      // doesn't take back that the queue was full.
+      const { medianMs } = latency.aggregate();
+      if (run.extendedAt === null || (medianMs ?? 0) > (loadedMs ?? 0))
+        loadedMs = medianMs;
+      run.line = { told, ...lineEvidence(options, loadedMs) };
       budgetReached = sampledAt >= budgetDeadline && budgetDeadline < deadline();
       let maxDurationReached = budgetReached || sampledAt >= deadline();
       if (
@@ -352,21 +345,31 @@ export async function runWorkerPhase(
   }
   if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
 
-  const completed = {
-    phase: options.phase,
-    run,
-    latency,
-    startup,
-    workersStarted: readyThroughputWorkers,
-    throughputErrors,
-    loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
-    httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
+  const finish = () => {
+    const result = buildThroughputPhaseResult({
+      phase: options.phase,
+      run,
+      latency,
+      startup,
+      workersStarted: readyThroughputWorkers,
+      throughputErrors,
+      loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
+      httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
+      unmeasured: receipts?.unmeasured(dataLimit.reached),
+      dataLimit,
+      budgetReached,
+    });
+    if (receipts) receipts.annotate(result, progress.startedAt);
+    else if (options.phase === "download") {
+      result.countingFallback = {
+        reason: shortPath ? "short-path" : "no-receipts",
+        atMs: 0,
+      };
+    }
+    return result;
   };
   if (options.signal.aborted) {
-    throw new PartialThroughputPhaseError(
-      "Run aborted",
-      buildThroughputPhaseResult(completed),
-    );
+    throw new PartialThroughputPhaseError("Run aborted", finish());
   }
   if (thrown) throw thrown;
   if (allWorkersFailed()) {
@@ -377,22 +380,10 @@ export async function runWorkerPhase(
       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,
     );
   }
-  // Only a transfer that otherwise worked can be uncounted: a failed one keeps
-  // its own error, and a failed stream its XHR retry.
-  const uncounted = receipts?.uncounted(dataLimit.reached);
-  if (uncounted) throw uncounted;
-
-  const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
-  if (receipts) receipts.annotate(result, progress.startedAt);
-  else if (options.phase === "download") {
-    result.countingFallback = {
-      reason: shortPath ? "short-path" : "no-receipts",
-      atMs: 0,
-    };
-  }
-  for (const window of result.throughput.windows ?? []) {
-    options.emit.window(window);
-  }
+  // Judged last: a failed transfer keeps its own error, and a failed stream its
+  // XHR retry.
+  const result = finish();
+  measuredThroughput(result)?.windows?.forEach((window) => options.emit.window(window));
 
   return result;
 }

@@ -8,18 +8,20 @@ import type {
 } from "../results/resultTypes";
 import { type ByteEvent, bitsPerSecond, SampleCollector } from "./sampleCollector";
 import { assessRates } from "./steadyState";
-import { BLOCK_BYTES, latestLevel, moving, SETTLE_MS, warmupLevel } from "./variation";
+import {
+  BLOCK_BYTES,
+  endOf,
+  latestLevel,
+  lineChange,
+  type LineEvidence,
+  mean,
+  moving,
+  SETTLE_MS,
+  stalled,
+  untilSilence,
+  warmupLevel,
+} from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
-
-/**
- * Receiver holdback workaround: how far each end of a rate window may move to
- * skip data that loss recovery held back from in-order counts, which lag the
- * wire for one or two round trips. Delete once every count includes SACKed
- * data, as download receipts do.
- */
-export function holdbackSpanMs(idleRttMs: number): number {
-  return Math.max(500, Math.ceil(3 * idleRttMs));
-}
 
 /**
  * Satellite lines hold one rate for about 3 s at a time. After the ramp, a
@@ -29,13 +31,6 @@ export function holdbackSpanMs(idleRttMs: number): number {
 const steadySpanMs = 3500;
 /** Warmup this far from the measured rate rules out a stable stop. */
 const unstableGap = 0.1;
-// At the normal end, a phase runs on while its measured mean still moves more
-// than this share over the last few seconds, and stops once it holds. A line
-// that rose this much since warmup may fall back after the window, so it runs
-// on for at least a few seconds either way.
-const movingShare = 0.02;
-const risenGap = 0.25;
-
 /**
  * A line is slow under one block a bin, for bins of at least this long: 4 Mbit/s
  * at the defaults, less on long paths' wider bins. A bin that size holds a few
@@ -44,27 +39,32 @@ const risenGap = 0.25;
  */
 const SLOW_BIN_MS = 500;
 
+const middle = (bin: SpeedSample) => (bin.startedAtMs + bin.endedAtMs) / 2;
+
 export class MeasurementRun {
   private readonly collector: SampleCollector;
   private readonly clientRate: ArrivalRate;
   readonly serverRate: ArrivalRate;
   workerStart = -Infinity;
   private clientBytes = 0;
+  private clientAt = -Infinity;
   private readonly receipts: SpeedSample[] = [];
   private startedAt: number;
   private falling = false;
   private server = false;
   /** When the phase ran past its normal end to cover a slow rate change. */
   extendedAt: number | null = null;
+  /** It wasn't slow then: falling under that later doesn't hide the fall. */
+  private ranOnFast = false;
   /** Bytes of upload requests the server answered, and when the last one ended. */
   private uploadedBytes = 0;
   private uploadedAt = -Infinity;
-  /** The extension covers a rise since warmup, not a moving mean. */
-  private risen = false;
+  /** Kept current by the phase loop. */
+  line: LineEvidence = { shows: true, told: false, queueMs: 0, idleRttMs: 0 };
   /**
-   * A download fell since warmup and ended at its normal end. Its rate is no
-   * higher than its latest level: a satellite line's step down reads as a
-   * settling fall, and a mean across the step read 11% over the line's mean.
+   * A download fell since warmup and ended at its normal end, without a queue
+   * to show that the line slowed down. Its rate is no higher than its latest
+   * level.
    */
   declined = false;
   stopReason: StopReason | null = null;
@@ -88,26 +88,19 @@ export class MeasurementRun {
   record(event: ByteEvent): void {
     this.collector.record(event);
     this.clientBytes += event.bytes;
+    if (event.bytes > 0) this.clientAt = event.at;
     const warm = this.startedAt + this.sampling.warmupMs;
-    if (event.bytes > 0 && event.at >= this.workerStart) {
-      if (event.at >= warm - this.boundarySpanMs) {
-        this.clientRate.record(event.at, this.clientBytes, event.at >= warm);
-      }
+    const from = Math.max(this.workerStart, warm - this.boundarySpanMs);
+    if (event.bytes > 0 && event.at >= from) {
+      this.clientRate.record(event.at, this.clientBytes, event.at >= warm);
     }
   }
 
   /** Compare cumulative counts using the last two complete browser bins. */
-  downloadLead(
-    serverBytes: number,
-    rttMs: number,
-  ): { lead: number; bdp: number } | null {
-    const bins = this.collector.getSamples();
-    const first = bins.at(-2);
-    const last = bins.at(-1);
-    if (!first || !last) return null;
-    const bytesPerMs =
-      (first.bytes + last.bytes) / (first.durationMs + last.durationMs);
-    return { lead: serverBytes - this.clientBytes, bdp: bytesPerMs * rttMs };
+  downloadLead(serverBytes: number, rttMs: number) {
+    const bins = this.collector.getSamples().slice(-2);
+    const bdp = (mean(bins) / 8000) * rttMs;
+    return bins.length < 2 ? null : { lead: serverBytes - this.clientBytes, bdp };
   }
 
   /** A worker sent its first bytes; earlier lead-in readings ran without it. */
@@ -148,13 +141,14 @@ export class MeasurementRun {
       this.server = false;
     }
     let assessment =
-      !this.falling && sample ? assessRates(this.samples(), this.sampling) : null;
+      !this.falling && sample ? assessRates(this.bins(), this.sampling) : null;
     // A flat slice of a line whose rate steps is not a stable line: the
-    // transfer after the ramp must outlast such a step and agree with warmup.
+    // transfer after slow start must outlast such a step and agree with warmup.
     if (
       assessment === "stable" &&
-      (at - this.startedAt < this.rampMs + steadySpanMs ||
-        warmupLevel(this.samples(), this.rampMs, unstableGap))
+      (at - this.startedAt < this.slowStartMs + steadySpanMs ||
+        this.change ||
+        warmupLevel(this.lineSamples(), unstableGap))
     ) {
       assessment = null;
     }
@@ -165,40 +159,86 @@ export class MeasurementRun {
     return this.server ? sample : client;
   }
 
-  /** The transfer after slow start: two bins or a second, whichever is longer. */
-  private get rampMs(): number {
+  /** Two bins or a second, whichever is longer. */
+  private get slowStartMs(): number {
     return Math.max(1000, 2 * this.sampling.intervalMs);
   }
 
   /**
+   * When slow start is over: ten round trips from the first bin. An upload's
+   * receipts start up to a second after its first byte, and so does its climb.
+   */
+  private get rampEndMs(): number {
+    const first = this.samples()[0]?.startedAtMs ?? Infinity;
+    return first + Math.max(this.slowStartMs, 10 * this.line.idleRttMs);
+  }
+
+  /** Every bin mostly after slow start, with all workers in. */
+  private lineSamples(): SpeedSample[] {
+    const end = this.rampEndMs;
+    return this.samples().filter(
+      (sample) => middle(sample) >= end && sample.startedAtMs >= this.workerStart,
+    );
+  }
+
+  /** Set when the line's rate changes slowly: a short slice of it isn't its rate. */
+  private get change() {
+    const samples = this.lineSamples();
+    // A slow upload's counts move in lumps, and so do a browser's of any upload.
+    const slow = !this.ranOnFast && this.slow(mean(samples));
+    const lumpy = this.phase === "upload" && (!this.server || slow);
+    const end = this.rampEndMs;
+    const ramp = this.samples().filter((sample) => middle(sample) < end);
+    const shows = this.line.shows && !lumpy;
+    return lineChange(this.phase, ramp, samples, { ...this.line, shows });
+  }
+
+  /** Whether the line changes and its next step may still be ahead. */
+  private get stepAhead(): boolean {
+    const { change } = this;
+    return change === "changes" || change === "falls";
+  }
+
+  /**
    * At the normal end of the phase: run on if the rate changes more slowly
-   * than the window averages, unless it has fallen since warmup (slow start
-   * overshooting a lossy line, or a policer's burst: it settles on its own).
-   * Returns whether the phase is extended.
+   * than the window averages, unless it has fallen since warmup with no queue
+   * (slow start overshooting a lossy line, or a policer's burst: it settles on
+   * its own). Returns whether the phase is extended.
    */
   extend(at: number): boolean {
-    const samples = this.samples();
-    const level = warmupLevel(samples, this.rampMs, risenGap);
     const declining =
-      this.falling && warmupLevel(samples, this.rampMs, unstableGap) === "above";
-    if (this.extendedAt === null && !declining) {
-      this.risen = level === "below";
-      if (this.risen || moving(samples, movingShare)) this.extendedAt = at;
+      !this.change &&
+      this.falling &&
+      warmupLevel(this.lineSamples(), unstableGap) === "above";
+    if (!declining && (this.stepAhead || this.moving)) {
+      this.extendedAt ??= at;
+      this.ranOnFast = this.server && !this.slow(mean(this.lineSamples()));
     }
     this.declined = declining && this.extendedAt === null && this.phase === "download";
     return this.extendedAt !== null;
   }
 
-  /** An extended phase's measured mean holds (after a few seconds, for a rise). */
+  /** An extended phase's mean holds with no step likely ahead, or its line went silent. */
   get settled(): boolean {
-    const samples = this.samples();
-    const since =
-      (samples.at(-1)?.endedAtMs ?? -Infinity) - (this.extendedAt ?? Infinity);
-    return (
-      this.extendedAt !== null &&
-      (!this.risen || since >= SETTLE_MS) &&
-      !moving(samples, movingShare)
-    );
+    if (this.extendedAt === null) return false;
+    const last = endOf(this.samples());
+    // Slow receipts are not silence while the browser still counts.
+    const heardAt = Math.max(last, this.clientAt);
+    if (endOf(this.collector.getSamples()) - heardAt >= SETTLE_MS) return true;
+    return !this.moving && (!this.stepAhead || last - this.extendedAt >= SETTLE_MS);
+  }
+
+  /** The bins a changing line's mean covers; a browser counts an upload's buffers filling in warmup. */
+  private changingBins(): SpeedSample[] {
+    const buffering = this.phase === "upload" && !this.server;
+    return this.lineSamples().filter((bin) => !(buffering && bin.warmup));
+  }
+
+  private get moving(): boolean {
+    const samples = this.change
+      ? this.changingBins()
+      : this.samples().filter((sample) => !sample.warmup);
+    return moving(samples);
   }
 
   /**
@@ -246,28 +286,25 @@ export class MeasurementRun {
     return (
       this.phase === "upload" &&
       this.server &&
-      this.sparse(this.serverRate.plainBitsPerSecond) &&
+      this.slow(this.serverRate.plainBitsPerSecond) &&
       this.serverRate.countedBytes < BLOCK_BYTES
     );
   }
 
   /** A download counted in the browser at under one block a bin. */
   get slowBrowserDownload(): boolean {
-    return (
-      this.phase === "download" &&
-      !this.server &&
-      this.sparse(this.clientRate.bitsPerSecond)
-    );
+    // Either rate can read past the line's own: late reports arrive faster, and
+    // bins after warmup include what it held back.
+    const bins = this.samples();
+    const rate = finalBitsPerSecond(bins) || mean(bins);
+    const slow =
+      this.slow(rate) || (!this.stretched && this.slow(this.clientRate.bitsPerSecond));
+    return this.phase === "download" && !this.server && slow;
   }
 
-  private slow(rate: number): boolean {
-    return (
-      (rate * Math.max(SLOW_BIN_MS, this.sampling.intervalMs)) / 8000 < BLOCK_BYTES
-    );
-  }
-
-  private sparse(rate: number | null): boolean {
-    return rate !== null && this.slow(rate);
+  private slow(rate: number | null): boolean {
+    const binMs = Math.max(SLOW_BIN_MS, this.sampling.intervalMs);
+    return rate !== null && (rate * binMs) / 8000 < BLOCK_BYTES;
   }
 
   /**
@@ -278,8 +315,19 @@ export class MeasurementRun {
     this.server = false;
   }
 
-  private samples(): SpeedSample[] {
+  private bins(): SpeedSample[] {
     return this.server ? this.receipts : this.collector.getSamples();
+  }
+
+  /** The bins without the silence a line died in. */
+  private samples(): SpeedSample[] {
+    return untilSilence(this.bins());
+  }
+
+  /** Receipts, or a stray packet, take the arrival rates into the silence left out. */
+  private get stretched(): boolean {
+    const [began, ...silence] = this.bins().slice(this.samples().length);
+    return began !== undefined && (this.server || silence.some((bin) => bin.bytes > 0));
   }
 
   finish(budgetReached = false) {
@@ -290,10 +338,12 @@ export class MeasurementRun {
       budget && this.server && this.receipts.some((sample) => !sample.warmup);
     const samples = this.samples();
     const windows: SpeedWindow[] = buildWindows(this.phase, samples);
+    const { change } = this;
+    const line = change ? this.changingBins() : [];
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
-      measuredWindowCount === 0;
+      this.bins().every((bin) => bin.warmup);
     // A slow upload's bins hold a few dozen packets each, so moving the window's
     // ends to the reading furthest ahead chases lumps (+17% at 0.5 Mbit/s), and
     // a window that starts in the catch-up after slow start reads high (+19%):
@@ -302,20 +352,20 @@ export class MeasurementRun {
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
-    const rate = this.sparse(plain)
-      ? plain
-      : clipped
-        ? this.serverRate.clippedBitsPerSecond
-        : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+    const rate =
+      this.slow(plain) && !this.stretched
+        ? plain
+        : line.length > 0 && change !== "falls"
+          ? mean(line)
+          : this.stretched
+            ? null
+            : clipped
+              ? this.serverRate.clippedBitsPerSecond
+              : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond: Math.min(
-        this.declined ? latestLevel(samples) : Infinity,
-        rate ??
-          finalBitsPerSecond(
-            measuredFromWarmup
-              ? samples.map((s) => ({ ...s, warmup: false }))
-              : samples,
-          ),
+        this.declined || change === "falls" ? latestLevel(samples) : Infinity,
+        rate ?? (measuredFromWarmup ? mean(samples) : finalBitsPerSecond(samples)),
       ),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),
@@ -330,7 +380,18 @@ export class MeasurementRun {
       throughput,
       windows,
       measuredFromWarmup,
+      stalled:
+        this.stopReason !== "dataLimit" &&
+        !measuredFromWarmup &&
+        stalled(
+          this.bins(),
+          this.startedAt + this.sampling.warmupMs,
+          throughput.bitsPerSecond,
+        ),
+      /** Where the bins that show a changing line start. */
+      lineFromMs: line[0]?.startedAtMs,
       stopReason: budget ? ("budget" as const) : this.stopReason,
+      changing: change !== null,
       counting: this.server ? ("server" as const) : ("client" as const),
     };
   }

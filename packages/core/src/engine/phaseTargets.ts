@@ -9,6 +9,7 @@ import type {
   SpeedTestError,
   ThroughputPhase,
 } from "../results/resultTypes";
+import type { ThroughputPhaseResult } from "./phaseResult";
 
 type Connection = SpeedTestDiagnostics["connections"][ThroughputPhase][number];
 
@@ -178,8 +179,13 @@ export function planWorkers(
   phase: ThroughputPhase,
   urls: string[],
   idleRttMs: number,
-  downloadBitsPerSecond = 0,
+  download: Pick<ThroughputPhaseResult, "throughput" | "unmeasured"> | null,
 ): string[] {
+  // A rough rate will do, but not what trickled in after a stall. 0 is unknown.
+  const downloadBitsPerSecond =
+    download && download.unmeasured !== "too-little-data"
+      ? download.throughput.bitsPerSecond
+      : 0;
   const plans = diagnostics.connections[phase];
   const budget = plans.reduce((sum, plan) => sum + sockets(plan.protocol), 0);
   const window =

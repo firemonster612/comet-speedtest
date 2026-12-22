@@ -216,7 +216,7 @@ Measurement failures are not thrown. Check `outcome.ok`:
 const outcome = await engine.run();
 
 if (!outcome.ok) {
-  // partial holds whatever phases finished before the failure, or null.
+  // partial holds the phases measured before the failure, or null.
   renderError(outcome.error.message, outcome.partial);
   return;
 }
@@ -227,7 +227,9 @@ renderResult(outcome.result);
 `run()` only throws for caller misuse: starting a second run while one is
 already active rejects with a `RunActiveError` (`code: "run-active"`).
 
-Throughput buckets are nullable because phases can be skipped or fail. Latency
+Throughput buckets are nullable because a phase can be skipped, or run on a line
+too slow to measure reliably. `result.diagnostics.unmeasured` gives the reason for
+the second case, and the run still completes with the other direction. Latency
 buckets are nullable too, and individual latency numbers can be `null` when no
 successful probes exist. Always check before reading:
 

@@ -102,6 +102,12 @@ export const runtimeFieldSchema: readonly RuntimeFieldSpec[] = [
   },
   {
     section: "content",
+    key: "unmeasuredNote",
+    label: "Unmeasured direction note",
+    kind: "string",
+  },
+  {
+    section: "content",
     key: "speedDropNotice",
     label: "Speed drop notice",
     kind: "string",

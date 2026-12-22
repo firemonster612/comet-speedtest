@@ -323,9 +323,11 @@ consecutive errors, including 404s) or the phase ends before a usable pair
 arrives, Comet keeps two or more measured receipt bins. Otherwise a fast
 upload falls back to browser counts, and a slow one (under about 4 Mbit/s, by
 the receipts once they carried 250 kB, else by the XHR requests the server
-answered) fails the run with `upload-failed`. With neither, the line counts as
+answered) has no value, and
+[`diagnostics.unmeasured`](core.md#when-one-direction-cant-be-measured) gives the
+reason. With neither, the line counts as
 slow, so an HTTPS/HTTP/2 (streaming) upload whose receipt service never answers
-fails at any speed: the browser counts bytes handed to socket buffers, many times
+has no value at any speed: the browser counts bytes handed to socket buffers, many times
 what arrived on a slow line. A byte limit that ended the upload early also
 falls back. `diagnostics.uploadCountingFallback` reports why and when polling
 stopped, also when the measured bins were kept.
@@ -597,13 +599,19 @@ When a direction has `varied: true`, the completed result shows its measured
 range below the other notes: `content.variedDownloadNote` ("Download speed
 varied during the test, between {low} and {high}.") or
 `content.variedUploadNote` ("Upload speed varied during the test, between {low}
-and {high}."). The widget formats both percentiles with the same precision and
-units as the headline. If both directions varied, it shows the download note.
+and {high}."). The widget formats both ends with the same precision and
+units as the headline. If both directions varied, it shows the one with the wider
+range: a direction can be flagged because the other one showed the line changing.
 Set a note to `""` to hide it.
+
+When a direction [couldn't be measured](core.md#when-one-direction-cant-be-measured),
+the widget shows `content.unmeasuredNote` in place of its number. It defaults to
+"Couldn't measure on this connection." Set it to `""` to show `--` instead.
 
 If a phase ends with `budget`, `cap` or `trend` and the average speed drops by
 more than 10% from the first to the last third of its measured bins, the widget
-shows `content.speedDropNotice` once. It defaults to "Speed dropped during the test; showing the sustained rate."
+shows `content.speedDropNotice` once, unless the direction has `varied: true`:
+the range note covers those, for the direction with the wider range. It defaults to "Speed dropped during the test; showing the sustained rate."
 Set the notice to `""` to hide it.
 
 ### Sampling
@@ -630,22 +638,43 @@ A stable stop also requires the population standard deviation of the
 measured bin rates to be at most 5% of their mean, and warmup after that
 first second within 10% of the measured rate.
 
-At its normal end (the cap or the time budget) a phase runs on while the
-running mean of its measured bins still moves by more than 2% (and more
-than bin-to-bin noise explains) over the last 3 seconds, and stops once it
-holds. A line that rose by a quarter since warmup runs on for at least
-3 seconds. A decline that began in warmup (slow start overshooting a lossy
-line, or a policer's burst) doesn't extend. Such a download reports no more
-than its latest level, the mean of the second half of its measured span, and
-is flagged `varied`: a satellite line's step down looks the same, and a mean
-across the step read 11% high. Uploads at 100 ms idle RTT or more never
-extend, since their variation can't be flagged. Extensions end within a 28 s
-test, or the normal budget where that is longer.
+A line is **changing** when its rate rises by 15% or more after slow start (the
+first second, or ten idle round trips) and the next level, if there is one, holds it,
+or falls while latency under load is at least 30 ms above idle: by 15% or more
+on a download and 25% on an upload, counted from slow start on. A steady line
+does neither: a late packet lifts one level only, and a policer's burst or loss
+slows a transfer without filling a queue. A level spans at least 700 ms and
+250 kB. Uploads at 100 ms idle RTT or more, under 4 Mbit/s before they run on, or counted in the
+browser can't show it, since their bins vary on a steady line, and neither can an
+upload that loss holds back.
+
+A direction on a changing line never stops as stable, reports the mean of every
+bin after slow start (warmup included), and is flagged `varied`. One that only
+fell, and never rose again, reports its latest level instead: a shaper's burst may
+have ended. If the download was changing, the upload counts as changing too and
+averages everything after slow start, a shaper's burst included (after warmup if
+the browser counted it, as socket buffers fill first; from its first receipt if
+it is under 4 Mbit/s, as always). If only the
+upload was, the download that ended before it is flagged.
+
+At its normal end (the cap or the time budget) a phase runs on while its running
+mean still moves by more than 2% (and more than bin-to-bin noise explains) over
+the last 3 seconds, and stops once it holds, or once the line went silent for
+3 seconds. On a changing line that hasn't both
+risen and fallen yet, it runs on for at least 3 seconds. A change that first
+shows in the last bin comes too late for that. A decline without a
+queue doesn't extend. Such a download reports no more than its latest level, the
+mean of the second half of its measured span, and is flagged `varied`.
+Extensions end within a 28 s test, or the normal budget where that is longer.
+
+A line that dies keeps the rate it had. A silence at the end of a phase (under 1%
+of the warmup rate) is left out, along with the bin it began in, when it lasts at
+least 450 ms and twice as long as any gap before it, and the phase carried 250 kB.
 
 A downward slope more than 1.96 standard errors below zero with a fitted
 drop greater than 5% of the mean keeps the phase going to the cap.
-The absolute deadline is 12 seconds from phase start, including connection
-setup. A byte limit or an explicit `maxDurationMs` can end a phase sooner.
+Without an extension, the deadline is 12 seconds from phase start, including
+connection setup. A byte limit or an explicit `maxDurationMs` can end a phase sooner.
 
 The whole-test budget starts at Go and includes reachability and idle probes.
 It is 14.6 seconds up to 50 ms median idle RTT, then adds 150 ms per extra

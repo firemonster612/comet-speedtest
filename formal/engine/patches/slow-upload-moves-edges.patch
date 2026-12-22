@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -249,7 +249,7 @@ export class MeasurementRun {
-       this.server && this.phase === "upload"
+@@ -353,7 +353,7 @@ export class MeasurementRun {
          ? this.serverRate.plainBitsPerSecond
          : null;
--    const rate = this.sparse(plain)
-+    const rate = false && this.sparse(plain)
-       ? plain
-       : clipped
-         ? this.serverRate.clippedBitsPerSecond
+     const rate =
+-      this.slow(plain) && !this.stretched
++      false && this.slow(plain) && !this.stretched
+         ? plain
+         : line.length > 0 && change !== "falls"
+           ? mean(line)

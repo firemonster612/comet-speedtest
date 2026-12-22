@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS IdleMinMs, StreamFailures, AnsweredMs, AnsweredBytes, ReceiptUnit, Trickle, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
+CONSTANTS IdleMinMs, StreamFailures, AnsweredMs, AnsweredBytes, ReceiptUnit, Trickle, TrickleBytes, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
 \* A download whose browser path is under 36 ms counts in the browser and polls no
 \* receipts. Receipts carry the server's TCP min RTT (tenths of a ms; huge when absent):
 \* far below the browser's and 25 ms shorter puts the server beside the browser.
@@ -80,31 +80,35 @@ BudgetHit(t) == RunBudgetMs > 0 /\ RunBudgetMs < Cap /\ t*Width >= RunBudgetMs
 StreamBin(t) == IF t*Width <= WarmMs THEN 100000 ELSE 250000
 RECURSIVE StreamSent(_)
 StreamSent(t) == IF t = 0 THEN 0 ELSE StreamSent(t-1) + StreamBin(t)
-\* At its normal end (cap or budget) a phase runs on while its measured mean
-\* moves, or when the line rose since warmup: warmup bins after the ramp,
-\* merged into blocks of at least 250 kB and 700 ms, include one below 3/4
-\* of the measured rate. The stream's measured bins carry equal bytes, so
-\* its mean never moves and only the rise extends it. A rise-triggered
-\* extension ends once the last bin ended three seconds after it began and
-\* the mean holds. The extension deadline (a 28 s test) lies beyond it.
-\* An upload at 100 ms idle RTT or more never extends: there its request
-\* cycles vary even on a steady line.
-BlockBins == CHOOSE k \in 1..10 : k*100000 >= 250000 /\ k*Width >= 700
-                                 /\ \A j \in 1..(k-1) : j*100000 < 250000 \/ j*Width < 700
-VariationShows == ReceiptPhase = "download" \/ IdleRttMs < 100
-Risen == Stream = 1 /\ VariationShows
-         /\ ((WarmEnd - Ramp) \div Width) \div BlockBins >= 1 /\ 4*100000 < 3*250000
+\* The line is changing when it rose since slow start: of its bins after the
+\* ramp, merged into blocks of at least 250 kB and 700 ms, one is 15% faster
+\* than an earlier one, and so is the next, if any. Three warmup bins make
+\* the first block, so the first one with measured bins shows the rise. At its normal end (cap or budget)
+\* such a phase runs on for at least three seconds, until the running mean of
+\* every bin after the ramp moved by at most 2% in the last three. The
+\* extension deadline (a 28 s test) lies beyond it.
+\* A browser's upload counts vary even on a steady line, so they never extend it.
+VariationShows == ReceiptPhase = "download"
+RampBins == Ramp \div Width
+Risen == Stream = 1 /\ VariationShows /\ (WarmEnd \div Width) - RampBins >= 3
 NormalEnd(t) == t*Width >= TotalMs \/ BudgetHit(t)
 ExtendTick == CHOOSE t \in 1..((TotalMs+Width-1) \div Width) : NormalEnd(t) /\ \A j \in 1..(t-1) : ~NormalEnd(j)
+\* Bytes after the ramp, in units of 50 kB. The rate only rises, so the mean's
+\* movement is its rise across the last three seconds.
+LineSent(n) == (StreamSent(n) - StreamSent(RampBins)) \div 50000
+SettleBins == 3000 \div Width
+MeanHolds(n) ==
+  LET m == n - SettleBins
+  IN 100 * (LineSent(n) * (m - RampBins) - LineSent(m) * (n - RampBins)) <= 2 * LineSent(n) * (m - RampBins)
 \* The engine checks the mean before taking the tick's sample.
-Held(t) == (t-1)*Width - ExtendTick*Width >= 3000
+Held(t) == (t-1)*Width - ExtendTick*Width >= 3000 /\ MeanHolds(t-1)
 StreamReason(t) == StopReason(Limited, BudgetHit(t), NormalEnd(t), FALSE, FALSE, Risen /\ t >= ExtendTick, Held(t))
-StreamEnd == CHOOSE t \in 1..40 : StreamReason(t) # "" /\ \A j \in 1..(t-1) : StreamReason(j) = ""
+StreamEnd == CHOOSE t \in 1..60 : StreamReason(t) # "" /\ \A j \in 1..(t-1) : StreamReason(j) = ""
 
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE IF Stream = 1 THEN StreamEnd ELSE (TotalMs+Width-1) \div Width
-\* Trickle: after its startup byte the first worker sends one more byte at each
-\* of these times, all before the phase ends.
-TrickleBy(ms) == Cardinality({m \in Trickle : m <= ms})
+\* Trickle: after its startup report the first worker sends TrickleBytes more at
+\* each of these times, all before the phase ends.
+TrickleBy(ms) == TrickleBytes * Cardinality({m \in Trickle : m <= ms})
 \* StreamFailures: the streaming workers fail after their startup byte, and
 \* the engine notices at the first tick. Only then may the phase retry over
 \* XHR, where every worker again sends its startup byte. The retry script's
@@ -115,7 +119,7 @@ Retried == IF Retry THEN (Width-1) \div 250 ELSE 0
 \* A first attempt whose server can't count it switched at its first poll,
 \* so it emits its browser bin before it fails.
 FirstSampled == IF Retry /\ ReceiptShape = 9 THEN StartBytes ELSE 0
-Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0) + Cardinality(Trickle)
+Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0) + TrickleBytes * Cardinality(Trickle)
          + (IF Retry THEN StartBytes ELSE 0)
 
 \* The mixed script uploads over XHR. One PUT to the first upload origin goes
@@ -231,26 +235,27 @@ Stable(t) ==
 \* The worker timeline has no bytes after warmup and cannot be stable.
 Reason(t) == StopReason(Limited, BudgetHit(t), t*Width >= TotalMs, ReceiptShape = 2 /\ t >= 4, Stable(t), FALSE, FALSE)
 EndTick == CHOOSE t \in 1..Ticks : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason(j) = "")
-\* An upload whose receipts gave out keeps two measured server bins, or fails:
+\* An upload whose receipts gave out keeps two measured server bins, or has no value:
 \* its browser count includes bytes still waiting to be sent.
-\* A download counted in the browser at under one 250 kB block a bin fails the
-\* same way: its browser count reads high on a line that slow. Its browser rate
-\* runs between the worker reports from warmup on; only trickled bytes are that
-\* sparse. A download beside its server without a proxy counts in the browser
-\* as a short path does, at any rate.
+\* A download counted in the browser at under one 250 kB block a bin has none
+\* either: its browser count reads high on a line that slow. A download beside
+\* its server without a proxy counts in the browser as a short path does, at any
+\* rate.
 Kept == ReceiptPhase = "upload" /\ Cardinality({j \in BinTicks(EndTick) : j*Width > WarmEnd}) >= 2
 Client == ReceiptShape = 0 \/ (SwitchedAt(EndTick) /\ ~Kept)
-SlowDownload == ReceiptPhase = "download" /\ Cardinality({m \in Trickle : m >= WarmMs}) >= 2
-                /\ ~(Beside /\ ~Proxied)
+\* These runs take 7.5 s after warmup, fifteen bins, and trickle only then.
+SlowDownload == ReceiptPhase = "download" /\ ~(Beside /\ ~Proxied) /\ Trickle # {}
+                /\ TrickleBytes * Cardinality(Trickle) < 15 * 250000
 \* A server-counted upload under one block a bin whose receipts carried under
-\* one block in all fails too: its server counts move in lumps.
+\* one block in all has none either: its server counts move in lumps.
+\* These runs have one direction, so each then fails.
 \* A line is slow under one block a bin of at least 500 ms.
 LastRead == LastGood(Seen(EndTick))
 SlowWidth == IF Width > 500 THEN Width ELSE 500
 PerBin == (((Scale*(Received(LastRead) - Received(First))) \div (LastRead-First)) * SlowWidth) \div 200
 Thin == ReceiptPhase = "upload" /\ ~Client
         /\ PerBin < 250000 /\ Scale*(Received(LastRead) - Received(First)) < 250000
-\* An upload whose receipts gave out fails only on a slow line: the rate
+\* An upload whose receipts gave out has no value only on a slow line: the rate
 \* across its receipts once they carried one block, else the bodies of
 \* answered requests since the first byte. With neither the line counts as
 \* slow. Elsewhere it counts in the browser.
@@ -258,9 +263,16 @@ SlowUpload ==
   IF First # 0 /\ LastRead > First /\ Scale*(Received(LastRead) - Received(First)) >= 250000
   THEN PerBin < 250000
   ELSE AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
-Uncounted == ~Limited /\ ReceiptShape # 0
-  /\ \/ Client /\ (SlowDownload \/ (ReceiptPhase = "upload" /\ SlowUpload))
-     \/ Thin
+\* When next to nothing arrives after warmup, that is not the line's speed: the
+\* phase has no value. Here a stalled phase reports no byte at all. A run cut off inside warmup reports its warmup bins. A
+\* silent worker's deadline makes a warmup of its own.
+LastTick == IF ReceiptShape = 0 THEN Samples ELSE EndTick
+Stalled == Client /\ Stream = 0 /\ Late = 0 /\ (WarmEnd > 0 \/ Silent = 1) /\ LastTick*Width > WarmEnd
+           /\ \A m \in Trickle : m <= WarmEnd
+Uncounted == ~Limited /\ ~Failed
+  /\ \/ Stalled
+     \/ ReceiptShape # 0 /\ Client /\ (SlowDownload \/ (ReceiptPhase = "upload" /\ SlowUpload))
+     \/ ReceiptShape # 0 /\ Thin
 ResultBytes == IF Client THEN Bytes ELSE Scale * Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
 \* client clock, so receipt i (server time 200*i) arrives at At(i).
@@ -297,7 +309,7 @@ Emitted(t) == TrickleBy(t*Width) + FirstSampled +
 \* Trickled bytes of tick t, after its polls.
 Trickled(t) ==
   LET ms == {m \in Trickle : (t-1)*Width < m /\ m <= t*Width}
-  IN [j \in 1..Cardinality(ms) |-> Value("bytes",ReceiptPhase,StartBytes + TrickleBy((t-1)*Width) + j)]
+  IN [j \in 1..Cardinality(ms) |-> Value("bytes",ReceiptPhase,StartBytes + TrickleBy((t-1)*Width) + j*TrickleBytes)]
 \* The first worker's request answered at AnsweredMs, after its tick's polls.
 Answered(t) ==
   IF AnsweredMs > 0 /\ (t-1)*Width < AnsweredMs /\ AnsweredMs <= t*Width
@@ -314,11 +326,16 @@ Tick(t) ==
 RECURSIVE TicksThrough(_)
 TicksThrough(t) == IF t = 0 THEN <<>> ELSE TicksThrough(t-1) \o Tick(t)
 \* The bytes of the last sample before the phase ended.
-SampledBytes == IF SwitchedAt(EndTick) THEN Emitted(EndTick) ELSE Scale * Payload(EndTick)
+SampledBytes == IF ReceiptShape = 0 THEN Bytes ELSE IF SwitchedAt(EndTick) THEN Emitted(EndTick) ELSE Scale * Payload(EndTick)
 ReceiptEvents ==
   TicksThrough(EndTick)
   \o [i \in 1..(IF Uncounted THEN 0 ELSE IF Client THEN EndTick ELSE Cardinality(BinTicks(EndTick))) |-> Obs("window",1,ReceiptPhase)]
 
+RECURSIVE TrickledSamples(_)
+TrickledSamples(t) ==
+  IF t = 0 THEN <<>>
+  ELSE TrickledSamples(t-1) \o Trickled(t)
+       \o <<Value("sample",ReceiptPhase,Bytes - TrickleBytes * Cardinality(Trickle) + TrickleBy(t*Width))>>
 \* A late POST reports after 27 full ticks. Its data still counts.
 ClientEvents(p) ==
   IF Late = 1 THEN [i \in 1..27 |-> Value("sample",p,3)]
@@ -327,7 +344,7 @@ ClientEvents(p) ==
   ELSE IF Stream = 1 THEN
     [i \in 1..(2*Samples) |-> Value(IF i % 2 = 1 THEN "bytes" ELSE "sample", p,
                                     StartBytes + StreamSent((i+1) \div 2))]
-  ELSE [i \in 1..Samples |-> Value("sample",p,Bytes)]
+  ELSE TrickledSamples(Samples)
 
 \* The failed streaming attempt of a retried phase.
 FirstAttempt(p) ==
@@ -347,8 +364,14 @@ PhaseStart(e) ==
               \o (IF Retry THEN FirstAttempt(e.p)
                   ELSE PutCheck \o Transfers(e.p)
               \o (IF ReceiptShape # 0 THEN ReceiptEvents ELSE ClientEvents(e.p)
-              \o [i \in 1..(IF Failed THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)]))
+              \o [i \in 1..(IF Failed \/ Uncounted THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)]))
          [] OTHER -> <<e>>
+
+\* How long a phase that transferred data ran. The startup reports can already
+\* reach its byte limit; only an extended phase runs past TotalMs.
+PhaseMs == FirstByteMs + (IF Retry THEN Width ELSE 0)
+           + (IF Limited THEN 0
+              ELSE IF Stream = 0 /\ LastTick*Width > TotalMs THEN TotalMs ELSE LastTick*Width)
 
 \* Only the settlement implied by the network inputs can match. The
 \* settlement carries the phase's cumulative byte count, not the attempt.
@@ -359,7 +382,7 @@ PhaseEnd(o) ==
                     [] TimedOut -> "fail"
                     [] WorkerFailures = 1 -> "fail-at-limit"
                     [] Limited -> "limit"
-                    [] Uncounted -> IF ReceiptPhase = "upload" THEN "fail-uncounted" ELSE "fail"
+                    [] Uncounted -> "unmeasured"
                     [] OTHER -> "ok"
   IN IF e.k # expected THEN Unexpected
      ELSE IF e.p = "idle-latency" THEN <<Value("ok", e.p, 0)>> \o Tail(o)
@@ -372,10 +395,9 @@ PhaseEnd(o) ==
                          \o Tail(o)
      ELSE IF Uncounted THEN
        <<Value("fail", e.p, SampledBytes),
-         Value("elapsed", e.p, FirstByteMs + (IF Retry THEN Width ELSE 0)
-                               + (IF EndTick*Width > TotalMs THEN TotalMs ELSE EndTick*Width))>>
+         Value("elapsed", e.p, PhaseMs)>>
        \o Tail(o)
-     ELSE <<Value(e.k, e.p, ResultBytes)>> \o Tail(o)
+     ELSE <<Value(e.k, e.p, ResultBytes), Value("elapsed", e.p, PhaseMs)>> \o Tail(o)
 
 \* HTTP errors in the receipt scripts use status 404. Check the first missed
 \* startup deadline or the third consecutive failure after a valid reading.
@@ -433,7 +455,7 @@ Observed(o) ==
   ELSE CASE k = "target-unreachable" ->
               IF Len(Reachable) = 0 THEN Probes \o o ELSE Unexpected
          [] k = "phase-start" -> PhaseStart(o[1])
-         [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit", "fail-uncounted"} -> PhaseEnd(o)
+         [] k \in {"ok", "fail", "fail-partial", "limit", "fail-at-limit", "unmeasured"} -> PhaseEnd(o)
          [] k = "result" -> PlanReport \o WorkerReport \o RateEvent \o ReceiptFallbackEvent \o <<[Obs("diagnostics", 1, "") EXCEPT !.ps = Flags, !.a = StartMs]>> \o o
          [] k \in EmitKinds -> Unexpected
          [] OTHER -> o

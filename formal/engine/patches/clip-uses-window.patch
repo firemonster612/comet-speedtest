@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -252,7 +252,7 @@ export class MeasurementRun {
-     const rate = this.sparse(plain)
-       ? plain
-       : clipped
--        ? this.serverRate.clippedBitsPerSecond
-+        ? this.serverRate.bitsPerSecond
-         : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+@@ -360,7 +360,7 @@ export class MeasurementRun {
+           : this.stretched
+             ? null
+             : clipped
+-              ? this.serverRate.clippedBitsPerSecond
++              ? this.serverRate.bitsPerSecond
+               : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
      const throughput: ThroughputResult = {
        bitsPerSecond: Math.min(

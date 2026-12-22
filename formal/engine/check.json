@@ -18,6 +18,7 @@
     "packages/core/src/upload/uploadMethod.ts",
     "packages/core/src/engine/budget.ts",
     "packages/core/src/engine/downloadWave.ts",
+    "packages/core/src/engine/loadedLatency.ts",
     "packages/core/src/sampling/variation.ts",
     "packages/core/src/sampling/windows.ts",
     "packages/core/src/engine/proxyRule.ts",
@@ -47,8 +48,8 @@
     {
       "property": "OneTerminalPerRun",
       "change": "an adapter result that arrives after the run settled is still handled",
-      "find": "PhaseComplete(r, kind) ==\n  /\\ pc[r] = \"phase\"",
-      "replace": "PhaseComplete(r, kind) ==\n  /\\ pc[r] \\in {\"phase\", \"settled\"}"
+      "find": "  IN\n  /\\ pc[r] = \"phase\"\n  /\\ miss'",
+      "replace": "  IN\n  /\\ pc[r] \\in {\"phase\", \"settled\"}\n  /\\ miss'"
     },
     {
       "property": "ReleasedBeforeTerminal",
@@ -59,7 +60,7 @@
     {
       "property": "StoppedRunNeverSucceeds",
       "change": "no throwIfAborted before success is published",
-      "find": "  /\\ IF ab[r] THEN Fail(r, done[r]) ELSE Settle(r, \"complete\", {})",
+      "find": "  /\\ IF ab[r] THEN Fail(r, Valued(r)) ELSE Settle(r, \"complete\", {})",
       "replace": "  /\\ Settle(r, \"complete\", {})"
     },
     {
@@ -95,8 +96,20 @@
     {
       "property": "PartialSound",
       "change": "a failed phase drops the completed phases from the partial result",
-      "find": "     ELSE /\\ SettleState(r, kind, done[r] \\cup (IF withPartial THEN {p} ELSE {}))",
+      "find": "     ELSE /\\ SettleState(r, kind, Valued(r) \\cup (IF withPartial THEN {p} ELSE {}))",
       "replace": "     ELSE /\\ SettleState(r, kind, IF withPartial THEN {p} ELSE {})"
+    },
+    {
+      "property": "PartialSound",
+      "change": "a partial result counts an unmeasured direction as completed",
+      "find": "Valued(r) == done[r] \\ miss[r]",
+      "replace": "Valued(r) == done[r]"
+    },
+    {
+      "property": "CompleteHasValue",
+      "change": "a run that measured no direction completes",
+      "find": "      none == missed # {} /\\",
+      "replace": "      none == FALSE /\\"
     },
     {
       "property": "EveryRunSettles",
@@ -565,7 +578,7 @@
     {
       "kind": "regression",
       "change": "35191b6: an upload whose receipts gave out was retried over XHR, which could not recover them and reported a streaming failure.",
-      "patch": "patches/uncounted-upload-retried.patch",
+      "patch": "patches/unmeasured-upload-retried.patch",
       "scenario": "an upload without a first receipt fails at the startup deadline"
     },
     {
@@ -576,9 +589,9 @@
     },
     {
       "kind": "mutation",
-      "change": "An upload on a long path extends when its rate rose since warmup.",
-      "patch": "patches/long-upload-extends.patch",
-      "scenario": "a long-path upload that rose since warmup ends at its cap"
+      "change": "An upload counted in the browser shows a changing line.",
+      "patch": "patches/browser-upload-extends.patch",
+      "scenario": "an upload counted in the browser ends at its cap though its rate rose"
     },
     {
       "kind": "mutation",
@@ -595,7 +608,7 @@
     {
       "kind": "mutation",
       "change": "Receipts decide an upload before the failure checks, so a failed stream loses its XHR retry.",
-      "patch": "patches/uncounted-before-failure-checks.patch",
+      "patch": "patches/unmeasured-before-failure-checks.patch",
       "scenario": "failed streams retry over XHR before a server that can't count them fails the upload"
     },
     {
@@ -635,10 +648,34 @@
       "scenario": "a server beside a fast probe counts a slow download in the browser as a short path"
     },
     {
+      "kind": "regression",
+      "change": "A download whose connections all stalled after warmup reported 0 Mbit/s as its speed.",
+      "patch": "patches/stalled-phase-reports-zero.patch",
+      "scenario": "a download whose connections all stall after warmup fails"
+    },
+    {
       "kind": "mutation",
       "change": "Receipts under one block decide whether an upload whose receipts gave out is slow.",
       "patch": "patches/receipts-evidence-without-block.patch",
       "scenario": "an upload whose receipts carried under one block before they gave out fails"
+    },
+    {
+      "kind": "regression",
+      "change": "An upload too slow to count failed the whole run, so a measured download was lost.",
+      "patch": "patches/unmeasured-direction-fails-run.patch",
+      "scenario": "an unmeasured upload keeps the download and isn't retried over xhr"
+    },
+    {
+      "kind": "mutation",
+      "change": "A run that measured no direction completes.",
+      "patch": "patches/no-measured-direction-completes.patch",
+      "scenario": "a run that measured no direction fails"
+    },
+    {
+      "kind": "mutation",
+      "change": "An unmeasured direction's unreliable rate is published.",
+      "patch": "patches/unmeasured-rate-published.patch",
+      "scenario": "an unmeasured download keeps the upload"
     }
   ]
 }

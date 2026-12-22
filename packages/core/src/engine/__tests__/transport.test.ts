@@ -19,6 +19,7 @@ function stubDownloadWorkers() {
     "Worker",
     class {
       onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
+      private timer: ReturnType<typeof setInterval> | undefined;
       postMessage(command: WorkerCommand) {
         if (command.type !== "start-download") return;
         const { workerId, target } = command.job;
@@ -26,16 +27,22 @@ function stubDownloadWorkers() {
         const url = new URL(target);
         url.searchParams.delete("cometTest");
         starts.push(url.href);
-        const data: WorkerEvent = {
-          type: "bytes",
-          workerId,
-          phase: "download",
-          bytes: 1000,
-          at: performance.now(),
+        const send = () => {
+          const data: WorkerEvent = {
+            type: "bytes",
+            workerId,
+            phase: "download",
+            bytes: 1000,
+            at: performance.now(),
+          };
+          this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
         };
-        this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
+        send();
+        this.timer = setInterval(send, 40);
       }
-      terminate() {}
+      terminate() {
+        clearInterval(this.timer);
+      }
     },
   );
   return starts;
@@ -286,11 +293,16 @@ it.each([
         postMessage(command: WorkerCommand) {
           if (command.type !== "start-download") return;
           const { workerId } = command.job;
-          for (const at of [0, 500]) {
+          // A little data after warmup, too little to reach a limit, gives it a rate.
+          for (const [at, size] of [
+            [0, bytes],
+            [500, bytes],
+            [1200, bytes / 20],
+          ] as const) {
             setTimeout(
               () =>
                 this.onmessage?.({
-                  data: { type: "bytes", workerId, phase: "download", at, bytes },
+                  data: { type: "bytes", workerId, phase: "download", at, bytes: size },
                 } as MessageEvent<WorkerEvent>),
               at,
             );

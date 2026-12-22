@@ -178,18 +178,28 @@ class EngineRecorder implements DeterministicPhaseAdapter {
   private sampledBytes = 0;
   private phaseStarted = 0;
 
+  private logElapsed(p: string): void {
+    this.trace.push({
+      k: "elapsed",
+      r: 1,
+      p,
+      a: performance.now() - this.phaseStarted,
+    });
+  }
+
   private logEvent(event: SpeedTestEvent): void {
     if (this.network) {
       if (event.type === "phase-start") this.phaseStarted = performance.now();
       if (event.type === "phase-complete") {
         const bytes =
-          event.phase === "idle-latency" ? 0 : event.result.bytesTransferred;
+          event.phase === "idle-latency" ? 0 : (event.result?.bytesTransferred ?? 0);
         this.trace.push({
           k: bytes >= this.network.budget ? "limit" : "ok",
           r: 1,
           p: event.phase,
           a: bytes,
         });
+        if (event.phase !== "idle-latency") this.logElapsed(event.phase);
       }
       if (
         event.type === "phase-reset" ||
@@ -197,12 +207,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       ) {
         const p = event.type === "phase-reset" ? event.phase : event.error.phase!;
         this.trace.push({ k: "fail", r: 1, p, a: this.sampledBytes });
-        this.trace.push({
-          k: "elapsed",
-          r: 1,
-          p,
-          a: performance.now() - this.phaseStarted,
-        });
+        this.logElapsed(p);
       }
       if (event.type === "result") {
         const { diagnostics } = event.result;
@@ -299,8 +304,15 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         this.runIds.set(event.runId, this.calling);
         this.trace.push({ k: "start", r: this.calling });
         return;
-      case "phase-start":
       case "phase-complete":
+        this.trace.push({
+          k: event.type,
+          r: this.currentRun(),
+          p: event.phase,
+          a: event.result ? 0 : 1,
+        });
+        return;
+      case "phase-start":
       case "phase-reset":
         this.trace.push({ k: event.type, r: this.currentRun(), p: event.phase });
         return;
@@ -332,7 +344,16 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         });
         return;
       case "result":
-        this.trace.push({ k: "result", r: this.currentRun(), p: "complete" });
+        this.trace.push({
+          k: "result",
+          r: this.currentRun(),
+          p: "complete",
+          ps: [
+            ...(event.result.latency.idle ? ["idle-latency"] : []),
+            ...(event.result.download ? ["download"] : []),
+            ...(event.result.upload ? ["upload"] : []),
+          ],
+        });
         return;
       case "error":
         if (event.error.code === "target-unreachable")
@@ -405,6 +426,8 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       SkipIdle: this.network?.skipIdle ? 1 : 0,
       Stream: this.network?.stream ? 1 : 0,
       Trickle: this.network?.trickle ?? [],
+      TrickleBytes:
+        this.network?.trickleBytes ?? (this.network?.burst ? 10_000_000 : 1),
       StreamFailures: this.network?.streamFailures ? 1 : 0,
       ReceiptUnit: this.network ? receiptUnit(this.network) : 1,
       AnsweredMs: this.network?.answered?.[0] ?? 0,
@@ -442,6 +465,16 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       throw new Error(`no adapter call for ${p}`);
     }
     return call;
+  }
+
+  /** The transfer worked, but the direction has no reliable rate. */
+  async unmeasured(p: "download" | "upload"): Promise<void> {
+    const call = this.find(p);
+    const signal = new AbortController().signal;
+    const value = await synthetic.runPhase({ ...call.phase!, signal, emit: quietSink });
+    this.trace.push({ k: "unmeasured", r: call.r, p, a: call.a });
+    call.resolve({ ...value, unmeasured: "no-reliable-count" } as never);
+    await settle();
   }
 
   async ok(p: Phase): Promise<void> {
@@ -716,6 +749,46 @@ const scenarios: Record<string, [Caps, Scenario]> = {
       await rec.fail("download", true);
     },
   ],
+  "an unmeasured download keeps the upload": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      await rec.ok("idle-latency");
+      await rec.unmeasured("download");
+      await rec.ok("upload");
+    },
+  ],
+  "an unmeasured upload keeps the download and isn't retried over xhr": [
+    {},
+    async (rec) => {
+      rec.call(["download", "upload"]);
+      await settle();
+      await rec.ok("download");
+      await rec.unmeasured("upload");
+    },
+  ],
+  "a run that measured no direction fails": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      await rec.ok("idle-latency");
+      await rec.unmeasured("download");
+      await rec.unmeasured("upload");
+    },
+  ],
+  "a stopped run's partial result leaves out an unmeasured download": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      await rec.ok("idle-latency");
+      await rec.unmeasured("download");
+      rec.stop();
+      await rec.fail("upload", true);
+    },
+  ],
   "no fetch upload streaming starts on xhr": [
     { fetch: false },
     async (rec) => {
@@ -801,8 +874,10 @@ interface Network {
    * then 250 kB: a line that rose since warmup.
    */
   stream?: boolean;
-  /** Times (ms) at which the first worker sends one more byte. */
+  /** Times (ms) at which the first worker sends one more report. */
   trickle?: number[];
+  /** Bytes of each of those, when not a normal report. */
+  trickleBytes?: number;
   /**
    * Bytes per receipt unit. Uploads default to 1 kB, so their receipts carry
    * more than one 250 kB block in all; downloads count single bytes.
@@ -925,11 +1000,10 @@ function stubNetwork(trace: TraceLine[], network: Network) {
           ...(method && { ps: [method] }),
         });
         const ready = () => this.emit({ type: "ready", workerId });
-        const send = () => {
+        const send = (size = network.burst ? 10_000_000 : 1) => {
           if (!this.onmessage) return;
           const phase = network.phase;
           if (network.receipts === 8) this.emit({ type: "response", workerId });
-          const size = network.burst ? 10_000_000 : 1;
           bytes += size;
           trace.push({ k: "bytes", r: 1, p: phase, a: bytes });
           this.emit({
@@ -945,15 +1019,17 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         };
         if (network.silent && workerId.endsWith("-3")) {
           setTimeout(ready, 150);
-          if (network.phase === "upload" && !network.idleRttMs) setTimeout(send, 2710);
+          if (network.phase === "upload" && !network.idleRttMs)
+            setTimeout(() => send(), 2710);
           return;
         }
         if (network.dispatchMs) setTimeout(ready, network.dispatchMs);
         else ready();
-        if (network.firstByteMs) setTimeout(send, network.firstByteMs);
+        if (network.firstByteMs) setTimeout(() => send(), network.firstByteMs);
         else send();
         if (workerId.endsWith("-0")) {
-          for (const ms of network.trickle ?? []) setTimeout(send, ms);
+          for (const ms of network.trickle ?? [])
+            setTimeout(() => send(network.trickleBytes), ms);
           if (network.answered) {
             const [ms, bytes] = network.answered;
             setTimeout(() => {
@@ -1017,12 +1093,14 @@ const networks: Record<string, Network> = {
     budget: 1_000_000_000,
     warmup: 1,
     burst: 10_000,
+    trickle: [150],
   },
   "the operator ceiling bounds the warmup allowance": {
     phase: "download",
     budget: 1_000_000_000,
     warmup: 1,
     burst: 2000,
+    trickle: [150],
   },
   "a late upload still contributes after the wait": {
     phase: "upload",
@@ -1034,17 +1112,20 @@ const networks: Record<string, Network> = {
     budget: 5,
     silent: true,
     idleRttMs: 250,
+    trickle: [3600],
   },
   "a stalled download gets one second from dispatch": {
     phase: "download",
     budget: 5,
     silent: true,
+    trickle: [1250],
   },
   "a distant download gets eight round trips from dispatch": {
     phase: "download",
     budget: 5,
     silent: true,
     idleRttMs: 200,
+    trickle: [2100],
   },
   "the absolute ceiling reports a late upload from warmup": {
     phase: "upload",
@@ -1080,6 +1161,7 @@ const networks: Record<string, Network> = {
       receipts: 1,
       errors: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
       answered: [1000, 1_000_000],
+      trickle: [3800],
     },
   "a stalled poll gets three two-second timeouts": {
     phase: "upload",
@@ -1093,6 +1175,7 @@ const networks: Record<string, Network> = {
     receipts: 7,
     idleRttMs: 400,
     unit: 2000,
+    trickle: [9000],
   },
   "eight idle RTTs allow a late first receipt": {
     phase: "upload",
@@ -1158,6 +1241,7 @@ const networks: Record<string, Network> = {
     receipts: 1,
     unit: 2000,
     errors: [3, 4, 5],
+    trickle: [1700],
   },
   "successful receipts reset the error streak": {
     phase: "upload",
@@ -1173,15 +1257,19 @@ const networks: Record<string, Network> = {
   },
   "a download the server never registered selects the worker timeline": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 8,
     idleRttMs: 40,
+    trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "a server that can't count the download selects the worker timeline": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 9,
     idleRttMs: 40,
+    trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "a slow download whose server can't count it fails": {
     phase: "download",
@@ -1192,25 +1280,37 @@ const networks: Record<string, Network> = {
   },
   "a download without idle latency counts in the browser": {
     phase: "download",
+    budget: 100_000_000,
+    receipts: 1,
+    skipIdle: true,
+    trickle: [2000],
+    trickleBytes: 5_000_000,
+  },
+  "a download whose connections all stall after warmup fails": {
+    phase: "download",
     budget: 5000,
     receipts: 1,
     skipIdle: true,
   },
   "a proxied server is detected from its round-trip time": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     idleRttMs: 40,
     serverRttMs: 0.2,
+    trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "a proxy is suspected against the median idle RTT when the fastest probe took 36 ms":
     {
       phase: "download",
-      budget: 5000,
+      budget: 100_000_000,
       receipts: 1,
       idleRttMs: 50,
       idleMinMs: 40,
       serverRttMs: 10,
+      trickle: [2000],
+      trickleBytes: 5_000_000,
     },
   // The median finds a server 10 ms away; the 30 ms minimum would not.
   "a server beside a fast probe counts a slow download in the browser as a short path":
@@ -1225,10 +1325,12 @@ const networks: Record<string, Network> = {
     },
   "three consecutive download receipt errors select the worker timeline": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     idleRttMs: 40,
     errors: [2, 3, 5, 6, 7],
+    trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "workers skip the blocked origin after idle latency": {
     phase: "download",
@@ -1247,15 +1349,15 @@ const networks: Record<string, Network> = {
   },
   "upload reaches its cap during warmup": { phase: "upload", budget: 2, warmup: 2 },
   "a rate that rose since warmup extends the phase until its mean holds": {
-    phase: "upload",
+    phase: "download",
     budget: 100_000_000,
     stream: true,
   },
-  "a long-path upload that rose since warmup ends at its cap": {
+  // Socket buffers make a browser's upload counts rise and fall on any line.
+  "an upload counted in the browser ends at its cap though its rate rose": {
     phase: "upload",
     budget: 100_000_000,
     stream: true,
-    idleRttMs: 100,
   },
   "failed streams with receipts retry over XHR": {
     phase: "upload",

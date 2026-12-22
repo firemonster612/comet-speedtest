@@ -1,7 +1,11 @@
 diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
 --- a/packages/core/src/engine/SpeedTestEngine.ts
 +++ b/packages/core/src/engine/SpeedTestEngine.ts
-@@ -204,2 +204,3 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
+@@ -210,6 +210,7 @@
+           request("upload"),
+           diagnostics,
          );
 +        signal.throwIfAborted();
-         recordPhase(diagnostics, "upload", uploadResult);
+         complete("upload", uploadResult);
+       }
+ 

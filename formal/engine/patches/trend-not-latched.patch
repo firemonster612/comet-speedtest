@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -127,7 +127,7 @@ export class MeasurementRun {
+@@ -141,7 +141,7 @@ export class MeasurementRun {
        this.server = false;
      }
      let assessment =
--      !this.falling && sample ? assessRates(this.samples(), this.sampling) : null;
-+      sample ? assessRates(this.samples(), this.sampling) : null;
+-      !this.falling && sample ? assessRates(this.bins(), this.sampling) : null;
++      sample ? assessRates(this.bins(), this.sampling) : null;
      // A flat slice of a line whose rate steps is not a stable line: the
-     // transfer after the ramp must outlast such a step and agree with warmup.
+     // transfer after slow start must outlast such a step and agree with warmup.
      if (

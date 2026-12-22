@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -57,7 +57,7 @@
+@@ -135,7 +135,7 @@ export class MeasurementRun {
      capped = false,
    ): SpeedSample | null {
      const client = this.collector.sample(at);

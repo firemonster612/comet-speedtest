@@ -255,6 +255,31 @@ describe("SpeedTestEngine lifecycle", () => {
     expect(engine.getState().status).toBe("aborted");
   });
 
+  it("fails a run that couldn't measure any direction, with both reasons", async () => {
+    const outcome = await createTestSpeedTest(config, {
+      capabilities,
+      measurementAdapter: {
+        runIdleLatency: (options) => synthetic.runIdleLatency(options),
+        runPhase: async (options) => ({
+          ...(await synthetic.runPhase(options)),
+          unmeasured:
+            options.phase === "download" ? "no-reliable-count" : "too-little-data",
+        }),
+      },
+    }).run();
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { code: "upload-failed", phase: "upload" },
+      partial: {
+        completedPhases: { download: null, upload: null },
+        diagnostics: {
+          unmeasured: { download: "no-reliable-count", upload: "too-little-data" },
+        },
+      },
+    });
+  });
+
   it("reports an untyped failure before any phase as internal-error", async () => {
     // Without an injected adapter the engine only skips the reachability gate
     // when Worker is missing; the gate fails before any worker is created.

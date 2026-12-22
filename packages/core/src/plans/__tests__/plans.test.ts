@@ -39,6 +39,7 @@ function result(
       uploadMethod: null,
       uploadMethodFallback: null,
       stopReason: { download: "stable", upload: "stable" },
+      unmeasured: { download: null, upload: null },
       measurementBasis: { download: "final", upload: "final" },
       httpProtocol: { download: "h2", upload: "h2" },
       fallbackReasons: [],

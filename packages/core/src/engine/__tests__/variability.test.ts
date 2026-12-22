@@ -11,7 +11,12 @@ const config = normalizeConfig({
   test: { sampling: { warmupMs: 500 } },
 });
 
-function measure(rates: number[], idleMs: number | null = 20, declined = false) {
+function measure(
+  rates: number[],
+  idleMs: number | null = 20,
+  declined = false,
+  uploadChanging = false,
+) {
   function phase(direction: "download" | "upload") {
     const run = new MeasurementRun(direction, config.test.sampling, false, () => 0);
     for (const [index, mbps] of [1, ...rates].entries()) {
@@ -25,6 +30,7 @@ function measure(rates: number[], idleMs: number | null = 20, declined = false) 
       workersStarted: 1,
       workerErrors: [],
       declined,
+      changing: direction === "upload" && uploadChanging,
     };
   }
   return buildSuccessResult({
@@ -99,4 +105,8 @@ it("stores no range without measured bins", () => {
 it("flags a download that fell and couldn't run on, though its bins hold still", () => {
   expect(measure([100, 100, 100, 100], 20, true).download?.varied).toBe(true);
   expect(measure([100, 100, 100, 100], 20, false).download?.varied).toBe(false);
+});
+
+it("flags a steady download when the upload after it saw the line change", () => {
+  expect(measure([100, 100, 100, 100], 150, false, true).download?.varied).toBe(true);
 });

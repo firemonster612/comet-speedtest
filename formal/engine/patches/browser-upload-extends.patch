@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
+--- a/packages/core/src/sampling/measurementRun.ts
++++ b/packages/core/src/sampling/measurementRun.ts
+@@ -200,7 +200,7 @@ export class MeasurementRun {
+     const samples = this.lineSamples();
+     // A slow upload's counts move in lumps, and so do a browser's of any upload.
+     const slow = !this.ranOnFast && this.slow(mean(samples));
+-    const lumpy = this.phase === "upload" && (!this.server || slow);
++    const lumpy = this.phase === "upload" && slow;
+     const end = this.rampEndMs;
+     const ramp = this.samples().filter((sample) => middle(sample) < end);
+     const shows = this.line.shows && !lumpy;

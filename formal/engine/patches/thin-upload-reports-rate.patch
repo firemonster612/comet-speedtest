@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -306,7 +306,7 @@ export class Receipts {
-           })
-         : null;
+@@ -306,7 +306,7 @@
+     if (!this.run.keepReceipts()) {
+       return this.run.slowUpload ? "no-reliable-count" : null;
      }
--    return this.run.thinUpload
-+    return false
-       ? new UncountedUploadError(message, {
-           cause: `The server counted under ${BLOCK_BYTES} bytes across the upload, too few for a reliable rate on a line this slow.`,
-         })
+-    return this.run.thinUpload ? "too-little-data" : null;
++    return null;
+   }
+ 
+   /**

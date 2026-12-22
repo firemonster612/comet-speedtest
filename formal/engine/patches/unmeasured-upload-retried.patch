@@ -1,0 +1,14 @@
+diff --git a/packages/core/src/engine/SpeedTestEngine.ts b/packages/core/src/engine/SpeedTestEngine.ts
+--- a/packages/core/src/engine/SpeedTestEngine.ts
++++ b/packages/core/src/engine/SpeedTestEngine.ts
+@@ -343,7 +343,9 @@
+         this.adapter ? attempt : await withUploadMethod(attempt, diagnostics),
+       );
+     try {
+-      return await run(request);
++      const upload = await run(request);
++      if (upload.unmeasured) throw new Error(upload.unmeasured);
++      return upload;
+     } catch (error) {
+       if (
+         request.signal.aborted ||

@@ -1,5 +1,6 @@
 import type { ThroughputPhase } from "../results/resultTypes";
 import { nowMs } from "./lifecycle";
+import type { ThroughputPhaseResult } from "./phaseResult";
 
 // A phase whose rate changes slowly may run on until the whole test takes this long.
 const extendedTestMs = 28_000;
@@ -36,15 +37,22 @@ export function budgetDeadlines(
   return { ...normal, extended: split(Math.max(extendedTestMs, 14_600 + extra)) };
 }
 
-/** A phase's deadlines. An extended download leaves the upload its usual share. */
+/**
+ * A phase's deadlines, and what the finished download changes for an upload: an
+ * extended one leaves it its usual share, and a changing line lets it run on.
+ */
 export function phaseDeadlines(
   deadlines: ReturnType<typeof budgetDeadlines>,
   phase: ThroughputPhase,
-  downloadExtended: boolean | undefined,
+  download: ThroughputPhaseResult | null,
 ) {
   const budgetDeadline =
-    phase === "upload" && downloadExtended
+    phase === "upload" && download?.extended
       ? Math.max(deadlines.upload, nowMs() + deadlines.upload - deadlines.download)
       : deadlines[phase];
-  return { budgetDeadline, extendDeadline: deadlines.extended[phase] };
+  return {
+    budgetDeadline,
+    extendDeadline: deadlines.extended[phase],
+    lineChanging: download?.changing === true,
+  };
 }

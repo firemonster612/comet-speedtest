@@ -319,6 +319,13 @@
     font-size: clamp(2.75rem, 11.5cqi, 5rem);
   }
 
+  .ls-unmeasured {
+    max-width: 16ch;
+    margin: 0.75rem auto 0;
+    text-wrap: balance;
+    color: var(--muted-foreground);
+  }
+
   .ls-idle-latency > div {
     display: flex;
     align-items: center;

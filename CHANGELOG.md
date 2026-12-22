@@ -1,5 +1,44 @@
 # Changelog
 
+## Unreleased
+
+### What changed for users
+
+- A direction too slow to measure reliably no longer costs the other one. When the upload can't be counted (usually about 0.3 Mbit/s and under), the test completes and shows the download, and the other way round. The widget shows "Couldn't measure on this connection." in place of the missing number. A direction that stalls after warmup (1% of its warmup rate or less arrives) is handled the same way, where 0.7 showed "0.00 Mbps". A direction the user stops before it has a usable measurement shows no number and no note. If no direction could be measured, the test still fails. Unreachable servers, failed workers and transfers without data fail as before.
+- Lines whose speed holds for a few seconds and then jumps (satellite, cellular) are recognised by a rise after slow start, or a fall while the line's queue is full. Comet then runs on, averages everything after slow start instead of only the last few seconds, and flags both directions, including one that had already finished. A direction whose own rate only fell reports the level it settled at.
+- A line that goes silent before a phase ends keeps the rate it had. In 0.7 the silence counted, so a steady 20 Mbit/s line that died after 5.6 s could read 1.8.
+- When both directions varied, the note shows the one with the wider range. On a changing line the range covers everything after slow start, instead of the 10th to 90th percentile of the last bins. A direction with this note no longer also gets the "showing the sustained rate" note.
+
+### Accuracy on the test farm
+
+- Eight changing lines, nine start points each, same rig as 0.7.1: readings more than 10% off without a flag fell from 53 to 15 of 142 directions, readings more than 10% high from 33 to 17, and directions within 10% and flagged rose from 41 to 95.
+- Blind set, frozen before any run and measured once against 0.7.1: on seven new changing lines, readings more than 10% off without a flag fell from 22 of 84 directions to 5 of 78, and readings more than 10% high from 17 to 13. Five new steady lines read the same, every direction within 5%, and took 0.6 s longer in the median. On three lines with an upload of 0.1 to 0.2 Mbit/s, every run showed its download, where 0.7.1 failed all nine. The set's goal for slow lines, every shown value within 10%, was missed on two of four: 10 Mbit/s with 0.15 Mbit/s up read 46% to 47% low (see known limits), and one of three downloads at 0.3 Mbit/s read 12% low without a flag (0.7.1: 4% to 5% low).
+- Steady lines up to 50 ms: the same accuracy as 0.7.1, a median test of 10.4 s (10.1 and 10.3 s in two 0.7.1 runs), and 5 false flags in 204 directions (4 and 6).
+- These runs used the release candidate (5895160). Review changed the rules after it, mainly for lines that only fell. Replaying 3,058 recorded runs with the final rules changes no other kind of line, and the blind set's changing lines keep their totals.
+
+### Known limits
+
+- On a line under about 4 Mbit/s, a server close by whose latency endpoint takes 36 ms or more on every probe still looks like one behind a TCP proxy. The download then has no value and the upload is shown.
+- A test that sees only one step in both directions can't know about the others: an 8 s step still read +25% and a 6 s swing at 150 ms ±43%, unflagged. A flagged download that stopped inside one step still reads that step.
+- Uploads counted in the browser (no `uploadReceipts`) can't show a changing line, because their counts move in lumps on every line.
+- Tests on changing lines take longer: a median of 27 s instead of 18 s up to 50 ms, within the same 28 s budget. So do lines whose shaper lets a burst through first: a 50 Mbit/s line with a 25 MB burst read the same 47.8 as 0.7.1, in 24.5 s instead of 14.1 s, and is flagged. If its upload bursts too, the upload averages the burst in and read 55.3, flagged. Wi-Fi lines with a 4 s cycle take 18 s instead of 14 s.
+- A download on a line whose upload is tiny can be slower than its nominal rate, because its acknowledgements fill the upload: 10 Mbit/s with 0.15 Mbit/s up carried and read about 5.
+- Steady lines above 50 ms were flagged 3 times in 114 directions (0.7.1: none in two runs).
+
+### API and behaviour changes
+
+- `diagnostics.unmeasured` is a new required field: `{ download, upload }`, each `null`, `"no-reliable-count"` (the server's counts gave out on a slow line) or `"too-little-data"` (the server counted under 250 kB, or next to nothing arrived after warmup). `UnmeasuredReason` is exported.
+- `phase-complete` carries `result: null` for an unmeasured direction. No `window` events come before it.
+- `content.unmeasuredNote` sets the widget's text. `""` shows `--` instead.
+- `DeterministicPhaseAdapter.runPhase` can return `unmeasured` to script this state in tests.
+
+#### Migrating from 0.7
+
+1. Runs that failed with `upload-failed` or `download-failed` because one direction was too slow to count now return `ok: true` with that direction `null`, reach `onResult`, and are submitted to `result.submitUrl`. Check that your store accepts a `null` direction.
+2. `result.download` and `result.upload` were already nullable. If you read `null` as "not selected", check `result.diagnostics.unmeasured` first.
+3. In a `phase-complete` listener, read `event.result?.bitsPerSecond`. TypeScript flags the places.
+4. Add `unmeasured: { download: null, upload: null }` to typed `SpeedTestDiagnostics` fixtures. Records stored by 0.7 don't have the field.
+
 ## 0.7.1 - 2026-12-21
 
 ### What changed for users

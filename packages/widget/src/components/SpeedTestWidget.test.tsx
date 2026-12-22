@@ -18,6 +18,7 @@ let root: Root;
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -180,4 +181,91 @@ describe("beforeStart", () => {
     expect(onError).not.toHaveBeenCalled();
     expect(probe).not.toHaveBeenCalled();
   });
+});
+
+/** Runs a test without receipts and stops it during the upload. */
+async function stopUpload(stopAtMs: number, downloadStallsMs = Infinity) {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async (url: string) => {
+    return new Response(null, { status: url.includes("/r") ? 404 : 204 });
+  });
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage: ((message: { data: object }) => void) | null = null;
+      private timer: ReturnType<typeof setInterval> | undefined;
+      postMessage({ type, job }: { type: string; job: { workerId: string } }) {
+        const phase = /^start-(download|upload)$/.exec(type)?.[1];
+        if (!phase) return;
+        const { workerId } = job;
+        this.onmessage?.({ data: { type: "ready", workerId } });
+        // Socket buffers take 48 Mbit/s while no request is answered.
+        const startedAt = performance.now();
+        this.timer = setInterval(() => {
+          const at = performance.now();
+          const stalled = phase === "download" && at - startedAt > downloadStallsMs;
+          const bytes = stalled ? 0 : 300_000;
+          this.onmessage?.({ data: { type: "bytes", phase, workerId, bytes, at } });
+        }, 100);
+      }
+      terminate() {
+        clearInterval(this.timer);
+      }
+    },
+  );
+  const widget = await render({
+    config: normalizeConfig({
+      targets: {
+        download: "http://s.test/d",
+        downloadReceipts: "http://s.test/r",
+        upload: "http://s.test/u",
+        uploadReceipts: "http://s.test/r",
+        latency: "http://s.test/l",
+      },
+      test: {
+        selection: {
+          phases: ["idle-latency", "download", "upload"],
+          loadedLatency: false,
+        },
+        download: { workers: 2 },
+        upload: { workers: 2, transport: "xhr-chunked" },
+        latency: { reachabilityCheck: false },
+      },
+    }),
+  });
+  for (const waitMs of [stopAtMs, 3000]) {
+    await act(async () => {
+      widget.querySelector<HTMLElement>('[data-comet="action"]')!.click();
+      await vi.advanceTimersByTimeAsync(waitMs);
+    });
+  }
+  expect(widget.dataset.status).toBe("aborted");
+  return (phase: string) => {
+    const metric = widget.querySelector(`[data-comet-metric="${phase}"]`);
+    return {
+      value: metric?.getAttribute("data-comet-value") ?? "",
+      text: metric?.textContent ?? "",
+    };
+  };
+}
+
+// The download takes 4.5 s.
+it.each([
+  ["warmup", 5500],
+  ["measurement", 8500],
+])(
+  "shows neither a speed nor an excuse for an upload stopped in its %s",
+  async (_, stopAtMs) => {
+    const metric = await stopUpload(stopAtMs);
+    expect(Number(metric("download").value)).toBeGreaterThan(1);
+    expect(metric("upload").value).toBe("");
+    expect(metric("upload").text).not.toContain("0.00");
+    expect(metric("upload").text).not.toContain("Couldn't measure");
+  },
+);
+
+it("still says a finished download couldn't be measured when the upload is stopped", async () => {
+  const metric = await stopUpload(10_000, 3000);
+  expect(metric("download").text).toContain("Couldn't measure");
+  expect(metric("upload").text).not.toContain("Couldn't measure");
 });
