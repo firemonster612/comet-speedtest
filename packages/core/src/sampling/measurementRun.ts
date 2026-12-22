@@ -24,16 +24,6 @@ import {
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
 /**
- * Receiver holdback workaround: how far each end of a rate window may move to
- * skip data that loss recovery held back from in-order counts, which lag the
- * wire for one or two round trips. Delete once every count includes SACKed
- * data, as download receipts do.
- */
-export function holdbackSpanMs(idleRttMs: number): number {
-  return Math.max(500, Math.ceil(3 * idleRttMs));
-}
-
-/**
  * Satellite lines hold one rate for about 3 s at a time. After the ramp, a
  * stable stop sees a little more than that: 4.5 s from the first byte at the
  * defaults, when three measured bins can agree anyway.
@@ -57,6 +47,7 @@ export class MeasurementRun {
   readonly serverRate: ArrivalRate;
   workerStart = -Infinity;
   private clientBytes = 0;
+  private clientAt = -Infinity;
   private readonly receipts: SpeedSample[] = [];
   private startedAt: number;
   private falling = false;
@@ -97,6 +88,7 @@ export class MeasurementRun {
   record(event: ByteEvent): void {
     this.collector.record(event);
     this.clientBytes += event.bytes;
+    if (event.bytes > 0) this.clientAt = event.at;
     const warm = this.startedAt + this.sampling.warmupMs;
     const from = Math.max(this.workerStart, warm - this.boundarySpanMs);
     if (event.bytes > 0 && event.at >= from) {
@@ -230,7 +222,9 @@ export class MeasurementRun {
   get settled(): boolean {
     if (this.extendedAt === null) return false;
     const last = endOf(this.samples());
-    if (endOf(this.collector.getSamples()) - last >= SETTLE_MS) return true;
+    // Slow receipts are not silence while the browser still counts.
+    const heardAt = Math.max(last, this.clientAt);
+    if (endOf(this.collector.getSamples()) - heardAt >= SETTLE_MS) return true;
     return !this.moving && (!this.stepAhead || last - this.extendedAt >= SETTLE_MS);
   }
 
@@ -359,9 +353,11 @@ export class MeasurementRun {
       ? plain
       : line.length > 0 && change !== "falls"
         ? mean(line)
-        : clipped
-          ? this.serverRate.clippedBitsPerSecond
-          : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+        : this.server && samples.length < this.receipts.length
+          ? null
+          : clipped
+            ? this.serverRate.clippedBitsPerSecond
+            : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond: Math.min(
         this.declined || change === "falls" ? latestLevel(samples) : Infinity,

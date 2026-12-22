@@ -92,9 +92,11 @@ export function stalled(
 export const endOf = (samples: readonly SpeedSample[]) =>
   samples.at(-1)?.endedAtMs ?? -Infinity;
 
+/** The bins before a silence at the end, without the one it began in. */
 export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
   const last = endOf(samples.filter((bin) => bin.bytes > 0));
-  return samples.filter((bin) => bin.endedAtMs <= last);
+  if (last === endOf(samples)) return samples;
+  return samples.filter((bin) => bin.endedAtMs < last);
 }
 
 /** Mean rate of the second half of the measured span; Infinity without one. */

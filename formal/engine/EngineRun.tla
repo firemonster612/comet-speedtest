@@ -53,7 +53,8 @@ ReceiptFailure(errors, timeouts, i) ==
 
 \* Once falling, stability cannot finish the phase before the cap. A phase
 \* extended past its normal end (budget or cap) while its rate moved ignores
-\* both until its mean holds or the extension deadline passes (`held`), and
+\* both until its mean holds, its line goes silent or the extension deadline
+\* passes (`held`), and
 \* then reports the cap.
 \* @type: (Bool, Bool, Bool, Bool, Bool, Bool, Bool) => Str;
 StopReason(limited, budget, capped, falling, stable, extended, held) ==

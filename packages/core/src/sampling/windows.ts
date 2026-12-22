@@ -33,6 +33,16 @@ interface Reading {
   bytes: number;
 }
 
+/**
+ * Receiver holdback workaround: how far each end of a rate window may move to
+ * skip data that loss recovery held back from in-order counts, which lag the
+ * wire for one or two round trips. Delete once every count includes SACKed
+ * data, as download receipts do.
+ */
+export function holdbackSpanMs(idleRttMs: number): number {
+  return Math.max(500, Math.ceil(3 * idleRttMs));
+}
+
 // A burst on the edge of a bin can skew a rate computed over the bin grid, so
 // the rate runs between two cumulative readings. TCP also holds back data that
 // arrives after a lost packet until the resend fills the gap: the reader falls

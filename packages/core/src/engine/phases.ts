@@ -10,8 +10,9 @@ import type {
   ThroughputPhase,
   UploadMethod,
 } from "../results/resultTypes";
-import { holdbackSpanMs, MeasurementRun } from "../sampling/measurementRun";
+import { MeasurementRun } from "../sampling/measurementRun";
 import { samplingForPath } from "../sampling/steadyState";
+import { holdbackSpanMs } from "../sampling/windows";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";

@@ -223,6 +223,36 @@ it("stops as soon as the mean holds once a line both rose and fell", () => {
   expect(runLine(bins)).toMatchObject({ changing: true, seconds: 10.5 });
 });
 
+it.each([
+  ["runs on while the browser hears more but receipts are slow", 100, false],
+  ["ends once the browser hears nothing either", 0, true],
+])("%s", (_, count, settled) => {
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  for (const mbps of [...seconds(5, 3), ...seconds(20, 8)]) {
+    const startedAtMs = now;
+    now += 500;
+    const late = now > 8000;
+    run.record({ workerId: "w", bytes: (late ? count : 100) * 1000, at: now });
+    if (now === 8000) expect(run.extend(now)).toBe(true);
+    run.sample(now, (warmup) =>
+      late
+        ? null
+        : {
+            phase: "download",
+            startedAtMs,
+            endedAtMs: now,
+            durationMs: 500,
+            bytes: mbps * 62_500,
+            bitsPerSecond: mbps * 1e6,
+            warmup,
+            workerBreakdown: [],
+          },
+    );
+  }
+  expect(run.settled).toBe(settled);
+});
+
 it("runs past a gradual fall that fills a queue, to the rate it settles at", () => {
   const slope = Array.from({ length: 12 }, (_, i) => 240 - 10 * i);
   const bins = [20, ...seconds(250, 1.5), ...slope, ...seconds(125, 14)];

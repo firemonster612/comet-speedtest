@@ -28,7 +28,8 @@ async function measure({
   registered = 2,
   freezeAfter,
   trickle,
-  doubleAfter = Infinity,
+  changesAfter = Infinity,
+  changesTo = 2,
   transport = "xhr-chunked",
   scale = phase === "upload" ? 100 : 1,
   browserBytes = phase === "download" ? 200_000 : 500,
@@ -60,8 +61,9 @@ async function measure({
   freezeAfter?: number;
   /** What still arrives after that, as a share of the rate before; the clock goes on too. */
   trickle?: number;
-  /** After this poll, the server's count grows twice as fast. */
-  doubleAfter?: number;
+  /** After this poll, the server's count grows `changesTo` times as fast: twice, by default. */
+  changesAfter?: number;
+  changesTo?: number;
   transport?: "xhr-chunked" | "fetch-stream";
   /**
    * Multiplies receipt bytes: 1 is 10 kbit/s, 1000 is 10 Mbit/s. Uploads default to
@@ -135,9 +137,11 @@ async function measure({
       return Response.json({ uncounted: "shared-connection" }, { status: 409 });
     }
     const reading = Math.min(polls, freezeAfter ?? Infinity);
-    const serverMs = 50_000 + (trickle ? polls : reading) * 240;
+    const serverMs = 50_000 + (trickle === undefined ? reading : polls) * 240;
     const units =
-      reading + Math.max(0, reading - doubleAfter) + (trickle ?? 0) * (polls - reading);
+      reading +
+      (changesTo - 1) * Math.max(0, reading - changesAfter) +
+      (trickle ?? 0) * (polls - reading);
     const bytes = (units * 300 - (reading === holdAt ? 250 : 0)) * scale;
     return Response.json({
       bytes: bytes + lead,
@@ -414,7 +418,7 @@ it.each([
   async (loadedMs, varied) => {
     // At idle latency, loss holds it back, which says nothing about the line.
     expect(
-      await measure({ idleRttMs: 40, loadedMs, scale: 1000, doubleAfter: 14 }),
+      await measure({ idleRttMs: 40, loadedMs, scale: 1000, changesAfter: 14 }),
     ).toMatchObject({
       ok: true,
       result: { diagnostics: { variability: { upload: { varied } } } },
@@ -517,7 +521,7 @@ it("doesn't judge a slow upload by its bins when it ran on in fast browser count
     both: true,
     // 1.2 Mbit/s, then 2.4. The receipts give out at 6 s and the browser counts 19.
     scale: 120,
-    doubleAfter: 14,
+    changesAfter: 14,
     errors: [26, 27, 28],
     browserBytes: lumps,
   });
@@ -548,7 +552,7 @@ it.each([
   "at %i ms, a doubled upload shows a changing line: %s",
   async (idleRttMs, varied) => {
     // From 100 ms on, an upload's bins vary on a steady line too.
-    expect(await measure({ idleRttMs, scale: 1000, doubleAfter: 16 })).toMatchObject({
+    expect(await measure({ idleRttMs, scale: 1000, changesAfter: 16 })).toMatchObject({
       ok: true,
       result: { diagnostics: { variability: { upload: { varied } } } },
     });
@@ -609,7 +613,7 @@ it.each([
   ],
   [
     "upload that rose when latency dips later",
-    { scale: 1000, doubleAfter: 14, loadedMs: dips },
+    { scale: 1000, changesAfter: 14, loadedMs: dips },
   ],
   [
     "upload that fell from 8 to 2 Mbit/s, too slow to judge by its bins",
@@ -659,6 +663,26 @@ it.each([6600, 7600, 10_100])(
     expect(run.endedAt).toBeLessThan(dropsAt + 4000);
   },
 );
+
+it("keeps the rate of a changing download when the server's count stops too", async () => {
+  // 32 Mbit/s, then 16 from 2.4 s; nothing arrives after 7.6 s.
+  const run = await measure({
+    phase: "download",
+    idleRttMs: 40,
+    loadedMs: 100,
+    scale: 3200,
+    changesAfter: 10,
+    changesTo: 0.5,
+    freezeAfter: 32,
+    trickle: 0,
+    browserBytes: (at) => (at < 2400 ? 1e6 : at < 7600 ? 5e5 : 0),
+  });
+  if (!run.ok) throw run.error;
+  const { download, diagnostics } = run.result;
+  expect(diagnostics.downloadCounting).toBe("server");
+  expect(download?.bitsPerSecond).toBeGreaterThan(15e6);
+  expect(download?.bitsPerSecond).toBeLessThan(17e6);
+});
 
 it("takes back a rise that made the phase run on once the next level drops back", async () => {
   // A policer's burst, then 19.2 Mbit/s; a quarter of the report at 6 s comes 500 ms late.
