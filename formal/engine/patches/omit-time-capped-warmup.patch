@@ -1,8 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -83,3 +83,3 @@
+@@ -345,7 +345,7 @@ export class MeasurementRun {
+     const line = change ? this.changingBins() : [];
+     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
      const measuredFromWarmup =
 -      (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
 +      this.stopReason === "dataLimit" &&
-       measuredWindowCount === 0;
+       this.bins().every((bin) => bin.warmup);
+     // A slow upload's bins hold a few dozen packets each, so moving the window's
+     // ends to the reading furthest ahead chases lumps (+17% at 0.5 Mbit/s), and

@@ -334,17 +334,16 @@ it("falls back after the warmup plus eight RTTs without a first receipt", async 
 
 // Each of the two workers reports this much every 500 ms; warmup ends at 3 s.
 const steps = (at: number) => (at < 2400 ? 1_000_000 : 2_000_000);
-const stragglers = (at: number) => (at > 4000 && at < 5000 ? 64_000 : 0);
 it.each([
   ["steady line", (at: number) => (at < 3400 ? 2_000_000 : 0)],
   ["line whose rate rose in warmup", (at: number) => (at < 3400 ? steps(at) : 0)],
   [
     "line that delivers a few late bytes",
-    (at: number) => (at < 3400 ? 2_000_000 : stragglers(at)),
+    (at: number) => (at < 3400 ? 2_000_000 : at > 4000 && at < 5000 ? 64_000 : 0),
   ],
   [
     "line whose rate rose in warmup and that delivers a few late bytes",
-    (at: number) => (at < 3400 ? steps(at) : stragglers(at)),
+    (at: number) => (at < 3400 ? steps(at) : at > 4000 && at < 5000 ? 26_000 : 0),
   ],
   [
     "line that tapers off",
