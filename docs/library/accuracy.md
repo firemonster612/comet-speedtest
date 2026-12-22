@@ -58,8 +58,59 @@ Lines that change speed are the least certain. A test that sees only part of the
 cycle reads that part: in 0.8.0 these readings ran from 45% too low to 43% too
 high. Comet usually flags them with a note that the speed varied.
 
+## Compared with other speed tests
+
+Comet's maintainers ran this comparison on 21 December 2026, with Comet 0.7.0. The
+24 lines were set aside beforehand and never used to tune that version. Each
+direction ran 3 times, and passes only if every reading is within 5% of the true
+speed. Of the 48 directions, 38 are steady and scored here.
+
+| Speed test                                   | Passed, as shipped | Passed, without added overhead | Median test time |
+| -------------------------------------------- | ------------------ | ------------------------------ | ---------------- |
+| Comet 0.7.0, HTTP/1.1, counted by the server | 36 of 38           | same                           | 12 s             |
+| Comet 0.7.0, HTTP/2                          | 31 of 38           | same                           | 13 s             |
+| Comet 0.7.0, counted in the browser only     | 29 of 38           | same                           | 15 s             |
+| LibreSpeed, Go server                        | 9 of 38            | 25 of 38                       | 25 s             |
+| OpenSpeedTest 2.5.4                          | 17 of 38           | 23 of 38                       | 32 s             |
+| Cloudflare speedtest 1.17.0                  | 14 of 38           | same                           | 38 s             |
+| NDT7                                         | 14 of 38           | same                           | 22 s             |
+
+**Added overhead matters here.** LibreSpeed adds 6% to its result and
+OpenSpeedTest adds 4%, on purpose, to include the packet headers that a browser
+can't see. This page leaves headers out, so both read high against it. The third
+column takes that 6% and 4% off again.
+
+BitGauge 0.2.0 ran on only some of the lines. It passed 8 of 20 directions there,
+and Comet passed 18.
+
+**On lines that change speed, Comet had no lead.** Of 5 scored directions, Comet
+passed 2. As shipped, the others passed 1 each. Without added overhead,
+OpenSpeedTest passed 3 and LibreSpeed 2. Comet 0.8.0 improved here, but it hasn't
+been compared with the others.
+
+Keep in mind:
+
+- Every tool ran with its default settings and its own server, except Cloudflare's.
+  Its client ran against a small local server, not Cloudflare's network, so this
+  says nothing about speed.cloudflare.com.
+- NDT7 and Cloudflare's test use one connection at a time. That limits them on
+  long and lossy lines, and it is how they are meant to work.
+- All servers ran on Linux with the network settings NetPulse uses, including BBR.
+  Those may suit some tools better than others.
+- Lines under about 5 Mbit/s couldn't be scored for any tool, because the
+  reference tool, iperf3, didn't read them reliably.
+- Five more directions aren't scored for anyone for the same reason. A direction
+  held back by packet loss isn't counted as a pass.
+
+Versions: [LibreSpeed](https://github.com/librespeed/speedtest-go/tree/7d69953f8713ac103f7cd9eea4a67a905b3c3bd6),
+[OpenSpeedTest](https://github.com/openspeedtest/Speed-Test/tree/f4263546f50694a154fdd27a03000390949068df),
+[Cloudflare speedtest](https://github.com/cloudflare/speedtest/tree/564a2c113a0e2c014dc6377c13375524c252c3ee),
+[NDT7 server](https://github.com/m-lab/ndt-server/tree/b0588be22c01ff09d8d22f0651dce12228c12894) and
+[client](https://github.com/m-lab/ndt7-js/tree/1b6da4cd7743fba0b3bbff5d78815abcc95c87d1),
+[BitGauge](https://github.com/leinardi/bitgauge/releases/tag/v0.2.0).
+
 ## What this doesn't cover
 
 - Real phones, real Safari and real cellular or satellite links
-- HTTPS and HTTP/2, which can read differently on lossy lines
-- Other speed test servers
+- HTTPS and HTTP/2 in 0.8.0, which can read differently on lossy lines
+- Speed tests you can't host yourself, such as Speedtest.net and fast.com
