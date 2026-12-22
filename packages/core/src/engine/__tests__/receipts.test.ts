@@ -504,9 +504,26 @@ it("says why the server's counts gave out in a stopped test too", async () => {
   });
 });
 
+// Socket buffers swallow a burst, then the count waits for them to drain.
+const lumps = (at: number) => (Math.floor(at / 1500) % 2 ? 300_000 : 900_000);
+
+it("doesn't judge a slow upload by its bins when it ran on in fast browser counts", async () => {
+  const run = await measure({
+    idleRttMs: 40,
+    both: true,
+    // 1.2 Mbit/s, then 2.4. The receipts give out at 6 s and the browser counts 19.
+    scale: 120,
+    doubleAfter: 14,
+    errors: [26, 27, 28],
+    browserBytes: lumps,
+  });
+  if (!run.ok) throw run.error;
+  const { uploadCounting, variability } = run.result.diagnostics;
+  expect(uploadCounting).toBe("server");
+  expect(variability.download?.varied).toBe(false);
+});
+
 it("doesn't take a browser's lumpy upload counts for a changing line", async () => {
-  // Socket buffers swallow a burst, then the count waits for them to drain.
-  const lumps = (at: number) => (Math.floor(at / 1500) % 2 ? 300_000 : 900_000);
   const run = await measure({
     phase: "upload",
     endpoint: false,

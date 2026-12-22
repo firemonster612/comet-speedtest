@@ -226,7 +226,7 @@ export class MeasurementRun {
       warmupLevel(this.lineSamples(), unstableGap) === "above";
     if (!declining && (this.stepAhead || this.moving)) {
       this.extendedAt ??= at;
-      this.ranOnFast = !this.slow(mean(this.lineSamples()));
+      this.ranOnFast = this.server && !this.slow(mean(this.lineSamples()));
     }
     this.declined = declining && this.extendedAt === null && this.phase === "download";
     return this.extendedAt !== null;
