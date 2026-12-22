@@ -11,7 +11,6 @@ import { assessRates } from "./steadyState";
 import {
   BLOCK_BYTES,
   latestLevel,
-  levels,
   lineChange,
   type LineEvidence,
   mean,
@@ -62,6 +61,8 @@ export class MeasurementRun {
   private server = false;
   /** When the phase ran past its normal end to cover a slow rate change. */
   extendedAt: number | null = null;
+  /** It wasn't slow then: falling under that later doesn't hide the fall. */
+  private ranOnFast = false;
   /** Bytes of upload requests the server answered, and when the last one ended. */
   private uploadedBytes = 0;
   private uploadedAt = -Infinity;
@@ -198,9 +199,8 @@ export class MeasurementRun {
   private get change() {
     const samples = this.lineSamples();
     // A slow upload's counts move in lumps, and so do a browser's of any upload.
-    // One that was fast before it fell can still be judged.
-    const fastest = Math.max(0, ...levels(samples));
-    const lumpy = this.phase === "upload" && (!this.server || this.slow(fastest));
+    const slow = !this.ranOnFast && this.slow(mean(samples));
+    const lumpy = this.phase === "upload" && (!this.server || slow);
     const end = this.rampEndMs;
     const ramp = this.samples().filter((sample) => middle(sample) < end);
     const shows = this.line.shows && !lumpy;
@@ -224,7 +224,10 @@ export class MeasurementRun {
       !this.change &&
       this.falling &&
       warmupLevel(this.lineSamples(), unstableGap) === "above";
-    if (!declining && (this.stepAhead || this.moving)) this.extendedAt ??= at;
+    if (!declining && (this.stepAhead || this.moving)) {
+      this.extendedAt ??= at;
+      this.ranOnFast = !this.slow(mean(this.lineSamples()));
+    }
     this.declined = declining && this.extendedAt === null && this.phase === "download";
     return this.extendedAt !== null;
   }

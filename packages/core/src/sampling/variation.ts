@@ -100,8 +100,7 @@ export function latestLevel(samples: readonly SpeedSample[]): number {
   return late.length > 0 ? finalBitsPerSecond(late) : Infinity;
 }
 
-/** The rates a phase held, each for a while. */
-export const levels = (samples: readonly SpeedSample[]) =>
+const levels = (samples: readonly SpeedSample[]) =>
   blocks(samples, BLOCK_BYTES, LEVEL_MS).map(rate);
 
 /** What the rest of the test says about the line a phase measures. */
