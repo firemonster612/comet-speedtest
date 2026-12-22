@@ -352,13 +352,12 @@ export class MeasurementRun {
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
-    const cut = measuredWindowCount > 0 && this.stretched;
     const rate =
-      this.slow(plain) && !cut
+      this.slow(plain) && !this.stretched
         ? plain
         : line.length > 0 && change !== "falls"
           ? mean(line)
-          : cut
+          : this.stretched
             ? null
             : clipped
               ? this.serverRate.clippedBitsPerSecond

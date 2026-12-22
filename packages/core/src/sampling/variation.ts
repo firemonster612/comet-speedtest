@@ -98,25 +98,26 @@ export const endOf = (samples: readonly SpeedSample[]) =>
   samples.at(-1)?.endedAtMs ?? -Infinity;
 
 /**
- * The bins before the silence a line died in, without the one it began in
- * unless that holds most of the data. Bursts and slow lines leave gaps too, so
- * a silence lasts at least twice as long as any gap before it, and under one
- * block of data nothing tells.
+ * The bins before the silence a line died in, without the one it began in.
+ * Bursts and slow lines leave gaps too, so a silence lasts at least twice as
+ * long as any gap before it. All bins if less than half the data came before,
+ * or under one block in all: then nothing tells.
  */
 export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
   const heard = STALLED_SHARE * mean(samples.filter((bin) => bin.warmup));
+  let last = 0;
   let gapMs = 0;
   let longestMs = SILENT_MS / 2;
-  for (const bin of samples) {
+  for (const [i, bin] of samples.entries()) {
     if (bin.bitsPerSecond > heard) {
       longestMs = Math.max(longestMs, gapMs);
       gapMs = 0;
+      last = i;
     } else gapMs += bin.durationMs;
   }
-  if (gapMs < 2 * longestMs || total(samples) < BLOCK_BYTES) return samples;
-  const last = endOf(samples) - gapMs;
-  const kept = samples.filter((bin) => bin.endedAtMs < last);
-  return 2 * total(kept) > total(samples) ? kept : samples;
+  const kept = samples.slice(0, last);
+  const died = gapMs >= 2 * longestMs && total(samples) >= BLOCK_BYTES;
+  return died && 2 * total(kept) > total(samples) ? kept : samples;
 }
 
 /** Mean rate of the second half of the measured span; Infinity without one. */

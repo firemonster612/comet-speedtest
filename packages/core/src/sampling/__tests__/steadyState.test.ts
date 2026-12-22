@@ -318,6 +318,18 @@ it("leaves the silence before a stray packet out of a fast upload's receipts", (
   expect(run.finish().throughput.bitsPerSecond).toBeGreaterThan(5.4e6);
 });
 
+it("has no rate for a line that dies in its first bin after warmup, but for a stray packet", () => {
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  while (now < 8000) {
+    now += 100;
+    const bytes = now <= 3400 ? 200_000 : now === 7500 ? 1440 : 0;
+    if (bytes) run.record({ workerId: "w", bytes, at: now });
+    if (now % 500 === 0) run.sample(now, undefined, false, now === 8000);
+  }
+  expect(run.finish().stalled).toBe(true);
+});
+
 it("times a line that dies by its arrivals, not by the bins they fall in", () => {
   let now = 0;
   const run = new MeasurementRun("upload", sampling, true, () => now);
