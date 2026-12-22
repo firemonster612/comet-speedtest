@@ -17,27 +17,12 @@ import { useThemeRoot } from "../hooks/useTheme";
 import { checkBeforeStart } from "../lib/checkBeforeStart";
 import { CometMark } from "./CometMark";
 import { ErrorNotice } from "./ErrorNotice";
-import { HighSpeedNote } from "./HighSpeedNote";
+import { ResultNotes } from "./ResultNotes";
 import { Signal } from "./Signal";
 import { type FinishedReadings, SpeedTape } from "./SpeedTape";
 import { Button } from "./ui/button";
 import { PortalContainer } from "./ui/tooltip";
-import { VariedNote } from "./VariedNote";
 import { WidgetResultsPanel } from "./WidgetResultsPanel";
-
-function speedDropped(result: SpeedTestResult): boolean {
-  return (["download", "upload"] as const).some((phase) => {
-    const reason = result.diagnostics.stopReason[phase];
-    if (reason !== "cap" && reason !== "trend" && reason !== "budget") return false;
-    const bins = result[phase]?.windows?.filter((w) => !w.warmup) ?? [];
-    const third = Math.floor(bins.length / 3);
-    const total = (start: number) =>
-      bins
-        .slice(start, start + third)
-        .reduce((sum, w) => sum + w.averageBitsPerSecond, 0);
-    return total(bins.length - third) < 0.9 * total(0);
-  });
-}
 
 export interface SpeedTestWidgetProps {
   config: SpeedTestConfig;
@@ -279,35 +264,12 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
             />
           ) : null}
 
-          {result ? (
-            <HighSpeedNote
-              downloadBps={result.download?.bitsPerSecond ?? 0}
-              uploadBps={result.upload?.bitsPerSecond ?? 0}
-              text={content.highSpeedNote}
-            />
-          ) : null}
-          {content.speedDropNotice && result && speedDropped(result) ? (
-            <p className="ls-subtitle">{content.speedDropNotice}</p>
-          ) : null}
-          {result?.diagnostics.longPath &&
-          Date.parse(result.completedAt) - Date.parse(result.startedAt) > 15_000 &&
-          content.longPathNote ? (
-            <p className="ls-subtitle">{content.longPathNote}</p>
-          ) : null}
-          {status === "complete" && result ? (
-            <VariedNote
-              variability={result.diagnostics.variability}
-              downloadText={content.variedDownloadNote}
-              uploadText={content.variedUploadNote}
-            />
-          ) : null}
-          {result?.diagnostics.restricted ? (
-            <p className="ls-subtitle">{content.restrictedNotice}</p>
-          ) : null}
-          {diagnostics &&
-          Object.values(diagnostics.dataLimit).some((limit) => limit.reached) ? (
-            <p className="ls-subtitle">{content.dataLimitNotice}</p>
-          ) : null}
+          <ResultNotes
+            complete={status === "complete"}
+            content={content}
+            diagnostics={diagnostics}
+            result={result}
+          />
           {launch ? (
             <Signal>
               <button type="button" className="ls-launch" {...actionProps}>
