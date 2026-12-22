@@ -100,7 +100,8 @@ export const endOf = (samples: readonly SpeedSample[]) =>
 /**
  * The bins before the silence a line died in, without the one it began in
  * unless that holds most of the data. Bursts and slow lines leave gaps too, so
- * a silence lasts at least twice as long as any gap before it.
+ * a silence lasts at least twice as long as any gap before it, and under one
+ * block of data nothing tells.
  */
 export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
   const heard = STALLED_SHARE * mean(samples.filter((bin) => bin.warmup));
@@ -112,7 +113,7 @@ export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
       gapMs = 0;
     } else gapMs += bin.durationMs;
   }
-  if (gapMs < 2 * longestMs) return samples;
+  if (gapMs < 2 * longestMs || total(samples) < BLOCK_BYTES) return samples;
   const last = endOf(samples) - gapMs;
   const kept = samples.filter((bin) => bin.endedAtMs < last);
   return 2 * total(kept) > total(samples) ? kept : samples;
