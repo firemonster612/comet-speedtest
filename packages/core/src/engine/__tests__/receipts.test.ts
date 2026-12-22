@@ -606,6 +606,22 @@ it.each([
   },
 );
 
+it("takes back a rise that made the phase run on once the next level drops back", async () => {
+  // A policer's burst, then 19.2 Mbit/s; a quarter of the report at 6 s comes 500 ms late.
+  const late = (at: number) => (at < 5900 || at > 6900 ? 0 : at < 6400 ? -0.25 : 0.25);
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    loadedMs: 21,
+    browserBytes: (at) => (at < 2500 ? 1_800_000 : 600_000 * (1 + late(at))),
+  });
+  if (!run.ok) throw run.error;
+  const { download, diagnostics } = run.result;
+  expect(diagnostics.variability.download?.varied).toBe(false);
+  expect(download?.bitsPerSecond).toBeCloseTo(19.2e6, -5);
+});
+
 it("doesn't take slow start for a change without an idle latency to time it by", async () => {
   const run = await measure({
     phase: "download",

@@ -61,7 +61,7 @@ export class MeasurementRun {
   private server = false;
   /** When the phase ran past its normal end to cover a slow rate change. */
   extendedAt: number | null = null;
-  /** The change it ran on for, kept though later bins or latency may not show it. */
+  /** The change it ran on for. It outlives its evidence, but bins can take a rise back. */
   private extendedFor: ReturnType<typeof lineChange> = null;
   /** Bytes of upload requests the server answered, and when the last one ended. */
   private uploadedBytes = 0;
@@ -204,7 +204,7 @@ export class MeasurementRun {
     const ramp = this.samples().filter((sample) => middle(sample) < end);
     const shows = this.line.shows && !lumpy;
     const seen = lineChange(this.phase, ramp, samples, { ...this.line, shows });
-    return seen ?? this.extendedFor;
+    return seen ?? (shows && this.extendedFor !== "falls" ? null : this.extendedFor);
   }
 
   /** Whether the line changes and its next step may still be ahead. */
