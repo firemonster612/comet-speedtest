@@ -44,6 +44,10 @@ it("formats the upload range in custom copy and respects an empty note", () => {
   expect(render(null, upload, "")).toBe("");
 });
 
+it("stays quiet about a range whose ends read the same", () => {
+  expect(render({ ...download, low: 16.01e6, high: 16.04e6 }, null)).toBe("");
+});
+
 it("stays quiet when only the engine variability flag is set", () => {
   expect(render({ ...download, varied: false }, null)).toBe("");
   expect(render({ ...download, varied: false }, upload)).toBe(

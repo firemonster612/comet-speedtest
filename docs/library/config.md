@@ -658,7 +658,8 @@ download that ended before it is flagged.
 At its normal end (the cap or the time budget) a phase runs on while its running
 mean still moves by more than 2% (and more than bin-to-bin noise explains) over
 the last 3 seconds, and stops once it holds. On a changing line that hasn't both
-risen and fallen yet, it runs on for at least 3 seconds. A decline without a
+risen and fallen yet, it runs on for at least 3 seconds. A change that first
+shows in the last bin comes too late for that. A decline without a
 queue doesn't extend. Such a download reports no more than its latest level, the
 mean of the second half of its measured span, and is flagged `varied`.
 Extensions end within a 28 s test, or the normal budget where that is longer.

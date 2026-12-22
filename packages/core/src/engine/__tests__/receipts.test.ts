@@ -302,6 +302,10 @@ it.each([
     "line that delivers a few late bytes",
     (at: number) => (at < 3400 ? 2_000_000 : at > 4000 && at < 5000 ? 64_000 : 0),
   ],
+  [
+    "line that tapers off",
+    (at: number) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
+  ],
 ])(
   "reports no download when every connection stalls after warmup: a %s",
   async (_, browserBytes) => {
@@ -326,6 +330,44 @@ it.each([
     });
   },
 );
+
+it.each([
+  ["at any speed", 1000],
+  ["on a slow line", 200],
+])(
+  "reports no upload when the server's count freezes as warmup ends: %s",
+  async (_, scale) => {
+    // The last reading, taken just after warmup, still ends inside it.
+    expect(
+      await measure({ idleRttMs: 40, both: true, freezeAfter: 12, scale }),
+    ).toMatchObject({
+      ok: true,
+      result: {
+        upload: null,
+        diagnostics: { unmeasured: { download: null, upload: "too-little-data" } },
+      },
+    });
+  },
+);
+
+it("reports no download on a slow line from one report after warmup", async () => {
+  // The server can't count it, and 10 kB from each worker spans no time.
+  expect(
+    await measure({
+      phase: "download",
+      idleRttMs: 40,
+      uncountedAt: 1,
+      browserBytes: (at) => (at < 3000 || at === 4001 ? 10_000 : 0),
+      both: true,
+    }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      download: null,
+      diagnostics: { unmeasured: { download: "no-reliable-count" } },
+    },
+  });
+});
 
 it("doesn't take a browser's lumpy upload counts for a changing line", async () => {
   // Socket buffers swallow a burst, then the count waits for them to drain.

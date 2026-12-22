@@ -301,11 +301,11 @@ export class MeasurementRun {
 
   /** A download counted in the browser at under one block a bin. */
   get slowBrowserDownload(): boolean {
-    return (
-      this.phase === "download" &&
-      !this.server &&
-      this.sparse(this.clientRate.bitsPerSecond)
-    );
+    // One report after warmup spans no time, but its bins do.
+    const rate =
+      this.clientRate.bitsPerSecond ??
+      (finalBitsPerSecond(this.collector.getSamples()) || null);
+    return this.phase === "download" && !this.server && this.sparse(rate);
   }
 
   private slow(rate: number): boolean {
@@ -341,7 +341,9 @@ export class MeasurementRun {
     const { change } = this;
     const line = change ? this.lineSamples() : [];
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
-    const warmupRate = mean(samples.filter((s) => s.warmup));
+    // A server reading taken after warmup can still end inside it.
+    const warmupEndsAt = this.startedAt + this.sampling.warmupMs;
+    const sinceWarmup = samples.filter((s) => s.endedAtMs > warmupEndsAt);
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
@@ -380,8 +382,10 @@ export class MeasurementRun {
       measuredFromWarmup,
       /** Every connection stalled after warmup: what arrived since isn't the line's speed. */
       stalled:
+        this.stopReason !== "dataLimit" &&
         measuredWindowCount > 0 &&
-        finalBitsPerSecond(samples) <= STALLED_SHARE * warmupRate,
+        Math.min(throughput.bitsPerSecond, finalBitsPerSecond(sinceWarmup)) <=
+          STALLED_SHARE * mean(samples.filter((s) => s.warmup)),
       /** Where the bins that show a changing line start. */
       lineFromMs: line[0]?.startedAtMs,
       stopReason: budget ? ("budget" as const) : this.stopReason,

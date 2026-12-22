@@ -426,6 +426,8 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       SkipIdle: this.network?.skipIdle ? 1 : 0,
       Stream: this.network?.stream ? 1 : 0,
       Trickle: this.network?.trickle ?? [],
+      TrickleBytes:
+        this.network?.trickleBytes ?? (this.network?.burst ? 10_000_000 : 1),
       StreamFailures: this.network?.streamFailures ? 1 : 0,
       ReceiptUnit: this.network ? receiptUnit(this.network) : 1,
       AnsweredMs: this.network?.answered?.[0] ?? 0,
@@ -874,6 +876,8 @@ interface Network {
   stream?: boolean;
   /** Times (ms) at which the first worker sends one more report. */
   trickle?: number[];
+  /** Bytes of each of those, when not a normal report. */
+  trickleBytes?: number;
   /**
    * Bytes per receipt unit. Uploads default to 1 kB, so their receipts carry
    * more than one 250 kB block in all; downloads count single bytes.
@@ -1024,7 +1028,8 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         if (network.firstByteMs) setTimeout(() => send(), network.firstByteMs);
         else send();
         if (workerId.endsWith("-0")) {
-          for (const ms of network.trickle ?? []) setTimeout(() => send(), ms);
+          for (const ms of network.trickle ?? [])
+            setTimeout(() => send(network.trickleBytes), ms);
           if (network.answered) {
             const [ms, bytes] = network.answered;
             setTimeout(() => {
@@ -1252,17 +1257,19 @@ const networks: Record<string, Network> = {
   },
   "a download the server never registered selects the worker timeline": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 8,
     idleRttMs: 40,
     trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "a server that can't count the download selects the worker timeline": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 9,
     idleRttMs: 40,
     trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "a slow download whose server can't count it fails": {
     phase: "download",
@@ -1273,10 +1280,11 @@ const networks: Record<string, Network> = {
   },
   "a download without idle latency counts in the browser": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     skipIdle: true,
     trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "a download whose connections all stall after warmup fails": {
     phase: "download",
@@ -1286,21 +1294,23 @@ const networks: Record<string, Network> = {
   },
   "a proxied server is detected from its round-trip time": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     idleRttMs: 40,
     serverRttMs: 0.2,
     trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "a proxy is suspected against the median idle RTT when the fastest probe took 36 ms":
     {
       phase: "download",
-      budget: 5000,
+      budget: 100_000_000,
       receipts: 1,
       idleRttMs: 50,
       idleMinMs: 40,
       serverRttMs: 10,
       trickle: [2000],
+      trickleBytes: 5_000_000,
     },
   // The median finds a server 10 ms away; the 30 ms minimum would not.
   "a server beside a fast probe counts a slow download in the browser as a short path":
@@ -1315,11 +1325,12 @@ const networks: Record<string, Network> = {
     },
   "three consecutive download receipt errors select the worker timeline": {
     phase: "download",
-    budget: 5000,
+    budget: 100_000_000,
     receipts: 1,
     idleRttMs: 40,
     errors: [2, 3, 5, 6, 7],
     trickle: [2000],
+    trickleBytes: 5_000_000,
   },
   "workers skip the blocked origin after idle latency": {
     phase: "download",

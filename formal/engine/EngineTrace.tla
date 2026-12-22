@@ -24,7 +24,7 @@ TraceInit ==
 \* Budget = 0 selects adapter traces. Network traces use one idle probe,
 \* then a single throughput phase. Workers report one byte or a 10 MB burst. Reports
 \* either arrive during startup or together after FirstByteMs.
-CONSTANTS IdleMinMs, StreamFailures, AnsweredMs, AnsweredBytes, ReceiptUnit, Trickle, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
+CONSTANTS IdleMinMs, StreamFailures, AnsweredMs, AnsweredBytes, ReceiptUnit, Trickle, TrickleBytes, Mixed, CeilingMB, SilentUpload, Silent, Blocked, Budget, RunBudgetMs, IdleRttMs, FirstByteMs, DispatchMs, Warmup, WorkerFailures, MinimumMs, ReceiptShape, ReceiptErrors, ReceiptPhase, PutStatus, ServerRttTenths, SkipIdle, Stream
 \* A download whose browser path is under 36 ms counts in the browser and polls no
 \* receipts. Receipts carry the server's TCP min RTT (tenths of a ms; huge when absent):
 \* far below the browser's and 25 ms shorter puts the server beside the browser.
@@ -106,9 +106,9 @@ StreamReason(t) == StopReason(Limited, BudgetHit(t), NormalEnd(t), FALSE, FALSE,
 StreamEnd == CHOOSE t \in 1..60 : StreamReason(t) # "" /\ \A j \in 1..(t-1) : StreamReason(j) = ""
 
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE IF Stream = 1 THEN StreamEnd ELSE (TotalMs+Width-1) \div Width
-\* Trickle: after its startup report the first worker sends one more at each
-\* of these times, all before the phase ends.
-TrickleBy(ms) == ReportSize * Cardinality({m \in Trickle : m <= ms})
+\* Trickle: after its startup report the first worker sends TrickleBytes more at
+\* each of these times, all before the phase ends.
+TrickleBy(ms) == TrickleBytes * Cardinality({m \in Trickle : m <= ms})
 \* StreamFailures: the streaming workers fail after their startup byte, and
 \* the engine notices at the first tick. Only then may the phase retry over
 \* XHR, where every worker again sends its startup byte. The retry script's
@@ -119,7 +119,7 @@ Retried == IF Retry THEN (Width-1) \div 250 ELSE 0
 \* A first attempt whose server can't count it switched at its first poll,
 \* so it emits its browser bin before it fails.
 FirstSampled == IF Retry /\ ReceiptShape = 9 THEN StartBytes ELSE 0
-Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0) + ReportSize * Cardinality(Trickle)
+Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0) + TrickleBytes * Cardinality(Trickle)
          + (IF Retry THEN StartBytes ELSE 0)
 
 \* The mixed script uploads over XHR. One PUT to the first upload origin goes
@@ -238,14 +238,14 @@ EndTick == CHOOSE t \in 1..Ticks : Reason(t) # "" /\ (\A j \in 1..(t-1) : Reason
 \* An upload whose receipts gave out keeps two measured server bins, or has no value:
 \* its browser count includes bytes still waiting to be sent.
 \* A download counted in the browser at under one 250 kB block a bin has none
-\* either: its browser count reads high on a line that slow. Its browser rate
-\* runs between the worker reports from warmup on; only trickled bytes are that
-\* sparse. A download beside its server without a proxy counts in the browser
-\* as a short path does, at any rate.
+\* either: its browser count reads high on a line that slow. A download beside
+\* its server without a proxy counts in the browser as a short path does, at any
+\* rate.
 Kept == ReceiptPhase = "upload" /\ Cardinality({j \in BinTicks(EndTick) : j*Width > WarmEnd}) >= 2
 Client == ReceiptShape = 0 \/ (SwitchedAt(EndTick) /\ ~Kept)
-SlowDownload == ReceiptPhase = "download" /\ Cardinality({m \in Trickle : m >= WarmMs}) >= 2
-                /\ ~(Beside /\ ~Proxied)
+\* These runs take 7.5 s after warmup, fifteen bins, and trickle only then.
+SlowDownload == ReceiptPhase = "download" /\ ~(Beside /\ ~Proxied) /\ Trickle # {}
+                /\ TrickleBytes * Cardinality(Trickle) < 15 * 250000
 \* A server-counted upload under one block a bin whose receipts carried under
 \* one block in all has none either: its server counts move in lumps.
 \* These runs have one direction, so each then fails.
@@ -309,7 +309,7 @@ Emitted(t) == TrickleBy(t*Width) + FirstSampled +
 \* Trickled bytes of tick t, after its polls.
 Trickled(t) ==
   LET ms == {m \in Trickle : (t-1)*Width < m /\ m <= t*Width}
-  IN [j \in 1..Cardinality(ms) |-> Value("bytes",ReceiptPhase,StartBytes + TrickleBy((t-1)*Width) + j*ReportSize)]
+  IN [j \in 1..Cardinality(ms) |-> Value("bytes",ReceiptPhase,StartBytes + TrickleBy((t-1)*Width) + j*TrickleBytes)]
 \* The first worker's request answered at AnsweredMs, after its tick's polls.
 Answered(t) ==
   IF AnsweredMs > 0 /\ (t-1)*Width < AnsweredMs /\ AnsweredMs <= t*Width
@@ -335,7 +335,7 @@ RECURSIVE TrickledSamples(_)
 TrickledSamples(t) ==
   IF t = 0 THEN <<>>
   ELSE TrickledSamples(t-1) \o Trickled(t)
-       \o <<Value("sample",ReceiptPhase,Bytes - ReportSize * Cardinality(Trickle) + TrickleBy(t*Width))>>
+       \o <<Value("sample",ReceiptPhase,Bytes - TrickleBytes * Cardinality(Trickle) + TrickleBy(t*Width))>>
 \* A late POST reports after 27 full ticks. Its data still counts.
 ClientEvents(p) ==
   IF Late = 1 THEN [i \in 1..27 |-> Value("sample",p,3)]
