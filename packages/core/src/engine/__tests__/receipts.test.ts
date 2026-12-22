@@ -425,7 +425,10 @@ it.each([
 it.each([
   [
     "one report after warmup",
-    { browserBytes: (at) => (at < 3000 || at === 4001 ? 1e4 : 0) },
+    {
+      browserBytes: (at) => (at < 3000 || at === 4001 ? 1e4 : 0),
+      maxDurationMs: 4600,
+    },
   ],
   [
     "two reports that arrive faster than the line",
@@ -713,16 +716,29 @@ it("doesn't take the gaps between a browser's upload counts for silence", async 
 });
 
 it("doesn't take a browser-counted line that dies for a slow one", async () => {
-  // 48 Mbit/s for a second, then 8; the server can't count it.
+  // 48 Mbit/s for a second, then 8, and a last packet later; the server can't count it.
   const run = await measure({
     phase: "download",
     idleRttMs: 40,
     loadedMs: 90,
     uncountedAt: 1,
-    browserBytes: (at) => (at < 1000 ? 1_500_000 : at < 5800 ? 250_000 : 0),
+    browserBytes: (at) =>
+      at < 1000 ? 1_500_000 : at < 5800 ? 250_000 : at === 8001 ? 1440 : 0,
   });
   if (!run.ok) throw run.error;
   expect(run.result.download?.bitsPerSecond).toBeCloseTo(8e6, -6);
+});
+
+it("keeps a download that all came in the first half second", async () => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    maxDurationMs: 1000,
+    browserBytes: (at) => (at === 1 ? 1e6 : 0),
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.download?.bitsPerSecond).toBeCloseTo(16e6, -5);
 });
 
 it("keeps the rate of a burst line whose cap leaves an empty sliver of a bin", async () => {

@@ -25,7 +25,7 @@ const QUEUE_MS = 30;
 /** What arrives this far under warmup's rate are stragglers of a stalled transfer. */
 const STALLED_SHARE = 0.01;
 /** A shorter pause lies between two arrivals. */
-const SILENT_MS = 250;
+const SILENT_MS = 450;
 /** Over this long, the measured mean's movement tells a slow change. */
 export const SETTLE_MS = 3000;
 /** A phase runs on while its mean moves by more than this share, and stops once it holds. */
@@ -94,20 +94,34 @@ export function stalled(
 export const endOf = (samples: readonly SpeedSample[]) =>
   samples.at(-1)?.endedAtMs ?? -Infinity;
 
-/** The bins before a silence at the end (or stragglers), without the one it began in. */
+/**
+ * The bins before the silence a line died in, without the one it began in.
+ * Bursts and slow lines leave gaps too, so a silence lasts at least twice as
+ * long as any gap before it.
+ */
 export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
-  const warmup = mean(samples.filter((bin) => bin.warmup));
-  const heard = samples.filter((bin) => bin.bitsPerSecond > STALLED_SHARE * warmup);
-  const last = endOf(heard);
-  const silent = endOf(samples) - last >= SILENT_MS;
-  return samples.filter((bin) =>
-    silent ? bin.endedAtMs < last : bin.endedAtMs <= last,
-  );
+  const heard = STALLED_SHARE * mean(samples.filter((bin) => bin.warmup));
+  let gapMs = 0;
+  let longestMs = SILENT_MS / 2;
+  for (const bin of samples) {
+    if (bin.bitsPerSecond > heard) {
+      longestMs = Math.max(longestMs, gapMs);
+      gapMs = 0;
+    } else gapMs += bin.durationMs;
+  }
+  if (gapMs < 2 * longestMs) return samples;
+  const last = endOf(samples) - gapMs;
+  const kept = samples.filter((bin) => bin.endedAtMs < last);
+  return kept.length > 0 ? kept : samples;
 }
 
 /** Mean rate of the second half of the measured span; Infinity without one. */
 export function latestLevel(samples: readonly SpeedSample[]): number {
-  const measured = samples.filter((sample) => !sample.warmup);
+  // The stop can leave an empty sliver of a bin.
+  const end = endOf(samples.filter((sample) => sample.bytes > 0));
+  const measured = samples.filter(
+    (sample) => !sample.warmup && sample.endedAtMs <= end,
+  );
   const first = measured[0];
   const last = measured.at(-1);
   if (!first || !last) return Infinity;

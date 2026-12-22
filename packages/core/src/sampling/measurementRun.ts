@@ -319,13 +319,9 @@ export class MeasurementRun {
     return this.server ? this.receipts : this.collector.getSamples();
   }
 
-  /** The bins without the silence a line died in. Slow lines have empty bins anyway. */
+  /** The bins without the silence a line died in. */
   private samples(): SpeedSample[] {
-    const bins = this.bins();
-    const lumpy = this.phase === "upload" && !this.server;
-    const slow = lumpy || this.slow(mean(bins.filter((bin) => bin.warmup)));
-    const died = !slow || this.extendedAt !== null || this.declined;
-    return died ? untilSilence(bins) : bins;
+    return untilSilence(this.bins());
   }
 
   finish(budgetReached = false) {
