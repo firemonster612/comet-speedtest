@@ -149,6 +149,14 @@ describe("scoreConnectionQuality", () => {
     );
   });
 
+  it("moves a score little for a hair's difference in speed", () => {
+    const score = (mbps: number) =>
+      scoreConnectionQuality(result({ download: throughput(mbps) })).streaming.score!;
+    expect(score(100) - score(99.9)).toBeLessThanOrEqual(1);
+    expect(score(25) - score(24.9)).toBeLessThanOrEqual(1);
+    expect(score(100)).toBeGreaterThan(score(25));
+  });
+
   it("returns unknown scores when required inputs are missing", () => {
     const quality = scoreConnectionQuality(
       result({

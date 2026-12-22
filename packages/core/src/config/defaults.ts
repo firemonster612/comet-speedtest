@@ -109,7 +109,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     },
     latency: {
       idleRequests: 5,
-      loadedIntervalMs: 750,
+      loadedIntervalMs: 400,
       timeoutMs: 2500,
       method: "HEAD",
       enabled: true,

@@ -72,4 +72,35 @@ describe("latency probe response bodies", () => {
     );
     expect(counts.cancelled).toBe(1);
   });
+
+  it("counts a loaded probe without an answer in time as that slow", async () => {
+    vi.stubGlobal(
+      "fetch",
+      (_url: string, { signal }: RequestInit) =>
+        new Promise((_, reject) => {
+          signal!.addEventListener("abort", () => reject(signal!.reason));
+        }),
+    );
+    const worker = await loadWorkerModule(() => import("../loadedLatencyWorker"));
+
+    worker.send({
+      type: "start-loaded-latency",
+      job: {
+        workerId: "upload-latency",
+        target: "/probe",
+        phase: "upload",
+        intervalMs: 1000,
+        timeoutMs: 20,
+        method: "GET",
+      },
+    });
+    await vi.waitFor(() =>
+      expect(worker.events).toContainEqual(
+        expect.objectContaining({ type: "latency", ok: true }),
+      ),
+    );
+    worker.send({ type: "stop" });
+    const probe = worker.events.find((event) => event.type === "latency")!;
+    expect(probe.latencyMs).toBeGreaterThanOrEqual(19);
+  });
 });

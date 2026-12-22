@@ -44,15 +44,26 @@ Readings that landed close to the true speed:
 All misses on steady and lossy lines are too low, and all but one are uploads.
 These are the worst in 0.8.0:
 
-| Line (down / up)                    | Direction | Error        |
-| ----------------------------------- | --------- | ------------ |
-| 1000 / 1000 Mbit/s, 20 ms, 1% loss  | Upload    | -79%         |
-| 50 / 50 Mbit/s, 600 ms              | Upload    | -51% to -64% |
-| 10 / 0.15 Mbit/s, 45 ms             | Download  | -43% to -44% |
-| 200 / 200 Mbit/s, 40 ms, 0.5% loss  | Upload    | -39% to -44% |
-| 300 / 300 Mbit/s, 200 ms, 0.1% loss | Upload    | -10% to -33% |
-| 1000 / 1000 Mbit/s, 200 ms          | Upload    | -4% to -28%  |
-| 500 / 500 Mbit/s, 300 ms            | Upload    | -23% to -27% |
+| Line (down / up)                    | Direction | Comet 0.8.0  | iperf3  |
+| ----------------------------------- | --------- | ------------ | ------- |
+| 1000 / 1000 Mbit/s, 20 ms, 1% loss  | Upload    | -79%         | -93%    |
+| 50 / 50 Mbit/s, 600 ms              | Upload    | -51% to -64% | -49% \* |
+| 10 / 0.15 Mbit/s, 45 ms             | Download  | -43% to -44% | -34%    |
+| 200 / 200 Mbit/s, 40 ms, 0.5% loss  | Upload    | -39% to -44% | -79%    |
+| 300 / 300 Mbit/s, 200 ms, 0.1% loss | Upload    | -10% to -33% | -55%    |
+| 1000 / 1000 Mbit/s, 200 ms          | Upload    | -4% to -28%  | -15%    |
+| 500 / 500 Mbit/s, 300 ms            | Upload    | -23% to -27% | -40% \* |
+
+\* iperf3's test is too short to rely on from 300 ms of delay.
+
+iperf3 is a native tool that sends as much as the line and the sender's system
+allow. It ran once per line on the same rig, for 8 seconds after a 2 second start,
+with 8 connections. Comet uploads with up to 24, so it can read higher.
+
+Where iperf3 falls short too, at least part of the miss is the transfer and not the
+measurement. Packet loss makes the sender slow down, long delays make it slow to
+speed up, and on the 10 / 0.15 line the download's own acknowledgements fill the
+upload. A web page can't change any of that.
 
 Lines that change speed are the least certain. A test that sees only part of the
 cycle reads that part: in 0.8.0 these readings ran from 45% too low to 43% too

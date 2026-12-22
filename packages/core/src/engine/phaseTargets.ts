@@ -77,13 +77,21 @@ const socketWindowBytes = 2 * 1024 * 1024;
 const minSocketWindowBytes = 8 * 1500;
 
 // HTTP/1.1 browsers open at most six sockets per origin. Others multiplex one.
-function sockets(protocol: Connection["protocol"]): number {
-  return protocol === "http/1.1" ? 6 : 1;
+// An origin that also answers latency probes keeps two free, for them and for
+// receipts: behind busy sockets, a probe times the wait for one.
+function sockets(plan: Connection, probed: string): number {
+  if (plan.protocol !== "http/1.1") return 1;
+  return plan.origin === probed ? 4 : 6;
 }
 
 // Keep cycling ordered URLs after the connection budget runs out. The
 // four-worker minimum and explicit counts can both exceed that budget.
-function assignWorkers(urls: string[], count: number, plans: Connection[]) {
+function assignWorkers(
+  urls: string[],
+  count: number,
+  plans: Connection[],
+  probed: string,
+) {
   const byOrigin = new Map(plans.map((plan) => [plan.origin, plan]));
   const workerTargets: string[] = [];
   let fillConnections = plans.some((p) => p.protocol === "http/1.1");
@@ -91,7 +99,7 @@ function assignWorkers(urls: string[], count: number, plans: Connection[]) {
     const before = workerTargets.length;
     for (const url of urls) {
       const plan = byOrigin.get(origin(url))!;
-      if (plan.connections < sockets(plan.protocol)) plan.connections++;
+      if (plan.connections < sockets(plan, probed)) plan.connections++;
       else if (fillConnections) continue;
       workerTargets.push(url);
       if (workerTargets.length === count) break;
@@ -187,7 +195,8 @@ export function planWorkers(
       ? download.throughput.bitsPerSecond
       : 0;
   const plans = diagnostics.connections[phase];
-  const budget = plans.reduce((sum, plan) => sum + sockets(plan.protocol), 0);
+  const probed = origin(config.targets.latency);
+  const budget = plans.reduce((sum, plan) => sum + sockets(plan, probed), 0);
   const window =
     downloadBitsPerSecond >= multiGigabitBps ? socketWindowBytes : minSocketWindowBytes;
   const forPath =
@@ -205,7 +214,7 @@ export function planWorkers(
       ? 0
       : (config.test[phase].workers ??
         Math.min(maxWorkers, Math.max(minimumDefaultWorkers, plans.length, forPath)));
-  const workerTargets = assignWorkers(urls, count, plans);
+  const workerTargets = assignWorkers(urls, count, plans, probed);
   diagnostics.connections[phase] = plans.filter((plan) => plan.connections > 0);
   diagnostics.workersRequested[phase] = count;
   return workerTargets;

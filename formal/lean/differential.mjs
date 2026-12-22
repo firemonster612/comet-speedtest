@@ -199,7 +199,7 @@ const kinds = {
         ? null
         : pick([
             () => random() * 400,
-            () => pick([0, 30, 60, 100, 200, -5, NaN, Infinity]),
+            () => pick([0, 30, 60, 200, 400, -5, NaN, Infinity]),
           ])();
     const idle = median();
     const down = median();

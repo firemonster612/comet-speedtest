@@ -49,6 +49,8 @@ function phaseVariability(
   const varied =
     changing ||
     (((rates.length >= 3 && spread >= 0.15) || phase.declined === true) &&
-      variationShows(direction, idle?.medianMs ?? Infinity));
+      variationShows(direction, idle?.medianMs ?? Infinity) &&
+      // A browser's count of any upload moves in lumps.
+      !(direction === "upload" && phase.counting === "client"));
   return { ...variation, low, high, varied };
 }

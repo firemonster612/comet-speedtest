@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -252,7 +252,7 @@
+@@ -261,7 +261,7 @@ export async function runWorkerPhase(
      // Retries share the phase deadlines and the whole-test budget.
      const ceiling =
        progress.startedAt +
@@ -9,4 +9,4 @@ diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phase
 +      (throughputConfig.maxDurationMs ?? Infinity);
      const { shows } = lineEvidence(options, null);
      const told = options.lineChanging ?? false;
-     // Only a phase on a line whose variation can show runs past its normal end.
+     const extensionDeadline = Math.min(

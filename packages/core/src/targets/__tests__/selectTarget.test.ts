@@ -12,14 +12,19 @@ describe("selectTarget", () => {
     vi.useRealTimers();
   });
 
-  it("selects the lowest latency candidate", async () => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      .mockResolvedValueOnce(new Response(null, { status: 204 }));
-    const times = [0, 40, 40, 55];
+  it("selects the lowest latency once connected, whichever connects first", async () => {
+    vi.useFakeTimers();
+    // Each candidate's first request also opens its connection.
+    const delays: Record<string, number[]> = {
+      "/nyc/l": [60, 40, 45, 41],
+      "/dal/l": [200, 90, 15, 16],
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
+      await new Promise((done) => setTimeout(done, delays[String(url)]!.shift()));
+      return new Response(null, { status: 204 });
+    });
 
-    const selected = await selectTarget({
+    const selection = selectTarget({
       targets: [
         {
           id: "nyc",
@@ -33,8 +38,9 @@ describe("selectTarget", () => {
         },
       ],
       fetch,
-      now: () => times.shift() ?? 55,
     });
+    await vi.runAllTimersAsync();
+    const selected = await selection;
 
     expect(selected.selected.id).toBe("dal");
     expect(selected.targets.download).toBe("/dal/d");
@@ -216,11 +222,12 @@ describe("selectConfiguredTarget", () => {
 
     await selectConfiguredTarget(config);
 
-    expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET"]);
-    expect(cancelled.sort()).toEqual([
-      "https://speed.example.test/dal/d",
-      "https://speed.example.test/nyc/d",
-    ]);
+    expect(new Set(fetch.mock.calls.map(([, init]) => init?.method))).toEqual(
+      new Set(["GET"]),
+    );
+    expect(cancelled.sort()).toEqual(
+      fetch.mock.calls.map(([url]) => String(url)).sort(),
+    );
   });
 });
 

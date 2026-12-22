@@ -16,7 +16,7 @@ def Grade.rank : Grade → Nat
   | .A => 0 | .B => 1 | .C => 2 | .D => 3 | .F => 4
 
 /-- `GRADE_BOUNDARIES` -/
-def gradeBoundaries : List (Grade × α) := [(.A, 30), (.B, 60), (.C, 100), (.D, 200)]
+def gradeBoundaries : List (Grade × α) := [(.A, 30), (.B, 60), (.C, 200), (.D, 400)]
 
 structure BufferbloatDirection (α : Type) where
   loadedLatencyMs : α

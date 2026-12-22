@@ -856,7 +856,7 @@ interface Network {
   silent?: boolean;
   warmup?: number;
   workerFailures?: boolean;
-  /** The first worker's upload request is answered at [ms] with [bytes] of body. */
+  /** The first worker's upload request is answered [ms] after its first byte, with [bytes] of body. */
   answered?: [number, number];
   /** Streaming upload workers fail after their first byte; XHR workers don't. */
   streamFailures?: boolean;
@@ -1032,10 +1032,13 @@ function stubNetwork(trace: TraceLine[], network: Network) {
             setTimeout(() => send(network.trickleBytes), ms);
           if (network.answered) {
             const [ms, bytes] = network.answered;
-            setTimeout(() => {
-              trace.push({ k: "uploaded", r: 1, p: network.phase, a: bytes });
-              this.emit({ type: "uploaded", workerId, bytes });
-            }, ms);
+            setTimeout(
+              () => {
+                trace.push({ k: "uploaded", r: 1, p: network.phase, a: bytes });
+                this.emit({ type: "uploaded", workerId, bytes });
+              },
+              (network.firstByteMs ?? 0) + ms,
+            );
           }
         }
         if (network.stream && workerId.endsWith("-0")) {
@@ -1105,11 +1108,13 @@ const networks: Record<string, Network> = {
   "a late upload still contributes after the wait": {
     phase: "upload",
     budget: 5,
+    answered: [1000, 1_000_000],
     silent: true,
   },
   "a distant upload gets twelve round trips from dispatch": {
     phase: "upload",
     budget: 5,
+    answered: [1000, 1_000_000],
     silent: true,
     idleRttMs: 250,
     trickle: [3600],
@@ -1130,6 +1135,7 @@ const networks: Record<string, Network> = {
   "the absolute ceiling reports a late upload from warmup": {
     phase: "upload",
     budget: 5,
+    answered: [100, 1_000_000],
     firstByteMs: 11800,
     idleRttMs: 600,
     warmup: 3,
@@ -1137,8 +1143,13 @@ const networks: Record<string, Network> = {
   "worker startup leaves the first request its full deadline": {
     phase: "upload",
     budget: 5,
+    answered: [200, 1_000_000],
     dispatchMs: 300,
     firstByteMs: 350,
+  },
+  "a slow upload without receipts or answers reports no rate": {
+    phase: "upload",
+    budget: 5,
   },
   "three initial 404s precede a valid receipt": {
     phase: "upload",

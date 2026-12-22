@@ -87,11 +87,8 @@ export function buildThroughputPhaseResult(input: {
 }): ThroughputPhaseResult {
   const { throughput, measuredFromWarmup, stalled, stopReason, counting, ...line } =
     input.run.finish(input.budgetReached);
-  input.startup.finish(
-    throughput.windows?.find((w) => !w.warmup)?.startedAtMs,
-    nowMs(),
-    input.throughputErrors,
-  );
+  const measuredFromMs = throughput.windows?.find((w) => !w.warmup)?.startedAtMs;
+  input.startup.finish(measuredFromMs, nowMs(), input.throughputErrors);
   if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
   const unmeasured = stalled ? "too-little-data" : (input.unmeasured ?? null);
   return {
@@ -105,7 +102,7 @@ export function buildThroughputPhaseResult(input: {
     declined: input.run.declined,
     workersStarted: input.workersStarted,
     httpProtocol: input.httpProtocol,
-    loadedLatency: input.loadedLatency ? input.latency.aggregate() : null,
+    loadedLatency: input.loadedLatency ? input.latency.aggregate(measuredFromMs) : null,
     throughput,
     workerErrors: input.throughputErrors.map((error) => ({
       code: input.phase === "download" ? "download-failed" : "upload-failed",

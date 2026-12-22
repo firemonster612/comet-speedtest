@@ -122,6 +122,25 @@ it("leaves a decline that began in warmup to settle on its own", () => {
   ).toBe(false);
 });
 
+it("waits out a dropout at the phase's end instead of reporting the first bytes after it", () => {
+  const { seconds: ran, mbps } = runLine([
+    20,
+    ...Array.from({ length: 12 }, (_, i) => (i % 2 ? 90 : 110)),
+    ...seconds(0, 1.5),
+    8,
+    ...seconds(100, 12),
+  ]);
+  expect(ran).toBeGreaterThan(8);
+  // The bytes after the silence alone read 1.3 Mbit/s.
+  expect(mbps).toBeGreaterThan(8);
+});
+
+it("doesn't call three unlucky bins of a steady line falling", () => {
+  expect(measure([106, 101, 98, 106, 99, 103, 98, 106, 101, 100]).reason).not.toBe(
+    "trend",
+  );
+});
+
 it("reports a fall it doesn't run past at no more than the latest level", () => {
   // A satellite line steps from 210 to 172 inside the measured bins: the fall
   // reads as one that settles on its own, so the phase ends on time.

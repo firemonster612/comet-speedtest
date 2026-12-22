@@ -6,6 +6,15 @@ import type { WorkerPhaseOptions } from "./phases";
 import { withTestId } from "./receipts";
 import type { WorkerStartup } from "./workerStartup";
 
+/**
+ * The smallest upload request. Each one's headers take line capacity that no
+ * count includes: 16 KiB requests read a 4 Mbit/s upload 3% low. Without
+ * receipts a slow upload counts by answered requests, and needs them that small
+ * to get enough answers.
+ */
+const COUNTED_BYTES = 64 * 1024;
+const ANSWERED_BYTES = 16 * 1024;
+
 /** Starts workers `from` up to (not including) `to` on their planned targets. */
 export async function startWorkers(
   options: WorkerPhaseOptions,
@@ -18,7 +27,10 @@ export async function startWorkers(
   const reportIntervalMs = 25;
   const bodies =
     options.phase === "upload" && options.uploadTransport === "xhr-chunked"
-      ? makeUploadBodies(options.config.test.upload.fallbackChunkSizeBytes)
+      ? makeUploadBodies(
+          options.config.test.upload.fallbackChunkSizeBytes,
+          options.config.targets.uploadReceipts ? COUNTED_BYTES : ANSWERED_BYTES,
+        )
       : undefined;
   for (let worker = from; worker < to; worker++) {
     const target = options.workerTargets[worker]!;

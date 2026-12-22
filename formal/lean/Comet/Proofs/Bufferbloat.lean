@@ -9,10 +9,10 @@ namespace Comet
 open RatFacts
 
 theorem gradeFor_eq (a : Rat) : gradeFor a =
-    if a < 30 then .A else if a < 60 then .B else if a < 100 then .C else if a < 200 then .D else .F := by
+    if a < 30 then .A else if a < 60 then .B else if a < 200 then .C else if a < 400 then .D else .F := by
   unfold gradeFor gradeBoundaries
   simp only [List.find?_cons, List.find?_nil, ofNat_eq]
-  by_cases h1 : a < 30 <;> by_cases h2 : a < 60 <;> by_cases h3 : a < 100 <;> by_cases h4 : a < 200 <;> simp [*]
+  by_cases h1 : a < 30 <;> by_cases h2 : a < 60 <;> by_cases h3 : a < 200 <;> by_cases h4 : a < 400 <;> simp [*]
 
 theorem gradeDirection_some {idle loaded : Option Rat} {d : BufferbloatDirection Rat}
     (h : gradeDirection idle loaded = some d) :
@@ -39,8 +39,8 @@ def GradeMonotone (grade : Rat → Grade) : Prop :=
 theorem grade_monotone : GradeMonotone gradeFor := by
   intro a b hab
   rw [gradeFor_eq, gradeFor_eq]
-  by_cases h1 : a < 30 <;> by_cases h2 : a < 60 <;> by_cases h3 : a < 100 <;> by_cases h4 : a < 200 <;>
-    by_cases g1 : b < 30 <;> by_cases g2 : b < 60 <;> by_cases g3 : b < 100 <;> by_cases g4 : b < 200 <;>
+  by_cases h1 : a < 30 <;> by_cases h2 : a < 60 <;> by_cases h3 : a < 200 <;> by_cases h4 : a < 400 <;>
+    by_cases g1 : b < 30 <;> by_cases g2 : b < 60 <;> by_cases g3 : b < 200 <;> by_cases g4 : b < 400 <;>
     simp [*, Grade.rank] <;> grind
 
 /-- The overall reading is the worse direction: it is missing only when both

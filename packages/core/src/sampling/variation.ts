@@ -10,6 +10,13 @@ import { finalBitsPerSecond } from "./windows";
  * holds a few dozen packets, and one held back for a resend swings it by half.
  */
 export const BLOCK_BYTES = 250_000;
+/**
+ * A line is slow under one block a bin, for bins of at least this long: 4 Mbit/s
+ * at the defaults, less on long paths' wider bins. A bin that size holds a few
+ * dozen packets, so counts move in lumps. A shorter configured bin doesn't make
+ * more lines slow.
+ */
+const SLOW_BIN_MS = 500;
 /** Levels compared across a phase also span at least this long. */
 const LEVEL_MS = 700;
 /** Levels this far apart are a change of the line's rate. */
@@ -40,6 +47,11 @@ const SETTLE_ERRORS = 3;
  */
 export function variationShows(phase: ThroughputPhase, idleRttMs: number): boolean {
   return phase === "download" || idleRttMs < 100;
+}
+
+export function slowRate(rate: number | null, intervalMs: number): boolean {
+  const binMs = Math.max(SLOW_BIN_MS, intervalMs);
+  return rate !== null && (rate * binMs) / 8000 < BLOCK_BYTES;
 }
 
 interface Block {
@@ -97,6 +109,16 @@ export function stalled(
 export const endOf = (samples: readonly SpeedSample[]) =>
   samples.at(-1)?.endedAtMs ?? -Infinity;
 
+/** Bins at or under this rate are silence. */
+const silentRate = (samples: readonly SpeedSample[]) =>
+  STALLED_SHARE * mean(samples.filter((bin) => bin.warmup));
+
+/** Whether the line dropped out in its measured bins: no decline falls to nothing. */
+export function droppedOut(samples: readonly SpeedSample[]): boolean {
+  const heard = silentRate(samples);
+  return samples.some((bin) => !bin.warmup && bin.bitsPerSecond <= heard);
+}
+
 /**
  * The bins before the silence a line died in, without the one it began in.
  * Bursts and slow lines leave gaps too, so a silence lasts at least twice as
@@ -104,7 +126,7 @@ export const endOf = (samples: readonly SpeedSample[]) =>
  * or under one block in all: then nothing tells.
  */
 export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
-  const heard = STALLED_SHARE * mean(samples.filter((bin) => bin.warmup));
+  const heard = silentRate(samples);
   let last = 0;
   let gapMs = 0;
   let longestMs = SILENT_MS / 2;

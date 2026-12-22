@@ -2,11 +2,11 @@ diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sa
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
 @@ -353,7 +353,7 @@ export class MeasurementRun {
-         ? this.serverRate.plainBitsPerSecond
          : null;
      const rate =
--      this.slow(plain) && !this.stretched
-+      false && this.slow(plain) && !this.stretched
+       this.answeredRate ??
+-      (this.slow(plain) && !this.stretched
++      (false && this.slow(plain) && !this.stretched
          ? plain
          : line.length > 0 && change !== "falls"
            ? mean(line)

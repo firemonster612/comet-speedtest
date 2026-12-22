@@ -50,6 +50,10 @@ function validateProfile(profile: TargetProfile): void {
   }
 }
 
+// The first request also opens the connection (DNS, TCP, TLS), which says little
+// about the path, and one reading is at the mercy of jitter.
+const WARM_PROBES = 3;
+
 async function measureLatency(
   profile: TargetProfile,
   options: Required<Pick<TargetSelectionOptions, "fetch" | "now" | "method">> &
@@ -61,8 +65,8 @@ async function measureLatency(
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     timeoutMessage: "Target selection timed out.",
   });
-  const startedAt = options.now();
-  try {
+  const probe = async () => {
+    const startedAt = options.now();
     const response = await options.fetch(url, {
       method: options.method,
       cache: "no-store",
@@ -70,6 +74,15 @@ async function measureLatency(
     });
     const latencyMs = options.now() - startedAt;
     discardResponseBody(response);
+    return { response, latencyMs };
+  };
+  try {
+    let { response, latencyMs } = await probe();
+    for (let warm = 0; response.ok && warm < WARM_PROBES; warm += 1) {
+      const next = await probe();
+      latencyMs = warm === 0 ? next.latencyMs : Math.min(latencyMs, next.latencyMs);
+      response = next.response;
+    }
     return {
       id: profile.id,
       ...(profile.label ? { label: profile.label } : {}),

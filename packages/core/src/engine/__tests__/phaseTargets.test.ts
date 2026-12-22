@@ -14,10 +14,12 @@ function uploadSockets(
   downloadMbps: number,
   idleRttMs: number,
   unmeasured: UnmeasuredReason | null = null,
+  latency = "http://probe.test/l",
+  from = origins,
 ): number {
   const diagnostics = {
     connections: {
-      upload: origins.map((origin) => ({
+      upload: from.map((origin) => ({
         origin,
         protocol: "http/1.1" as const,
         connections: 0,
@@ -25,8 +27,10 @@ function uploadSockets(
     },
     workersRequested: {},
   } as unknown as SpeedTestDiagnostics;
-  const urls = origins.map((origin) => `${origin}/upload`);
-  const config = normalizeConfig({ targets: { download: "/d", upload: urls } });
+  const urls = from.map((origin) => `${origin}/upload`);
+  const config = normalizeConfig({
+    targets: { download: "/d", upload: urls, latency },
+  });
   const throughput = { bitsPerSecond: downloadMbps * 1e6 } as ThroughputResult;
   return planWorkers(config, diagnostics, "upload", urls, idleRttMs, {
     throughput,
@@ -53,4 +57,10 @@ it("keeps the full upload plan without a download rate", () => {
   expect(uploadSockets(0, 20)).toBe(24);
   // A few late bytes of a stalled download.
   expect(uploadSockets(0.5, 50, "too-little-data")).toBe(24);
+});
+
+it("leaves two sockets of the latency origin free for probes and receipts", () => {
+  const only = [origins[0]!];
+  expect(uploadSockets(100, 20, null, "http://probe.test/l", only)).toBe(6);
+  expect(uploadSockets(100, 20, null, `${only[0]}/l`, only)).toBe(4);
 });

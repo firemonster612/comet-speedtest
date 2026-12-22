@@ -56,7 +56,7 @@ async function runWithProbes(
         // Uneven bins, so no phase stops early as stable.
         let sent = 0;
         const transfer = () => {
-          const bytes = ++sent % 2 ? 1000 : 3000;
+          const bytes = ++sent % 2 ? 1e6 : 3e6;
           emit({ type: "bytes", phase, workerId, bytes, at: performance.now() });
           this.timer = setTimeout(transfer, 500);
         };
@@ -176,9 +176,8 @@ it("allows each phase to receive data after two idle probes time out", async () 
     result: {
       latency: { idle: { medianMs: 40 } },
       diagnostics: { stopReason: { download: "budget", upload: "budget" } },
-      download: { bytesTransferred: 4000 },
-      // After a slow download, the upload keeps to the four-worker minimum.
-      upload: { bytesTransferred: 4000 },
+      download: { bytesTransferred: 4e6 },
+      upload: { bytesTransferred: 4e6 },
     },
   });
 });

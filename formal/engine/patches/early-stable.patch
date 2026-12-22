@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -162,7 +162,7 @@
+@@ -144,7 +144,7 @@ export class MeasurementRun {
      // transfer after slow start must outlast such a step and agree with warmup.
      if (
        assessment === "stable" &&
 -      (at - this.startedAt < this.slowStartMs + steadySpanMs ||
 +      (at - this.startedAt < this.slowStartMs ||
          this.change ||
+         this.thinUpload ||
          warmupLevel(this.lineSamples(), unstableGap))
-     ) {

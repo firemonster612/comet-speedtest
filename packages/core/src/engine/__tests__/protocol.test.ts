@@ -45,7 +45,7 @@ async function upload(
         const url = new URL(target);
         starts.push(url.origin + url.pathname);
         this.onmessage?.({
-          data: { type: "bytes", workerId, phase: "upload", bytes: 1000, at: 0 },
+          data: { type: "bytes", workerId, phase: "upload", bytes: 1e6, at: 0 },
         } as MessageEvent<WorkerEvent>);
       }
       terminate() {}

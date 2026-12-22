@@ -7,15 +7,15 @@ import type {
 
 /**
  * Grade boundaries on latency *added* under load (ms), worst-direction.
- * Roughly the Waveform/DSLReports scale: added latency under load is what makes
+ * The Waveform/DSLReports scale without its A+: added latency under load is what makes
  * a fast link feel slow on calls and games. Anything at or past the last
  * boundary is an F.
  */
 const GRADE_BOUNDARIES: ReadonlyArray<{ grade: BufferbloatGrade; underMs: number }> = [
   { grade: "A", underMs: 30 },
   { grade: "B", underMs: 60 },
-  { grade: "C", underMs: 100 },
-  { grade: "D", underMs: 200 },
+  { grade: "C", underMs: 200 },
+  { grade: "D", underMs: 400 },
 ];
 
 /**

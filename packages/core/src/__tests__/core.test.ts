@@ -320,7 +320,10 @@ describe("@comet-speedtest/core engine integration", () => {
     const run = async (bitsPerSecond: number) =>
       expectComplete(
         await makeEngine(
-          { test: { latency: { enabled: true, idleRequests: 3 } } },
+          {
+            targets: { download: "/d", upload: "/u", latency: "http://probe.test/l" },
+            test: { latency: { enabled: true, idleRequests: 3 } },
+          },
           { adapter: downloadAt(bitsPerSecond) },
         ).run(),
       ).diagnostics.workersRequested.upload;

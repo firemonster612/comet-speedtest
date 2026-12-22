@@ -6,17 +6,15 @@ export function makeUploadBuffer(size: number): Uint8Array<ArrayBuffer> {
   return chunk;
 }
 
-const PATTERN_BYTES = 64 * 1024;
-
 /**
- * The request bodies every XHR worker sends, doubling from 64 KiB to
+ * The request bodies every XHR worker sends, doubling from `minBytes` to
  * `maxBytes`. Each body is built from the previous ones, so the browser stores
- * 64 KiB in all. Workers send these shared Blobs whole: the browser copies a
+ * `minBytes` in all. Workers send these shared Blobs whole: the browser copies a
  * Blob slice into its blob storage until the worker's garbage collector frees
  * it, and slicing per request once held gigabytes there.
  */
-export function makeUploadBodies(maxBytes: number): Blob[] {
-  const pattern = makeUploadBuffer(Math.min(maxBytes, PATTERN_BYTES));
+export function makeUploadBodies(maxBytes: number, minBytes: number): Blob[] {
+  const pattern = makeUploadBuffer(Math.min(maxBytes, minBytes));
   const type = "application/octet-stream";
   const bodies = [new Blob([pattern], { type })];
   let largest = bodies[0]!;
