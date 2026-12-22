@@ -265,9 +265,10 @@ SlowUpload ==
   THEN PerBin < 250000
   ELSE AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
 \* When no worker reports a byte after warmup, 0 is not the line's speed: the
-\* phase has no value. A run cut off inside warmup reports its warmup bins.
+\* phase has no value. A run cut off inside warmup reports its warmup bins. A
+\* silent worker's deadline makes a warmup of its own.
 LastTick == IF ReceiptShape = 0 THEN Samples ELSE EndTick
-Stalled == Client /\ Stream = 0 /\ Late = 0 /\ WarmEnd > 0 /\ LastTick*Width > WarmEnd
+Stalled == Client /\ Stream = 0 /\ Late = 0 /\ (WarmEnd > 0 \/ Silent = 1) /\ LastTick*Width > WarmEnd
            /\ \A m \in Trickle : m <= WarmEnd
 Uncounted == ~Limited /\ ~Failed
   /\ \/ Stalled
