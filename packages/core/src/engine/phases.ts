@@ -16,6 +16,7 @@ import { holdbackSpanMs } from "../sampling/windows";
 import { abortableDelay, composeAbortSignal } from "../shared/abortSignals";
 import { WorkerPool } from "../workers/workerPool";
 import type { WorkerEvent } from "../workers/workerProtocol";
+import { LossReceipts } from "./downloadLoss";
 import { downloadWave } from "./downloadWave";
 import { nowMs } from "./lifecycle";
 import { lineEvidence, startLoadedLatency } from "./loadedLatency";
@@ -122,6 +123,10 @@ export async function runWorkerPhase(
           workerTargets.length,
         )
       : null;
+  const loss =
+    endpoint && shortPath && minimum != null
+      ? new LossReceipts(withTestId(endpoint, options.runId))
+      : null;
   const latency = new LatencyCollector(options.emit.latency);
   const throughputErrors: Error[] = [];
   const workers = new WorkerPool((event) => {
@@ -167,6 +172,7 @@ export async function runWorkerPhase(
         progress.firstByteAt ??= firstByteAt;
         run.resetClock(firstByteAt);
         if (receipts) void receipts.poll(wait.signal, options.idleRttMs);
+        if (loss) void loss.poll(wait.signal, sampling.warmupMs);
       }
       run.record({ workerId: event.workerId, bytes: event.bytes, at });
       wave?.record(at, event.bytes);
@@ -365,6 +371,7 @@ export async function runWorkerPhase(
         reason: shortPath ? "short-path" : "no-receipts",
         atMs: 0,
       };
+      if (loss) result.retransmitRate = loss.rate(minimum);
     }
     return result;
   };

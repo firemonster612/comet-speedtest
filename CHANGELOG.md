@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### What changed for users
+
+- Details shows "Data resent": the share of the download that was lost on the way and sent again. It appears only when the server reports it. A full line loses a little even when it's healthy.
+
+### API and behaviour changes
+
+- `diagnostics.loss.download` is now also reported on short paths (under 36 ms), where the browser still counts the bytes. Comet polls `targets.downloadReceipts` twice a second there after warmup, for loss only. The speed doesn't depend on those polls.
+
 ## 0.8.0 - 2026-12-22
 
 ### What changed for users

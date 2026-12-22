@@ -65,5 +65,35 @@ describe("ResultReadout", () => {
     expect(markup).toContain('aria-label="About Upload latency"');
     expect(markup).toContain('aria-label="About Bufferbloat grade"');
     expect(markup).not.toContain("title=");
+    expect(markup).not.toContain("Data resent");
+  });
+
+  it.each([
+    [0, "0%"],
+    [0.0004, "&lt;0.1%"],
+    [0.0123, "1.2%"],
+  ])("shows a resent share of %d as %s", (resentRate, text) => {
+    const markup = renderToString(
+      <ResultReadout
+        labels={{
+          download: "Download",
+          upload: "Upload",
+          idleLatency: "Latency",
+          downloadLatency: "Download latency",
+          uploadLatency: "Upload latency",
+        }}
+        resentRate={resentRate}
+        values={{
+          downloadBps: 120_000_000,
+          uploadBps: 42_000_000,
+          idleLatencyMs: 12,
+          downloadLatencyMs: 38,
+          uploadLatencyMs: 57,
+        }}
+      />,
+    );
+    const metric = markup.slice(markup.indexOf('data-comet-metric="data-resent"'));
+    expect(metric).toContain(`data-comet-value="${resentRate}"`);
+    expect(metric).toContain(text);
   });
 });

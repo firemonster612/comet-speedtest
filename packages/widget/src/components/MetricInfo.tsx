@@ -11,6 +11,7 @@ export type MetricInfoKey =
   | "jitter"
   | "downloadLatency"
   | "uploadLatency"
+  | "dataResent"
   | "bufferbloat";
 
 export const metricInfo: Record<MetricInfoKey, string> = {
@@ -26,6 +27,8 @@ export const metricInfo: Record<MetricInfoKey, string> = {
     "The round-trip delay during a download. If it rises, games and calls may lag while someone streams video.",
   uploadLatency:
     "The round-trip delay during an upload. If it rises, a backup may slow down calls or games.",
+  dataResent:
+    "How much of the download was lost on the way and sent again. A full line loses a little even when it's healthy.",
   bufferbloat:
     "This grade measures how much delay a busy connection adds. A means it stayed responsive.",
 };

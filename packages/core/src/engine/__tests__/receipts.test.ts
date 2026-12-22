@@ -151,7 +151,8 @@ async function measure({
       requests: registered,
       ...(resent !== undefined && {
         segsOut: reading * 1000,
-        segsRetrans: reading * (resent + 2) + (reading >= 2 ? 5000 : 0),
+        segsRetrans:
+          reading * (resent + 2) + (performance.now() - idleRttMs >= 500 ? 5000 : 0),
         dsackDups: reading * 2,
       }),
     });
@@ -1085,6 +1086,37 @@ it("reports the download's retransmitted share after warmup from receipts that c
   expect(proxied.ok && proxied.result.diagnostics.loss).toEqual({ download: null });
 });
 
+it("reads only loss on a short path, and only from a server as close as the browser says", async () => {
+  const short = { phase: "download", idleRttMs: 10, resent: 10 } as const;
+  const direct = await measure({ ...short, minRttMs: 8 });
+  expect(direct).toMatchObject({
+    ok: true,
+    result: {
+      diagnostics: {
+        downloadCounting: "client",
+        downloadCountingFallback: { reason: "short-path" },
+        loss: { download: { retransmitRate: 0.01, basis: "server" } },
+      },
+    },
+  });
+  const without = await measure({ phase: "download", idleRttMs: 10, endpoint: false });
+  expect(direct.ok && direct.result.download?.bitsPerSecond).toBe(
+    without.ok && without.result.download?.bitsPerSecond,
+  );
+  // A proxy beside the server, a server without the counters, a refused test.
+  for (const options of [
+    { ...short, minRttMs: 0.2 },
+    { phase: "download", idleRttMs: 10, minRttMs: 8 } as const,
+    { ...short, minRttMs: 8, uncountedAt: 2 },
+  ]) {
+    const none = await measure(options);
+    expect(none.ok && none.result.diagnostics.loss).toEqual({ download: null });
+    expect(none.ok && none.result.download?.bitsPerSecond).toBe(
+      without.ok && without.result.download?.bitsPerSecond,
+    );
+  }
+});
+
 it("falls back at once with the server's reason when it can't count the test", async () => {
   expect(
     await measure({ phase: "download", idleRttMs: 40, uncountedAt: 3 }),
@@ -1211,14 +1243,14 @@ it.each([
   [[20, 25, 30], 25],
   [[30, 35.9, 33], 33],
 ])(
-  "skips download polls on a short path (idle %j ms, median %f)",
+  "counts the download in the browser on a short path (idle %j ms, median %f)",
   async (idle, median) => {
     expect(await measure({ phase: "download", idleSamples: idle })).toMatchObject({
       ok: true,
-      polls: 0,
       result: {
         latency: { idle: { medianMs: expect.closeTo(median) } },
         diagnostics: {
+          loss: { download: null },
           downloadCounting: "client",
           downloadCountingFallback: { reason: "short-path", atMs: 0 },
         },

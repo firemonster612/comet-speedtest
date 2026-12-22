@@ -133,8 +133,8 @@ export interface SpeedTestDiagnostics {
    * Loss while the download filled the line: the share of segments the
    * server resent after warmup, less resends the receiver already had, from
    * download receipts. A full bottleneck queue drops packets even on a healthy
-   * line, so this is not the idle line's loss. `null` without server
-   * counting or a server that reports it.
+   * line, so this is not the idle line's loss. `null` when the server doesn't
+   * report it or something between it and the browser may have answered.
    */
   loss: {
     download: { retransmitRate: number; basis: "server" } | null;

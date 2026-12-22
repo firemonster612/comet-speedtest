@@ -50,6 +50,7 @@ export function WidgetResultsPanel({
       downloadBufferbloat={bufferbloat?.download ?? null}
       jitter={jitter}
       labels={labels}
+      resentRate={displayedResult?.diagnostics.loss.download?.retransmitRate ?? null}
       notes={{
         download: unmeasured?.download ? unmeasuredNote : "",
         upload: unmeasured?.upload ? unmeasuredNote : "",
