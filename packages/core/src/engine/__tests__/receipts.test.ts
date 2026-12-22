@@ -429,6 +429,14 @@ it.each([
       browserBytes: (at) => (at < 3000 ? 1e5 : at === 4001 || at === 4501 ? 1.5e5 : 0),
     },
   ],
+  [
+    "reports held back in warmup that catch up after it",
+    {
+      browserBytes: (at) =>
+        at === 1 ? 1 : at === 1001 ? 1e4 : at < 3501 ? 1e5 : 1.3e5,
+      maxDurationMs: 4501,
+    },
+  ],
   ["a cap inside warmup", { browserBytes: 1e4, maxDurationMs: 2500 }],
 ] satisfies [string, Parameters<typeof measure>[0]][])(
   "reports no browser-counted download on a slow line: %s",
@@ -461,6 +469,22 @@ it("keeps a slow upload's browser count out of a stopped test", async () => {
     partial: {
       completedPhases: { upload: null },
       diagnostics: { unmeasured: { upload: "no-reliable-count" } },
+    },
+  });
+});
+
+it("says why the server's counts gave out in a stopped test too", async () => {
+  expect(
+    await measure({ uncountedAt: 1, idleRttMs: 20, browserBytes: 3e6, stopAt: 4500 }),
+  ).toMatchObject({
+    partial: {
+      diagnostics: {
+        unmeasured: { upload: "no-reliable-count" },
+        uploadCountingFallback: {
+          reason: "server-uncounted",
+          detail: "shared-connection",
+        },
+      },
     },
   });
 });

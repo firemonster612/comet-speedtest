@@ -338,22 +338,31 @@ export async function runWorkerPhase(
   }
   if (receipts && !thrown) await receipts.confirm(options.signal, options.idleRttMs);
 
-  const completed = {
-    phase: options.phase,
-    run,
-    latency,
-    startup,
-    workersStarted: readyThroughputWorkers,
-    throughputErrors,
-    loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
-    httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
-    unmeasured: receipts?.unmeasured(dataLimit.reached),
+  const finish = () => {
+    const result = buildThroughputPhaseResult({
+      phase: options.phase,
+      run,
+      latency,
+      startup,
+      workersStarted: readyThroughputWorkers,
+      throughputErrors,
+      loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
+      httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
+      unmeasured: receipts?.unmeasured(dataLimit.reached),
+      dataLimit,
+      budgetReached,
+    });
+    if (receipts) receipts.annotate(result, progress.startedAt);
+    else if (options.phase === "download") {
+      result.countingFallback = {
+        reason: shortPath ? "short-path" : "no-receipts",
+        atMs: 0,
+      };
+    }
+    return result;
   };
   if (options.signal.aborted) {
-    throw new PartialThroughputPhaseError(
-      "Run aborted",
-      buildThroughputPhaseResult(completed),
-    );
+    throw new PartialThroughputPhaseError("Run aborted", finish());
   }
   if (thrown) throw thrown;
   if (allWorkersFailed()) {
@@ -366,18 +375,7 @@ export async function runWorkerPhase(
   }
   // Judged last: a failed transfer keeps its own error, and a failed stream its
   // XHR retry.
-  const result = buildThroughputPhaseResult({
-    ...completed,
-    dataLimit,
-    budgetReached,
-  });
-  if (receipts) receipts.annotate(result, progress.startedAt);
-  else if (options.phase === "download") {
-    result.countingFallback = {
-      reason: shortPath ? "short-path" : "no-receipts",
-      atMs: 0,
-    };
-  }
+  const result = finish();
   measuredThroughput(result)?.windows?.forEach((window) => options.emit.window(window));
 
   return result;

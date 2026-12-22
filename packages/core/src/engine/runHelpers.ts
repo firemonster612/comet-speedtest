@@ -186,10 +186,7 @@ export function buildFailureOutcome(
   if (partialPhase && (phase === "download" || phase === "upload") && !ctx[phase]) {
     if (phase === "download") download = partialPhase;
     else upload = partialPhase;
-    diagnostics.unmeasured[phase] = partialPhase.unmeasured ?? null;
-    diagnostics.workersStarted[phase] = partialPhase.workersStarted;
-    diagnostics.httpProtocol[phase] = partialPhase.httpProtocol ?? null;
-    diagnostics.errors.push(...partialPhase.workerErrors);
+    recordPhase(diagnostics, phase, partialPhase);
   }
   const speedError = toSpeedTestError(error, fallbackError);
   const completedAt = new Date().toISOString();
