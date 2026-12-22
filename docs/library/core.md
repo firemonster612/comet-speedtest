@@ -622,8 +622,8 @@ fetch-stream again.
   `(high - low) / median` reaches 15%. A download that fell since warmup without
   a queue is `varied` too, even if its measured bins hold still. An upload's own
   bins need a measured idle median below 100 ms, because upload requests on long
-  paths can produce uneven rates on a steady line. A slow line with fewer than
-  three blocks reports no range. Both directions are `varied` when either one
+  paths can produce uneven rates on a steady line. A line too slow to fill one
+  block reports no range. Both directions are `varied` when either one
   showed the line [changing](config.md#sampling), so a flagged direction can
   report a narrow range: it saw one level of a line that has several.
 - `downloadCounting` and `uploadCounting` are `server` for
