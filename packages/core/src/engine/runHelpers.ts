@@ -181,17 +181,14 @@ export function buildFailureOutcome(
   if (ctx.phase) {
     fallbackError.phase = ctx.phase;
   }
+  const { phase } = ctx;
   const partialPhase = readPartialPhaseResult(error);
-  if (partialPhase && ctx.phase === "download" && !download) {
-    download = partialPhase;
-    diagnostics.workersStarted.download = partialPhase.workersStarted;
-    diagnostics.httpProtocol.download = partialPhase.httpProtocol ?? null;
-    diagnostics.errors.push(...partialPhase.workerErrors);
-  }
-  if (partialPhase && ctx.phase === "upload" && !upload) {
-    upload = partialPhase;
-    diagnostics.workersStarted.upload = partialPhase.workersStarted;
-    diagnostics.httpProtocol.upload = partialPhase.httpProtocol ?? null;
+  if (partialPhase && (phase === "download" || phase === "upload") && !ctx[phase]) {
+    if (phase === "download") download = partialPhase;
+    else upload = partialPhase;
+    diagnostics.unmeasured[phase] = partialPhase.unmeasured ?? null;
+    diagnostics.workersStarted[phase] = partialPhase.workersStarted;
+    diagnostics.httpProtocol[phase] = partialPhase.httpProtocol ?? null;
     diagnostics.errors.push(...partialPhase.workerErrors);
   }
   const speedError = toSpeedTestError(error, fallbackError);

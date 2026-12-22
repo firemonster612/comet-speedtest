@@ -404,7 +404,10 @@ it("keeps a slow upload's browser count out of a stopped test", async () => {
   ).toMatchObject({
     ok: false,
     error: { code: "aborted" },
-    partial: { completedPhases: { upload: null } },
+    partial: {
+      completedPhases: { upload: null },
+      diagnostics: { unmeasured: { upload: "no-reliable-count" } },
+    },
   });
 });
 

@@ -138,9 +138,13 @@ it("reports a fall it doesn't run past at no more than the latest level", () => 
 
 // Feeds server-sized bins (100 is 16 Mbit/s) through the phase loop's order: run
 // on at the 8 s cap, stop once settled.
-function runLine(bins: number[], line: Partial<MeasurementRun["line"]> = {}) {
+function runLine(
+  bins: number[],
+  line: Partial<MeasurementRun["line"]> = {},
+  phase: "download" | "upload" = "download",
+) {
   let now = 0;
-  const run = new MeasurementRun("download", sampling, true, () => now);
+  const run = new MeasurementRun(phase, sampling, true, () => now);
   run.line = { ...run.line, ...line };
   for (const count of bins) {
     now += 500;
@@ -239,6 +243,11 @@ it("starts slow start at an upload's first receipt, not its first byte", () => {
   // Recorded on a steady 400/40 line at 95 ms.
   const climb = [8, 28, 36, 38, 38, 38, 38, 38, 38, 38];
   expect(serverBins("upload", 95, climb, 500, 900)).toBe(false);
+});
+
+it("keeps socket buffers filling out of a browser-counted upload on a changing line", () => {
+  const bins = [...seconds(300, 2), ...seconds(100, 14)];
+  expect(runLine(bins, { told: true }, "upload").mbps).toBeCloseTo(16, 1);
 });
 
 it("runs a flat phase on when the other direction showed a change", () => {

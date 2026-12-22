@@ -303,12 +303,8 @@ export class MeasurementRun {
   get slowBrowserDownload(): boolean {
     // Bins, not arrivals: a few late reports can arrive faster than the line.
     const bins = this.collector.getSamples();
-    const measured = bins.filter((bin) => !bin.warmup);
-    return (
-      this.phase === "download" &&
-      !this.server &&
-      this.slow(mean(measured.length > 0 ? measured : bins))
-    );
+    const rate = finalBitsPerSecond(bins) || mean(bins);
+    return this.phase === "download" && !this.server && this.slow(rate);
   }
 
   private slow(rate: number): boolean {
@@ -342,7 +338,11 @@ export class MeasurementRun {
     const samples = this.samples();
     const windows: SpeedWindow[] = buildWindows(this.phase, samples);
     const { change } = this;
-    const line = change ? this.lineSamples() : [];
+    // During warmup a browser counts an upload's socket buffers filling.
+    const buffering = this.phase === "upload" && !this.server;
+    const line = change
+      ? this.lineSamples().filter((bin) => !(buffering && bin.warmup))
+      : [];
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     // A server reading taken after warmup can still end inside it.
     const warmupEndsAt = this.startedAt + this.sampling.warmupMs;
