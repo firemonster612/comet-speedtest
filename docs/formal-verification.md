@@ -216,12 +216,12 @@ validation (Cirstea, Kuppe and Merz, 2024, [arXiv 2404.16075](https://arxiv.org/
    receipts, polling carries on into the retry. With a server that answers
    409, the failed workers still decide the first attempt, so it retries;
    the retry then has no value, which fails this upload-only run.
-   One upload streams 100 kB a 250 ms bin through a 2 s warmup and 250 kB
+   One download streams 100 kB a 250 ms bin through a 2 s warmup and 250 kB
    after. At its 3 s cap the line has risen since slow start, so the phase
    runs on for at least three seconds and until the mean of every bin after
    slow start moved by at most 2% in the last three, at 12.75 s, and then
-   reports the cap. The same stream at 100 ms idle RTT ends at its
-   cap: on a long path an upload never extends.
+   reports the cap. The same stream as an upload ends at its cap:
+   a browser's upload counts vary on any line.
    Downloads whose browser path is under 36 ms count in the browser and poll no
    receipts (reason `short-path`); the download receipt scripts therefore run at
    40 ms. In one, receipts report a server RTT of 0.2 ms: the first receipt
@@ -345,7 +345,7 @@ scenario a patch relies on fails the run.
 | `slow-upload-moves-edges.patch`            | mutation   | A slow upload's rate moves its edges to the reading furthest ahead.                                                                                              | 2/72            | variable receipts cannot stop on a flat average                                           |
 | `unmeasured-upload-retried.patch`          | regression | 35191b6: an upload whose receipts gave out was retried over XHR, which could not recover them and reported a streaming failure.                                  | 6/72            | an upload without a first receipt fails at the startup deadline                           |
 | `plain-rate-from-measured.patch`           | mutation   | A slow upload's plain rate starts at the first measured receipt.                                                                                                 | 3/72            | rising receipts run to the cap                                                            |
-| `long-upload-extends.patch`                | mutation   | An upload on a long path extends when its rate rose since warmup.                                                                                                | 1/72            | a long-path upload that rose since warmup ends at its cap                                 |
+| `browser-upload-extends.patch`             | mutation   | An upload counted in the browser shows a changing line.                                                                                                          | 1/72            | an upload counted in the browser ends at its cap though its rate rose                     |
 | `slow-download-counts-in-browser.patch`    | mutation   | A slow download whose receipts failed reports browser counts.                                                                                                    | 1/72            | a slow download whose server can't count it fails                                         |
 | `thin-upload-reports-rate.patch`           | mutation   | A slow upload whose receipts carried under one block reports a rate.                                                                                             | 1/72            | an upload whose receipts carry under one block reports no rate                            |
 | `unmeasured-before-failure-checks.patch`   | mutation   | Receipts decide an upload before the failure checks, so a failed stream loses its XHR retry.                                                                     | 1/72            | failed streams retry over XHR before a server that can't count them fails the upload      |

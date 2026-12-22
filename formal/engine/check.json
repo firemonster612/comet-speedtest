@@ -589,9 +589,9 @@
     },
     {
       "kind": "mutation",
-      "change": "An upload on a long path extends when its rate rose since warmup.",
-      "patch": "patches/long-upload-extends.patch",
-      "scenario": "a long-path upload that rose since warmup ends at its cap"
+      "change": "An upload counted in the browser shows a changing line.",
+      "patch": "patches/browser-upload-extends.patch",
+      "scenario": "an upload counted in the browser ends at its cap though its rate rose"
     },
     {
       "kind": "mutation",

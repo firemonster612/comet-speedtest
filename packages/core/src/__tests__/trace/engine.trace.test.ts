@@ -1338,15 +1338,15 @@ const networks: Record<string, Network> = {
   },
   "upload reaches its cap during warmup": { phase: "upload", budget: 2, warmup: 2 },
   "a rate that rose since warmup extends the phase until its mean holds": {
-    phase: "upload",
+    phase: "download",
     budget: 100_000_000,
     stream: true,
   },
-  "a long-path upload that rose since warmup ends at its cap": {
+  // Socket buffers make a browser's upload counts rise and fall on any line.
+  "an upload counted in the browser ends at its cap though its rate rose": {
     phase: "upload",
     budget: 100_000_000,
     stream: true,
-    idleRttMs: 100,
   },
   "failed streams with receipts retry over XHR": {
     phase: "upload",

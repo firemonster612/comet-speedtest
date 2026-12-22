@@ -87,9 +87,8 @@ StreamSent(t) == IF t = 0 THEN 0 ELSE StreamSent(t-1) + StreamBin(t)
 \* such a phase runs on for at least three seconds, until the running mean of
 \* every bin after the ramp moved by at most 2% in the last three. The
 \* extension deadline (a 28 s test) lies beyond it.
-\* An upload at 100 ms idle RTT or more never extends on its own bins: there
-\* its request cycles vary even on a steady line.
-VariationShows == ReceiptPhase = "download" \/ IdleRttMs < 100
+\* A browser's upload counts vary even on a steady line, so they never extend it.
+VariationShows == ReceiptPhase = "download"
 RampBins == Ramp \div Width
 Risen == Stream = 1 /\ VariationShows /\ (WarmEnd \div Width) - RampBins >= 3
 NormalEnd(t) == t*Width >= TotalMs \/ BudgetHit(t)
