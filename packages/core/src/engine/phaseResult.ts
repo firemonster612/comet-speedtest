@@ -64,7 +64,7 @@ export function unmeasuredError(
     {
       cause:
         unmeasured === "too-little-data"
-          ? `The server counted under ${BLOCK_BYTES} bytes across the ${phase}, too few for a reliable rate on a line this slow.`
+          ? `Too little data for a reliable ${phase} rate: the server counted under ${BLOCK_BYTES} bytes in all, or nothing arrived after warmup.`
           : `The server's counts of the ${phase} stopped (${countingFallback?.reason}), and browser counts read high on a line this slow.`,
     },
   );
@@ -92,7 +92,9 @@ export function buildThroughputPhaseResult(input: {
   );
   if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
   return {
-    unmeasured: input.unmeasured ?? null,
+    // Every connection can stall for seconds: 0 is not the line's speed.
+    unmeasured:
+      input.unmeasured ?? (throughput.bitsPerSecond > 0 ? null : "too-little-data"),
     stopReason,
     counting,
     changing,

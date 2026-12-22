@@ -34,6 +34,7 @@ async function measure({
   uncountedAt,
   resent,
   both = false,
+  stallMs = Infinity,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -73,6 +74,8 @@ async function measure({
   resent?: number;
   /** Also run the other direction, at 6.4 Mbit/s in browser counts, without receipts. */
   both?: boolean;
+  /** From this time on, the phase's workers receive nothing. */
+  stallMs?: number;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -161,7 +164,7 @@ async function measure({
         } as MessageEvent<WorkerEvent>;
         if (phase === "download")
           setTimeout(() => this.onmessage?.(response), progressMs);
-        for (let at = progressMs; at < 8000; at += 500) {
+        for (let at = progressMs; at < Math.min(8000, stallMs); at += 500) {
           setTimeout(
             () =>
               this.onmessage?.({
@@ -287,6 +290,19 @@ it("falls back after the warmup plus eight RTTs without a first receipt", async 
         downloadReceiptsStartMs: null,
         downloadCountingFallback: { reason: "no-first-receipt", atMs: 4220 },
       },
+    },
+  });
+});
+
+it("reports no download, not 0 Mbps, when every connection stalls after warmup", async () => {
+  expect(
+    await measure({ phase: "download", endpoint: false, stallMs: 1500, both: true }),
+  ).toMatchObject({
+    ok: true,
+    result: {
+      download: null,
+      upload: { bitsPerSecond: expect.any(Number) },
+      diagnostics: { unmeasured: { download: "too-little-data", upload: null } },
     },
   });
 });

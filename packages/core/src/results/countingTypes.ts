@@ -31,7 +31,10 @@ export type UnmeasuredReason =
    * `uploadCountingFallback` says what happened to the server's counts.
    */
   | "no-reliable-count"
-  /** The server counted under 250 kB in all, too little for a reliable rate. */
+  /**
+   * The server counted under 250 kB in all, or nothing arrived after warmup:
+   * too little for a reliable rate.
+   */
   | "too-little-data";
 
 export type UploadMethod = "PUT" | "POST";

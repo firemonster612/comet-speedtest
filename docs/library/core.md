@@ -446,7 +446,8 @@ if (unmeasured.upload) {
 - `no-reliable-count`: the server's counts stopped, never came or can't be
   trusted, and browser counts read too high on a line this slow.
   `downloadCountingFallback` or `uploadCountingFallback` says what happened.
-- `too-little-data`: the server counted under 250 kB in all.
+- `too-little-data`: the server counted under 250 kB in all, or every connection
+  stalled and nothing arrived after warmup.
 
 A run in which no selected direction could be measured fails with the last
 one's code, `upload-failed` or `download-failed`. Its `partial.diagnostics`

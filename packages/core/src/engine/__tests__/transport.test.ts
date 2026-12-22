@@ -286,11 +286,16 @@ it.each([
         postMessage(command: WorkerCommand) {
           if (command.type !== "start-download") return;
           const { workerId } = command.job;
-          for (const at of [0, 500]) {
+          // A trickle after warmup, too little to reach a limit, gives it a rate.
+          for (const [at, size] of [
+            [0, bytes],
+            [500, bytes],
+            [1200, 1000],
+          ] as const) {
             setTimeout(
               () =>
                 this.onmessage?.({
-                  data: { type: "bytes", workerId, phase: "download", at, bytes },
+                  data: { type: "bytes", workerId, phase: "download", at, bytes: size },
                 } as MessageEvent<WorkerEvent>),
               at,
             );

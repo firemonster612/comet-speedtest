@@ -44,6 +44,7 @@ async function runWithProbes(
     "Worker",
     class {
       onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
+      private timer: ReturnType<typeof setTimeout> | undefined;
       postMessage(command: WorkerCommand) {
         if (command.type !== "start-download" && command.type !== "start-upload")
           return;
@@ -52,8 +53,13 @@ async function runWithProbes(
         const emit = (data: WorkerEvent) =>
           this.onmessage?.({ data } as MessageEvent<WorkerEvent>);
         const dispatch = () => emit({ type: "ready", workerId });
-        const transfer = () =>
-          emit({ type: "bytes", phase, workerId, bytes: 1000, at: performance.now() });
+        // Uneven bins, so no phase stops early as stable.
+        let sent = 0;
+        const transfer = () => {
+          const bytes = ++sent % 2 ? 1000 : 3000;
+          emit({ type: "bytes", phase, workerId, bytes, at: performance.now() });
+          this.timer = setTimeout(transfer, 500);
+        };
         if (dispatchMs) setTimeout(dispatch, dispatchMs);
         else dispatch();
         if (transferMs) setTimeout(transfer, dispatchMs + transferMs);
@@ -70,7 +76,9 @@ async function runWithProbes(
           );
         }
       }
-      terminate() {}
+      terminate() {
+        clearTimeout(this.timer);
+      }
     },
   );
   const engine = createTestSpeedTest(

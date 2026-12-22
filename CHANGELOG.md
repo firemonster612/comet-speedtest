@@ -1,20 +1,28 @@
 # Changelog
 
-## 0.7.1 - 2026-12-21
+## Unreleased
 
-<!-- 0.8.0 -->
+### What changed for users
 
-### What changed for users (0.8.0)
+- A direction too slow to measure reliably no longer costs the other one. When the upload can't be counted (usually about 0.3 Mbit/s and under), the test completes and shows the download, and the other way round. The widget shows "Couldn't measure on this connection." in place of the missing number. A download that stalls completely after warmup is handled the same way, where 0.7 showed "0.00 Mbps". If no direction could be measured, the test still fails. Unreachable servers, failed workers and transfers without data fail as before.
+- Lines whose speed holds for a few seconds and then jumps (satellite, cellular) are recognised by a rise after slow start, or a fall while the line's queue is full. Comet then runs on, averages everything after slow start instead of only the last few seconds, and flags both directions, including one that had already finished.
+- When both directions varied, the note shows the one with the wider range.
 
-- A direction too slow to measure reliably no longer costs the other one. When the upload can't be counted (usually about 0.3 Mbit/s and under), the test completes and shows the download, and the other way round. The widget shows "Couldn't measure on this connection." in place of the missing number. If no direction could be measured, the test still fails. Unreachable servers, failed workers and transfers without data fail as before.
+### Accuracy on the test farm
 
-### Known limits (0.8.0)
+- Eight changing lines, nine start points each, same rig as 0.7.1: readings more than 10% off without a flag fell from 53 to 15 of 142 directions, readings more than 10% high from 33 to 17, and directions within 10% and flagged rose from 41 to 95.
+- Steady lines up to 50 ms: the same accuracy as 0.7.1, a median test of 10.4 s (10.1 and 10.3 s in two 0.7.1 runs), and 5 false flags in 204 directions (4 and 6).
+
+### Known limits
 
 - On a line under about 4 Mbit/s, a server close by whose latency endpoint takes 36 ms or more on every probe still looks like one behind a TCP proxy. The download then has no value and the upload is shown.
+- A test that sees only one step in both directions can't know about the others: an 8 s step still read +25% and a 6 s swing at 150 ms ±43%, unflagged. A flagged download that stopped inside one step still reads that step.
+- Tests on changing lines take longer: a median of 27 s instead of 18 s up to 50 ms, within the same 28 s budget. Wi-Fi lines with a 4 s cycle take 18 s instead of 14 s.
+- Steady lines above 50 ms were flagged 3 times in 114 directions (0.7.1: none in two runs).
 
-### API and behaviour changes (0.8.0)
+### API and behaviour changes
 
-- `diagnostics.unmeasured` is a new required field: `{ download, upload }`, each `null`, `"no-reliable-count"` (the server's counts gave out on a slow line) or `"too-little-data"` (the server counted under 250 kB). `UnmeasuredReason` is exported.
+- `diagnostics.unmeasured` is a new required field: `{ download, upload }`, each `null`, `"no-reliable-count"` (the server's counts gave out on a slow line) or `"too-little-data"` (the server counted under 250 kB, or nothing arrived after warmup). `UnmeasuredReason` is exported.
 - `phase-complete` carries `result: null` for an unmeasured direction. No `window` events come before it.
 - `content.unmeasuredNote` sets the widget's text. `""` shows `--` instead.
 - `DeterministicPhaseAdapter.runPhase` can return `unmeasured` to script this state in tests.
@@ -26,27 +34,7 @@
 3. In a `phase-complete` listener, read `event.result?.bitsPerSecond`. TypeScript flags the places.
 4. Add `unmeasured: { download: null, upload: null }` to typed `SpeedTestDiagnostics` fixtures. Records stored by 0.7 don't have the field.
 
-<!-- /0.8.0 -->
-
-<!-- 0.8.0 -->
-
-### What changed for users
-
-- Lines whose speed holds for a few seconds and then jumps (satellite, cellular) are recognised by a rise after slow start, or a fall while the line's queue is full. Comet then runs on, averages everything after slow start instead of only the last few seconds, and flags both directions, including one that had already finished.
-- When both directions varied, the note shows the one with the wider range.
-
-### Accuracy on the test farm
-
-- Eight changing lines, nine start points each, same rig as 0.7.1: readings more than 10% off without a flag fell from 53 to 15 of 142 directions, readings more than 10% high from 33 to 17, and directions within 10% and flagged rose from 41 to 95.
-- Steady lines up to 50 ms: the same accuracy as 0.7.1, a median test of 10.4 s (10.1 and 10.3 s in two 0.7.1 runs), and 5 false flags in 204 directions (4 and 6).
-
-### Known limits
-
-- A test that sees only one step in both directions can't know about the others: an 8 s step still read +25% and a 6 s swing at 150 ms ±43%, unflagged. A flagged download that stopped inside one step still reads that step.
-- Tests on changing lines take longer: a median of 27 s instead of 18 s up to 50 ms, within the same 28 s budget. Wi-Fi lines with a 4 s cycle take 18 s instead of 14 s.
-- Steady lines above 50 ms were flagged 3 times in 114 directions (0.7.1: none in two runs).
-
-<!-- /0.8.0 -->
+## 0.7.1 - 2026-12-21
 
 ### What changed for users
 
