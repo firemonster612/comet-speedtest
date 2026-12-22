@@ -4,7 +4,7 @@ Browser-first internet speed test toolkit and deployable web app.
 
 `@comet-speedtest/core` measures throughput and latency, grades bufferbloat and scores connection quality. The production app builds a branded static site from a single JSON file.
 
-See [Known limits](docs/library/core.md#known-limits) for what packet loss, high latency, CPU limits and temporary speed boosts can do to a result.
+See [Known limits](docs/library/core.md#known-limits) for what packet loss, high latency, CPU limits and temporary speed boosts can do to a result, and [Accuracy](docs/library/accuracy.md) for measured results.
 
 ## Pick your path
 
