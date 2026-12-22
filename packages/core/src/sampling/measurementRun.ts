@@ -383,10 +383,10 @@ export class MeasurementRun {
       throughput,
       windows,
       measuredFromWarmup,
-      /** Every connection stalled after warmup: what arrived since isn't the line's speed. */
+      /** Nothing but stragglers since warmup: a stop in it, or every connection stalled. */
       stalled:
         this.stopReason !== "dataLimit" &&
-        measuredWindowCount > 0 &&
+        !measuredFromWarmup &&
         Math.min(throughput.bitsPerSecond, finalBitsPerSecond(sinceWarmup)) <=
           STALLED_SHARE * mean(samples.filter((s) => s.warmup)),
       /** Where the bins that show a changing line start. */

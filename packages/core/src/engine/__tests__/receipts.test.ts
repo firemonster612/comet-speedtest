@@ -37,6 +37,7 @@ async function measure({
   both = false,
   maxDurationMs,
   stopAt,
+  loadedMs,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -81,6 +82,8 @@ async function measure({
   maxDurationMs?: number;
   /** When the user stops the test. */
   stopAt?: number;
+  /** What latency reads under load; unset leaves it unmeasured. */
+  loadedMs?: number;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -150,6 +153,24 @@ async function measure({
     class {
       onmessage: ((message: MessageEvent<WorkerEvent>) => void) | null = null;
       postMessage(command: WorkerCommand) {
+        if (command.type === "start-loaded-latency") {
+          const data = {
+            ...command.job,
+            type: "latency",
+            latencyMs: loadedMs,
+            ok: true,
+          };
+          for (let at = 1; at < 8000; at += 750) {
+            setTimeout(
+              () =>
+                this.onmessage?.({
+                  data: { ...data, at },
+                } as MessageEvent<WorkerEvent>),
+              at,
+            );
+          }
+          return;
+        }
         if (command.type !== "start-download" && command.type !== "start-upload")
           return;
         const { workerId, target } = command.job;
@@ -207,7 +228,7 @@ async function measure({
             ...(idleRttMs || idleSamples ? (["idle-latency"] as const) : []),
             ...(both ? (["download", "upload"] as const) : [phase]),
           ],
-          loadedLatency: false,
+          loadedLatency: loadedMs !== undefined,
         },
         download: {
           workers: 2,
@@ -437,6 +458,47 @@ it.each([
     expect(await measure({ idleRttMs, scale: 1000, doubleAfter: 16 })).toMatchObject({
       ok: true,
       result: { diagnostics: { variability: { upload: { varied } } } },
+    });
+  },
+);
+
+// At 100 ms an upload's own bins can't show a change, so only the download tells it.
+it.each([20, 100])(
+  "runs a flat upload on after a download that changed, at %i ms",
+  async (idleRttMs) => {
+    const seconds = async (browserBytes: (at: number) => number) => {
+      const run = await measure({
+        phase: "download",
+        endpoint: false,
+        idleRttMs,
+        browserBytes,
+        both: true,
+      });
+      if (!run.ok) throw run.error;
+      return run.result.upload!.durationMs / 1000;
+    };
+    expect(await seconds(() => 2_000_000)).toBeLessThan(6);
+    expect(await seconds(steps)).toBeGreaterThan(9);
+  },
+);
+
+it.each([
+  [100, true],
+  [21, false],
+])(
+  "a download that fell while latency read %i ms is on a changing line: %s",
+  async (loadedMs, varied) => {
+    const run = await measure({
+      phase: "download",
+      endpoint: false,
+      idleRttMs: 20,
+      loadedMs,
+      // It fell in warmup, so the measured bins hold still.
+      browserBytes: (at) => (at < 2000 ? 2_000_000 : 1_000_000),
+    });
+    expect(run).toMatchObject({
+      ok: true,
+      result: { diagnostics: { variability: { download: { varied } } } },
     });
   },
 );

@@ -183,6 +183,11 @@ it("reports the rate a shaper settles at once its burst ends, though its queue f
   expect(mbps).toBeCloseTo(47.5, 1);
 });
 
+it("reports the settled rate though the shaper's burst outlasted warmup", () => {
+  const bins = [20, ...seconds(250, 3.5), ...seconds(100, 20)];
+  expect(runLine(bins, { queueMs: 55 }).mbps).toBeCloseTo(16, 1);
+});
+
 it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
   const bins = [150, ...seconds(290, 2), ...seconds(96, 12)];
   expect(runLine(bins, { queueMs: 1 })).toEqual({
