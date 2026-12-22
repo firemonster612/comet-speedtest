@@ -349,10 +349,6 @@ it.each([
     "line whose rate rose in warmup and that delivers a few late bytes",
     (at: number) => (at < 3400 ? steps(at) : at > 4000 && at < 5000 ? 26_000 : 0),
   ],
-  [
-    "line that tapers off",
-    (at: number) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
-  ],
 ])(
   "reports no download when every connection stalls after warmup: a %s",
   async (_, browserBytes) => {
@@ -661,6 +657,36 @@ it.each([6600, 7600, 10_100])(
     expect(download?.durationMs).toBeLessThan(dropsAt);
     // Three silent seconds end it, not the 28 s budget.
     expect(run.endedAt).toBeLessThan(dropsAt + 4000);
+  },
+);
+
+it.each([
+  // 20 Mbit/s with 10% noise: too little to stop early.
+  [
+    "steady line",
+    18,
+    22,
+    (at: number) => (at < 5800 ? 625_000 + ((at * 7919) % 125_000) - 62_500 : 0),
+  ],
+  // 32 Mbit/s, then 24 and 16.
+  [
+    "line that tapers off",
+    16,
+    24,
+    (at: number) => (at < 3400 ? 1e6 : at < 3900 ? 750_000 : at < 4400 ? 5e5 : 0),
+  ],
+])(
+  "keeps the last rate of a %s that dies before its phase would run on",
+  async (_, low, high, browserBytes) => {
+    const run = await measure({
+      phase: "download",
+      endpoint: false,
+      idleRttMs: 20,
+      browserBytes,
+    });
+    if (!run.ok) throw run.error;
+    expect(run.result.download?.bitsPerSecond).toBeGreaterThan(low * 1e6);
+    expect(run.result.download?.bitsPerSecond).toBeLessThan(high * 1e6);
   },
 );
 

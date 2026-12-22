@@ -322,9 +322,10 @@ export class MeasurementRun {
     return this.server ? this.receipts : this.collector.getSamples();
   }
 
-  /** A phase that ran on leaves out the silence its line ended in. */
+  /** A phase that ran on, or fell, leaves out the silence its line ended in. */
   private samples(): SpeedSample[] {
-    return this.extendedAt === null ? this.bins() : untilSilence(this.bins());
+    const silence = this.extendedAt !== null || this.declined;
+    return silence ? untilSilence(this.bins()) : this.bins();
   }
 
   finish(budgetReached = false) {
