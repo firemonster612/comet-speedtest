@@ -47,6 +47,7 @@ export class WorkerStartup {
   }
 
   failed(id: string): void {
+    this.run.uploads.failed(id);
     if (this.pending.delete(id)) this.updateBoundary();
   }
 

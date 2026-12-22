@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -234,7 +234,7 @@ export class MeasurementRun {
-         ? this.serverRate.plainBitsPerSecond
-         : null;
-     const confirmed = receipts ?? answered;
--    return confirmed === null || this.slow(confirmed);
+@@ -276,7 +276,7 @@ export class MeasurementRun {
+ 
+   /** The server confirmed no fast rate of the upload; see {@link ConfirmedUploads}. */
+   get slowUpload(): boolean {
+-    return this.uploads.slow(this.startedAt);
 +    return true;
    }
  
-   /**
+   /** A server-counted upload with too little data for a rate. */

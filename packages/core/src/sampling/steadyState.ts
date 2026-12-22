@@ -23,6 +23,10 @@ export function samplingForPath(
   };
 }
 
+// Two-sided 95% points of Student's t for 1, 2, ... degrees of freedom. A phase
+// has few bins: the normal 1.96 called 14% of steady three-bin lines falling.
+const T95 = [12.71, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23];
+
 // Least-squares regression of bin rate against bin number. A significant
 // negative slope must also predict a drop of more than 5% of the mean.
 function falling(samples: readonly SpeedSample[]): boolean {
@@ -42,7 +46,7 @@ function falling(samples: readonly SpeedSample[]): boolean {
   const yy = Math.max(0, squares - total * mean);
   const slope = xy / xx;
   const se = Math.sqrt(Math.max(0, yy - xy * slope) / ((n - 2) * xx));
-  return slope < -1.96 * se && slope * (n - 1) < -0.05 * mean;
+  return slope < -(T95[n - 3] ?? 2.1) * se && slope * (n - 1) < -0.05 * mean;
 }
 
 // Population coefficient of variation across the measured bin rates.

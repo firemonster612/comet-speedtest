@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -345,7 +345,7 @@ export class MeasurementRun {
+@@ -339,7 +339,7 @@ export class MeasurementRun {
      const line = change ? this.changingBins() : [];
      const measuredWindowCount = samples.filter((s) => !s.warmup).length;
      const measuredFromWarmup =

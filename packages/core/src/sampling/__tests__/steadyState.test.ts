@@ -71,6 +71,27 @@ it("still accepts small variation around a steady rate", () => {
   });
 });
 
+it.each([
+  // Too soon to say: the sliver after slow start holds one burst.
+  [4, 60],
+  [800, 100],
+])(
+  "leaves slow start out of a rate whose byte limit lands %i ms after it",
+  (after, mbps) => {
+    let now = 0;
+    const run = new MeasurementRun("download", sampling, true, () => now);
+    // 20 Mbit/s for the first 500 ms, then 100, reported every 25 ms.
+    const end = 1000 + after;
+    while (now < end) {
+      now += 25;
+      run.record({ workerId: "w", bytes: now <= 500 ? 62_500 : 312_500, at: now });
+      if (now % 500 === 0) run.sample(now);
+    }
+    run.sample(end, undefined, true);
+    expect(run.finish().throughput.bitsPerSecond / 1e6).toBeCloseTo(mbps, -1);
+  },
+);
+
 it("does not stop on a flat step after warmup ran at another level", () => {
   // A satellite line: 150 through warmup, then 100 for longer than the window.
   const steps = [20, 150, 150, 150, 150, 150];
@@ -120,6 +141,42 @@ it("leaves a decline that began in warmup to settle on its own", () => {
   expect(
     extendsAt([200, 190, 180, 170, 160, 150, 140, 130, 120, 112, 106, 102, 100]),
   ).toBe(false);
+});
+
+it("waits out a dropout at the phase's end instead of reporting the first bytes after it", () => {
+  const { seconds: ran, mbps } = runLine([
+    20,
+    ...Array.from({ length: 12 }, (_, i) => (i % 2 ? 90 : 110)),
+    ...seconds(0, 1.5),
+    8,
+    ...seconds(100, 12),
+  ]);
+  expect(ran).toBeGreaterThan(8);
+  // The bytes after the silence alone read 1.3 Mbit/s.
+  expect(mbps).toBeGreaterThan(8);
+});
+
+it("doesn't take a dropout just before the phase's end for a decline", () => {
+  // 16 Mbit/s, then 14.4 with a gap of 1.5 s: the latest level alone reads 5.8.
+  const line = [20, ...seconds(100, 2.5), ...seconds(90, 2.5), 0, 0, 0];
+  expect(runLine([...line, ...seconds(90, 14)]).mbps).toBeGreaterThan(12);
+});
+
+it("reports the level a download fell to when it then dies while waited for", () => {
+  const { seconds: ran, mbps } = runLine([
+    20,
+    ...seconds(200, 3.5),
+    ...seconds(100, 3),
+    ...seconds(0, 6),
+  ]);
+  expect(ran).toBeGreaterThan(8);
+  expect(mbps).toBeCloseTo(16, 0);
+});
+
+it("doesn't call three unlucky bins of a steady line falling", () => {
+  expect(measure([106, 101, 98, 106, 99, 103, 98, 106, 101, 100]).reason).not.toBe(
+    "trend",
+  );
 });
 
 it("reports a fall it doesn't run past at no more than the latest level", () => {

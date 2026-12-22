@@ -1,12 +1,12 @@
-diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
---- a/packages/core/src/sampling/measurementRun.ts
-+++ b/packages/core/src/sampling/measurementRun.ts
-@@ -233,7 +233,7 @@ export class MeasurementRun {
-       this.serverRate.countedBytes >= BLOCK_BYTES
-         ? this.serverRate.plainBitsPerSecond
-         : null;
--    const confirmed = receipts ?? answered;
-+    const confirmed = receipts ?? null;
-     return confirmed === null || this.slow(confirmed);
-   }
- 
+diff --git a/packages/core/src/sampling/confirmedUploads.ts b/packages/core/src/sampling/confirmedUploads.ts
+--- a/packages/core/src/sampling/confirmedUploads.ts
++++ b/packages/core/src/sampling/confirmedUploads.ts
+@@ -61,7 +61,7 @@ export class ConfirmedUploads {
+     if (this.receipts.countedBytes >= BLOCK_BYTES)
+       return slowRate(this.receipts.plainBitsPerSecond, this.intervalMs);
+     const answers = [...this.workers.values()];
+-    const last = this.lastAnswerAt;
++    const last = -Infinity;
+     const bytes = answers.reduce((sum, answer) => sum + answer.bytes, 0);
+     return (
+       !(last > startedAt) ||

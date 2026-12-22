@@ -1015,6 +1015,41 @@ it("counts downloads from receipts, and only in-order counts move the window end
   expect(held.ok && held.result.download?.bitsPerSecond).toBeGreaterThan(10000);
 });
 
+it("reads latency under load only once the line is full", async () => {
+  const loadedMs = (at: number) => (at < 3000 ? 25 : 120);
+  expect(await measure({ idleRttMs: 20, loadedMs })).toMatchObject({
+    ok: true,
+    result: { latency: { underUploadLoad: { minMs: 120, medianMs: 120 } } },
+  });
+});
+
+it("runs a very slow upload on until its receipts carry a block", async () => {
+  // 0.2 Mbit/s carries 200 kB by the 8 s cap.
+  const run = await measure({ scale: 20, idleRttMs: 20 });
+  expect(run).toMatchObject({
+    ok: true,
+    result: { upload: { bitsPerSecond: 200_000 } },
+  });
+  expect(run.endedAt).toBeGreaterThan(10_000);
+  expect(run.endedAt).toBeLessThan(12_000);
+});
+
+it("counts a slow upload without receipts by the requests the server answered", async () => {
+  // The browser counts 1.6 Mbit/s into its socket buffers; 0.8 arrive.
+  const run = await measure({
+    endpoint: false,
+    browserBytes: 50_000,
+    answered: 25_000,
+  });
+  if (!run.ok) throw run.error;
+  expect(run.result.upload!.bitsPerSecond).toBeLessThan(900_000);
+  // No answer in the whole phase: nothing shows what arrived.
+  expect(await measure({ endpoint: false, browserBytes: 1000 })).toMatchObject({
+    ok: false,
+    error: { message: expect.stringContaining("Couldn't measure your upload") },
+  });
+});
+
 it("reports no upload rate when its receipts carry under one block", async () => {
   // At 10 kbit/s the whole upload counts a few kilobytes: lumps that size read 50% off.
   expect(await measure({ scale: 1 })).toMatchObject({

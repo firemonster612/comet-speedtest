@@ -36,14 +36,14 @@ describe("gradeBufferbloat", () => {
       gradeBufferbloat({
         idle: latencyWithMedian(10),
         underDownloadLoad: latencyWithMedian(15),
-        underUploadLoad: latencyWithMedian(250),
+        underUploadLoad: latencyWithMedian(410),
       }),
     ).toMatchObject({
-      loadedLatencyMs: 250,
-      addedLatencyMs: 240,
+      loadedLatencyMs: 410,
+      addedLatencyMs: 400,
       grade: "F",
       download: { addedLatencyMs: 5, grade: "A" },
-      upload: { addedLatencyMs: 240, grade: "F" },
+      upload: { addedLatencyMs: 400, grade: "F" },
     });
   });
 

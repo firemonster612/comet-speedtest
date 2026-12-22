@@ -45,7 +45,7 @@ async function upload(
         const url = new URL(target);
         starts.push(url.origin + url.pathname);
         this.onmessage?.({
-          data: { type: "bytes", workerId, phase: "upload", bytes: 1000, at: 0 },
+          data: { type: "bytes", workerId, phase: "upload", bytes: 1e6, at: 0 },
         } as MessageEvent<WorkerEvent>);
       }
       terminate() {}
@@ -115,6 +115,8 @@ it("hands every XHR worker the same request bodies instead of a copy each", asyn
   expect(bodies).toHaveLength(6);
   expect(new Set(bodies).size).toBe(1);
   expect(bodies[0]?.at(-1)?.size).toBe(16 * 1024 * 1024);
+  // No idle latency here: a long path would never grow from smaller requests.
+  expect(bodies[0]?.[0]?.size).toBe(64 * 1024);
 });
 
 it("fills available connections round-robin before sharing them", async () => {

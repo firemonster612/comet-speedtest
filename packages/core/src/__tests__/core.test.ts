@@ -320,7 +320,10 @@ describe("@comet-speedtest/core engine integration", () => {
     const run = async (bitsPerSecond: number) =>
       expectComplete(
         await makeEngine(
-          { test: { latency: { enabled: true, idleRequests: 3 } } },
+          {
+            targets: { download: "/d", upload: "/u", latency: "http://probe.test/l" },
+            test: { latency: { enabled: true, idleRequests: 3 } },
+          },
           { adapter: downloadAt(bitsPerSecond) },
         ).run(),
       ).diagnostics.workersRequested.upload;
@@ -328,6 +331,20 @@ describe("@comet-speedtest/core engine integration", () => {
     expect(await run(1.9e9)).toBe(6);
     expect(await run(2e9)).toBe(4);
     expect(await run(6e9)).toBe(5);
+  });
+
+  it("probes no latency beside workers that hold every socket of its origin", async () => {
+    const loaded = async (workers: number) =>
+      expectComplete(
+        await makeEngine({
+          targets: { download: "http://s.test/d", upload: "http://s.test/u" },
+          test: { latency: { enabled: true, idleRequests: 1 }, download: { workers } },
+        }).run(),
+      ).latency.underDownloadLoad;
+
+    // A starved probe would only time the browser's queue.
+    expect(await loaded(6)).toBeNull();
+    expect(await loaded(4)).not.toBeNull();
   });
 
   it("reports phase-specific upload failures", async () => {

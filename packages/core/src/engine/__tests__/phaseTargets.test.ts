@@ -14,24 +14,39 @@ function uploadSockets(
   downloadMbps: number,
   idleRttMs: number,
   unmeasured: UnmeasuredReason | null = null,
+  {
+    latency = "http://probe.test/l",
+    from = origins,
+    workers,
+    loadedLatency = true,
+  }: {
+    latency?: string;
+    from?: string[];
+    workers?: number;
+    loadedLatency?: boolean;
+  } = {},
 ): number {
   const diagnostics = {
     connections: {
-      upload: origins.map((origin) => ({
+      upload: from.map((origin) => ({
         origin,
         protocol: "http/1.1" as const,
         connections: 0,
       })),
     },
     workersRequested: {},
+    testSelection: { loadedLatency: { upload: loadedLatency } },
   } as unknown as SpeedTestDiagnostics;
-  const urls = origins.map((origin) => `${origin}/upload`);
-  const config = normalizeConfig({ targets: { download: "/d", upload: urls } });
+  const urls = from.map((origin) => `${origin}/upload`);
+  const config = normalizeConfig({
+    targets: { download: "/d", upload: urls, latency: "http://probe.test/l" },
+    test: { upload: { ...(workers && { workers }) } },
+  });
   const throughput = { bitsPerSecond: downloadMbps * 1e6 } as ThroughputResult;
-  return planWorkers(config, diagnostics, "upload", urls, idleRttMs, {
-    throughput,
-    unmeasured,
-  }).length;
+  const download = { throughput, unmeasured };
+  const targets = { download: [], upload: urls, latency };
+  return planWorkers(config, diagnostics, "upload", targets, idleRttMs, download)
+    .length;
 }
 
 it.each([
@@ -53,4 +68,38 @@ it("keeps the full upload plan without a download rate", () => {
   expect(uploadSockets(0, 20)).toBe(24);
   // A few late bytes of a stalled download.
   expect(uploadSockets(0.5, 50, "too-little-data")).toBe(24);
+});
+
+it("leaves two sockets of an origin free while it answers latency probes", () => {
+  const from = [origins[0]!];
+  // Where the probes really go, which isn't the configured URL when that's blocked.
+  const latency = `${from[0]}/l`;
+  expect(uploadSockets(100, 20, null, { from })).toBe(6);
+  expect(uploadSockets(100, 20, null, { from, latency })).toBe(4);
+  expect(uploadSockets(100, 20, null, { from, latency, loadedLatency: false })).toBe(6);
+});
+
+it("keeps every socket an explicit count asks for", () => {
+  const download = ["http://s.test:8080/d", "http://s.test:8478/d"];
+  const config = normalizeConfig({
+    targets: { download, upload: "/u" },
+    test: { download: { workers: 12 } },
+  });
+  const diagnostics = {
+    connections: {
+      download: origins.slice(0, 2).map((origin) => ({
+        origin,
+        protocol: "http/1.1" as const,
+        connections: 0,
+      })),
+    },
+    workersRequested: {},
+    testSelection: { loadedLatency: { download: true } },
+  } as unknown as SpeedTestDiagnostics;
+  const targets = { download, upload: [], latency: `${origins[0]}/l` };
+  planWorkers(config, diagnostics, "download", targets, 20, null);
+
+  expect(diagnostics.connections.download.map((plan) => plan.connections)).toEqual([
+    6, 6,
+  ]);
 });

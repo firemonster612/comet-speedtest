@@ -225,11 +225,18 @@ Agrees(j,t) ==
 \* A stable stop also needs 3.5 seconds after the ramp (two bins or a second)
 \* since the first byte. Its warmup must agree with the measured rate, which
 \* it always does: the 500 ms receipt warmup ends inside the ramp.
+\* An upload whose receipts carried under one block so far has too little data
+\* to call stable.
+\* A line is slow under one block a bin of at least 500 ms.
+SlowWidth == IF Width > 500 THEN Width ELSE 500
+ThinAt(t) == ReceiptPhase = "upload" /\ Scale*Payload(t) < 250000
+             /\ (((Scale*Payload(t)) \div Steps(t)) * SlowWidth) \div 200 < 250000
 Stable(t) ==
   /\ ReceiptShape # 4
   /\ ~SwitchedAt(t) /\ Fresh(t) /\ t*Width >= Ramp + 3500
   /\ Cardinality(BinTicks(t)) >= 3 /\ Elapsed(t) >= MinimumMs /\ Elapsed(t) >= 10*IdleRttMs
   /\ \A j \in BinTicks(t) : Cardinality(BinTicks(t) \ (1..j)) < 3 => Agrees(j,t)
+  /\ ~ThinAt(t)
 
 \* Only shape 2 has a significant decline, in its first three bins.
 \* The worker timeline has no bytes after warmup and cannot be stable.
@@ -249,9 +256,7 @@ SlowDownload == ReceiptPhase = "download" /\ ~(Beside /\ ~Proxied) /\ Trickle # 
 \* A server-counted upload under one block a bin whose receipts carried under
 \* one block in all has none either: its server counts move in lumps.
 \* These runs have one direction, so each then fails.
-\* A line is slow under one block a bin of at least 500 ms.
 LastRead == LastGood(Seen(EndTick))
-SlowWidth == IF Width > 500 THEN Width ELSE 500
 PerBin == (((Scale*(Received(LastRead) - Received(First))) \div (LastRead-First)) * SlowWidth) \div 200
 Thin == ReceiptPhase = "upload" /\ ~Client
         /\ PerBin < 250000 /\ Scale*(Received(LastRead) - Received(First)) < 250000
@@ -263,6 +268,9 @@ SlowUpload ==
   IF First # 0 /\ LastRead > First /\ Scale*(Received(LastRead) - Received(First)) >= 250000
   THEN PerBin < 250000
   ELSE AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
+\* Without receipts, a slow XHR upload counts by its answered requests, and has no
+\* value when a worker got none. Only a mixed set of origins uses XHR here.
+Unanswered == ReceiptShape = 0 /\ ReceiptPhase = "upload" /\ Mixed = 1 /\ AnsweredMs = 0
 \* When next to nothing arrives after warmup, that is not the line's speed: the
 \* phase has no value. Here a stalled phase reports no byte at all. A run cut off inside warmup reports its warmup bins. A
 \* silent worker's deadline makes a warmup of its own.
@@ -273,6 +281,7 @@ Uncounted == ~Limited /\ ~Failed
   /\ \/ Stalled
      \/ ReceiptShape # 0 /\ Client /\ (SlowDownload \/ (ReceiptPhase = "upload" /\ SlowUpload))
      \/ ReceiptShape # 0 /\ Thin
+     \/ Unanswered
 ResultBytes == IF Client THEN Bytes ELSE Scale * Payload(EndTick)
 \* The first successful poll maps server now (last read + 1 ms) to the
 \* client clock, so receipt i (server time 200*i) arrives at At(i).

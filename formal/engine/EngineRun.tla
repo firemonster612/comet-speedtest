@@ -52,8 +52,9 @@ ReceiptFailure(errors, timeouts, i) ==
   \/ i >= 3 /\ i \in errors /\ i-1 \in errors /\ i-2 \in errors
 
 \* Once falling, stability cannot finish the phase before the cap. A phase
-\* extended past its normal end (budget or cap) while its rate moved ignores
-\* both until its mean holds, its line goes silent or the extension deadline
+\* extended past its normal end (budget or cap) while its rate moved, its line
+\* paused or its upload receipts were filling a block ignores both until that
+\* settles, its line goes silent or the extension deadline
 \* passes (`held`), and
 \* then reports the cap.
 \* @type: (Bool, Bool, Bool, Bool, Bool, Bool, Bool) => Str;

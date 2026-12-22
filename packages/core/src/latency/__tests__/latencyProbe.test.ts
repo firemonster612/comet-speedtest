@@ -108,6 +108,28 @@ describe("aggregateLatency and idle probes", () => {
     expect(collector.aggregate().meanMs).toBe(20);
   });
 
+  it("reads the loaded line's latency from probes after warmup, and keeps every sample", () => {
+    const collector = new LatencyCollector();
+    for (const [endedAtMs, latencyMs] of [
+      [1000, 20],
+      [2000, 30],
+      [3500, 100],
+      [4500, 110],
+    ] as const)
+      collector.record({
+        phase: "download",
+        startedAtMs: 0,
+        endedAtMs,
+        latencyMs,
+        ok: true,
+      });
+
+    expect(collector.aggregate(3000)).toMatchObject({ medianMs: 105, minMs: 100 });
+    expect(collector.aggregate(3000).samples).toHaveLength(4);
+    // Too short a phase leaves only warmup's.
+    expect(collector.aggregate(9000).medianMs).toBe(65);
+  });
+
   it("excludes failed samples from latency statistics and RFC 3393 jitter", () => {
     const result = aggregateLatency([
       sample(10, true),

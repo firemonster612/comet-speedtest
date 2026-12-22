@@ -174,7 +174,8 @@ The events and their payloads:
   so every `window` for a phase arrives together just before its
   `phase-complete`, not while the phase runs.
 - `latency-sample` - `{ sample }`. One latency probe, idle or under load.
-  `sample.ok` is `false` for a probe that timed out or failed.
+  `sample.ok` is `false` for a probe that failed, or an idle one that timed out. A
+  loaded one without an answer in `test.latency.timeoutMs` counts as that slow.
 - `phase-complete` - `{ phase, result }`. One phase finished. `result` is a
   `ThroughputResult` for download/upload phases, or a `LatencyResult` for
   `idle-latency`. Check `event.phase` and TypeScript narrows `result` to match.
@@ -444,8 +445,10 @@ if (unmeasured.upload) {
 ```
 
 - `no-reliable-count`: the server's counts stopped, never came or can't be
-  trusted, and browser counts read too high on a line this slow.
-  `downloadCountingFallback` or `uploadCountingFallback` says what happened.
+  trusted, and browser counts read too high on a line this slow. A slow XHR
+  upload without receipts gets this if a worker's requests went unanswered.
+  `downloadCountingFallback` or `uploadCountingFallback` says what happened, and is
+  `null` for an upload without receipts.
 - `too-little-data`: the server counted under 250 kB in all, or every connection
   stalled and next to nothing (1% of the warmup rate or less) arrived after warmup.
   Stopping the test during a phase's warmup gives that phase this reason too:
@@ -508,12 +511,17 @@ interface LatencyResult {
 A whole bucket (`latency.idle`, `latency.underDownloadLoad`,
 `latency.underUploadLoad`) is `null` when that latency phase did not run. The
 numeric fields inside are individually `null` when no successful sample exists -
-for example, if every probe timed out, `samples` may be non-empty but `medianMs`
+for example, if every idle probe timed out, `samples` may be non-empty but `medianMs`
 is `null`. Treat each number as possibly missing:
 
 ```ts
 const idleMedian = result.latency.idle?.medianMs ?? null;
 ```
+
+The loaded buckets' statistics cover the probes that ended after warmup, once the
+test fills the line. `samples` keeps every probe. A loaded probe without an
+answer within `test.latency.timeoutMs` counts as that slow: leaving it out would
+hide the longest queues.
 
 `jitterMs` is the mean of the absolute differences between consecutive successful
 samples (it is `null` with fewer than two successful samples).
@@ -540,6 +548,9 @@ saturated link adds more latency). Top-level fields are `null` when idle or
 loaded latency was not measured. A direction field is `null` when that
 direction's loaded latency is missing (for example, you ran a download-only test,
 so `upload` is `null`).
+
+Grades follow the Waveform scale of added latency: A under 30 ms, B under 60, C
+under 200, D under 400, F from there. There is no A+.
 
 ### Diagnostics
 
@@ -626,7 +637,8 @@ fetch-stream again.
   `(high - low) / median` reaches 15%. A download that fell since warmup without
   a queue is `varied` too, even if its measured bins hold still. An upload's own
   bins need a measured idle median below 100 ms, because upload requests on long
-  paths can produce uneven rates on a steady line. A line too slow to fill one
+  paths can produce uneven rates on a steady line. An upload counted in the browser is
+  never flagged from its own bins, because those counts move in lumps. A line too slow to fill one
   block reports no range. Both directions are `varied` when either one
   showed the line [changing](config.md#sampling), so a flagged direction can
   report a narrow range: it saw one level of a line that has several.
@@ -940,7 +952,8 @@ interface QualityScore {
 ```
 
 Each activity weights the underlying metrics differently - streaming leans on
-download throughput, while gaming and video calling lean on latency and jitter. `limitingFactors` names what dragged a score down, which is useful
+download throughput, while gaming and video calling lean on latency and jitter.
+A metric's score moves in proportion between its thresholds, without steps. `limitingFactors` names what dragged a score down, which is useful
 for telling a user _why_ their connection is only "fair" for gaming.
 `quality.inputs` echoes the raw numbers (download/upload Mbps, idle and loaded
 latency, jitter, bufferbloat grade) the scores were derived from.
@@ -1089,6 +1102,10 @@ const selection = await selectTarget({
 // selection.selected is the chosen profile; selection.targets are its URLs.
 // selection.diagnostics.candidates explains the per-candidate latency.
 ```
+
+Each candidate gets four requests, one after another. The first opens the
+connection, and `latencyMs` is the fastest of the four. `timeoutMs` covers all
+four: a slow candidate that runs out of time keeps the fastest it had.
 
 `@comet-speedtest/core/diagnostics` exports `detectCapabilities`, `resolveTransports`,
 `aggregateLatency`, `percentile`, and `buildWindows` for callers building their

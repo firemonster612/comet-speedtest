@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -293,7 +293,7 @@ export async function runWorkerPhase(
-         maxDurationReached &&
-         !dataLimit.reached &&
+@@ -299,7 +299,7 @@ export async function runWorkerPhase(
+         // Only where variation can show, or for an upload that carried too little yet.
+         (lineEvidence(options, null).shows || told || run.thinUpload) &&
          sampledAt < extensionDeadline &&
 -        run.extend(sampledAt)
 +        false

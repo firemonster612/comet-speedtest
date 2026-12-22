@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+### What changed for users
+
+- Latency under load now shows long queues. Probes that got no answer within 2.5 s were left out, so the worst lines could look fine. They now count as 2.5 s. Probes from warmup no longer count.
+- Bufferbloat grades follow the Waveform scale: C runs to 200 ms of added latency and D to 400 ms, instead of 100 and 200. The C, D and F grades were about twice as strict as the scale they were meant to match.
+- Most uploads between about 0.2 and 0.35 Mbit/s get a reading instead of "Couldn't measure on this connection.", in a test of up to 28 s.
+- A line that drops out just as a browser-counted phase would end no longer reads the first bytes after the gap as its speed.
+- Quality scores move smoothly instead of jumping at thresholds. Scores change by a few points.
+
+### Accuracy on the test farm
+
+Both versions ran on the same machine, 3 repeats a line.
+
+| Lines                              | Counts as close | 0.8.1      | This version |
+| ---------------------------------- | --------------- | ---------- | ------------ |
+| Blind, steady                      | -3% to +1.5%    | 95 of 105  | 94 of 105    |
+| Blind, with packet loss            | -3% to +1.5%    | 18 of 18   | 18 of 18     |
+| Blind, speed changes               | ±10%            | 40 of 54   | 42 of 54     |
+| Blind, under 1 Mbit/s              | ±10%            | 8 of 15    | 15 of 15     |
+| All earlier sets, steady           | -3% to +1.5%    | 300 of 318 | 302 of 318   |
+| All earlier sets, with packet loss | -3% to +1.5%    | 57 of 66   | 57 of 66     |
+| All earlier sets, speed changes    | ±10%            | 89 of 114  | 91 of 114    |
+| All earlier sets, under 1 Mbit/s   | ±10%            | 36 of 56   | 41 of 56     |
+
+- The blind set is 32 lines, frozen before any version ran them. An earlier blind set of 26 lines found a mistake in this version's upload requests, since fixed, so it doesn't count here.
+- Under 1 Mbit/s, 0.8.1 showed no value for 7 blind readings and 20 earlier ones, this version for 0 and 12. Steady, lossy and changing lines read the same as in 0.8.1: the differences are within chance.
+- Known limit: at 0.3 to 0.5 Mbit/s so little data arrives that one burst moves the result. Two of 71 readings under 1 Mbit/s were more than 10% high (+11% and +16%), where 0.8.1 had none.
+
+### Accuracy without server receipts
+
+- Slow XHR uploads (under about 4 Mbit/s) are counted by the requests the server answered instead of what the browser handed to its socket buffers. If a worker got no answer, the upload has no value. Streaming uploads (HTTPS over HTTP/2) keep the browser's count. A simulated 0.5 Mbit/s upload read 162% high before.
+- Browser-counted uploads are no longer flagged as varied: their counts move in lumps on every line.
+
+### API and behaviour changes
+
+- `test.latency.loadedIntervalMs` defaults to 400 instead of 750, so more probes land after warmup.
+- When the latency origin is also an HTTP/1.1 bulk origin, Comet plans four connections there instead of six. Probes and receipts waited behind the uploads before. An explicit `workers` count that takes all six leaves that direction without latency under load. A separate latency origin is still better.
+- `selectTarget` sends four requests per candidate and takes the fastest, instead of timing one that also opened the connection. Endpoints see four times the requests.
+- Without upload receipts, XHR upload requests start at 16 KiB instead of 64 KiB below 200 ms of idle delay.
+- A `trend` stop needs a slope that is significant for the few bins a phase has. On a steady but noisy line, 27% to 29% of phases ended as `trend` before.
+- A phase that a byte limit ends during warmup leaves slow start out of its rate.
+
 ## 0.8.1 - 2026-12-22
 
 ### What changed for users

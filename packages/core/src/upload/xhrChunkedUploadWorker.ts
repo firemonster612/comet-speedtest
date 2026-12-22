@@ -11,6 +11,8 @@ const MIN_XHR_CHUNK_MS = 500;
 const XHR_CHUNK_RTTS = 10;
 const LONG_PATH_MS = 200;
 const LONG_PATH_CHUNK_RTTS = 30;
+// A long path can't spare the round trips of growing from a smaller first request.
+const LONG_PATH_FIRST_BYTES = 64 * 1024;
 
 function sendChunk(
   method: UploadMethod,
@@ -63,7 +65,7 @@ runMeasurementWorker("start-upload", async (job, runtime) => {
         ? body
         : best,
     );
-  let body = bodies[0]!;
+  let body = rttMs >= LONG_PATH_MS ? nearest(LONG_PATH_FIRST_BYTES) : bodies[0]!;
   const reporter = createByteReporter({
     workerId: job.workerId,
     phase: "upload",

@@ -157,7 +157,8 @@ export async function runWorkerPhase(
       workerProtocol ??= event.protocol;
     }
     if (event.type === "response") receipts?.responded();
-    if (event.type === "uploaded") run.uploaded(nowMs(), event.bytes);
+    if (event.type === "uploaded")
+      run.uploads.answered(event.workerId, nowMs(), event.bytes);
     if (event.type === "bytes" && event.phase === options.phase) {
       // Each worker has its own time origin. Timestamp arrivals on the main clock.
       const at = nowMs();
@@ -261,11 +262,9 @@ export async function runWorkerPhase(
     const ceiling =
       progress.startedAt +
       Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
-    const { shows } = lineEvidence(options, null);
     const told = options.lineChanging ?? false;
-    // Only a phase on a line whose variation can show runs past its normal end.
     const extensionDeadline = Math.min(
-      shows || told ? (options.extendDeadline ?? -Infinity) : -Infinity,
+      options.extendDeadline ?? -Infinity,
       progress.startedAt + (throughputConfig.maxDurationMs ?? Infinity),
     );
     const deadline = () =>
@@ -297,6 +296,8 @@ export async function runWorkerPhase(
         firstByteAt !== undefined &&
         maxDurationReached &&
         !dataLimit.reached &&
+        // Only where variation can show, or for an upload that carried too little yet.
+        (lineEvidence(options, null).shows || told || run.thinUpload) &&
         sampledAt < extensionDeadline &&
         run.extend(sampledAt)
       ) {
@@ -361,7 +362,9 @@ export async function runWorkerPhase(
       throughputErrors,
       loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
       httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
-      unmeasured: receipts?.unmeasured(dataLimit.reached),
+      unmeasured: receipts
+        ? receipts.unmeasured(dataLimit.reached)
+        : run.unanswered(options.uploadTransport),
       dataLimit,
       budgetReached,
     });

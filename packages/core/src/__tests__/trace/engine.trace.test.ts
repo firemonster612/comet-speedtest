@@ -1140,6 +1140,11 @@ const networks: Record<string, Network> = {
     dispatchMs: 300,
     firstByteMs: 350,
   },
+  "a slow XHR upload without receipts or answers reports no rate": {
+    phase: "upload",
+    budget: 100_000_000,
+    mixed: true,
+  },
   "three initial 404s precede a valid receipt": {
     phase: "upload",
     budget: 100_000_000,

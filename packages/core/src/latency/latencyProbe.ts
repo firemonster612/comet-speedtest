@@ -33,8 +33,14 @@ export class LatencyCollector {
     return sample;
   }
 
-  aggregate(): LatencyResult {
-    return aggregateLatency(this.samples);
+  /**
+   * Statistics of the samples since `fromMs`, or of all if none succeeded since.
+   * `samples` keeps every one.
+   */
+  aggregate(fromMs = -Infinity): LatencyResult {
+    const late = this.samples.filter((sample) => sample.endedAtMs >= fromMs);
+    const counted = late.some((sample) => sample.ok) ? late : this.samples;
+    return { ...aggregateLatency(counted), samples: [...this.samples] };
   }
 
   get count(): number {

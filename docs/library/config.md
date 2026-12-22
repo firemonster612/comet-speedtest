@@ -318,7 +318,9 @@ trips each, when it counts as three failures: aborting it would close its
 HTTP/1.1 connection, and the next poll would wait for a handshake through
 the full queue. The phase limits still apply.
 The rate uses differences in bytes and read timestamps. Without an
-endpoint, Comet counts uploads in the browser. If polling stops (three
+endpoint, Comet counts uploads in the browser, except XHR uploads on a slow line
+(under about 4 Mbit/s): those count the requests the server answered, and have no
+value if a running worker got no answer. Streaming uploads keep the browser's count. If polling stops (three
 consecutive errors, including 404s) or the phase ends before a usable pair
 arrives, Comet keeps two or more measured receipt bins. Otherwise a fast
 upload falls back to browser counts, and a slow one (under about 4 Mbit/s, by
@@ -419,6 +421,9 @@ missing or probes are disabled on HTTPS.
 
 - HTTP/1.1 allows up to six parallel connections per origin. Four bulk
   origins can supply up to 24 connections with an explicit worker count.
+  Automatic counts plan four on an origin that also answers loaded-latency probes
+  or receipts, which would otherwise wait for a free connection. An explicit count
+  that takes all six there leaves that direction without latency under load.
 - Automatic downloads plan one connection per 10 ms of idle RTT, and at least
   four or one per origin. Past that minimum they start in two waves: the
   minimum first, then the rest at the end of the first bin while the transfer
@@ -428,8 +433,10 @@ missing or probes are disabled on HTTPS.
 - Automatic uploads cover the bandwidth-delay product at the download rate,
   eight full packets per connection (2 MiB per connection after a download
   of 2 Gbit/s or more), with the same minimum and at most 24 HTTP/1.1
-  connections. From 200 ms of idle RTT, XHR upload requests last thirty
-  round trips instead of ten, so connections idle less between requests.
+  connections. XHR upload requests start at 64 KiB. Without upload receipts they
+  start at 16 KiB below 200 ms of known idle RTT, so a slow line answers enough of them to
+  count. From 200 ms they last thirty round trips instead of ten, so connections
+  idle less.
 - HTTP/2 and HTTP/3 multiplex workers on one connection per origin. A single
   HTTP/2 origin still gets four workers by default.
 - On a mixed set, workers take turns across URLs, skipping origins at their
@@ -569,8 +576,8 @@ Both `test.download` and `test.upload` accept `workers`, `transport` (default
   data use above the limit.
 
 The estimator uses the measured windows available. If a byte or time cap leaves
-none, Comet estimates throughput from the available windows, including
-warmup and a short final window. The phase's `diagnostics.dataLimit` entry
+none, Comet estimates throughput from the windows after slow start, or from
+all of them if those don't fill one bin. The phase's `diagnostics.dataLimit` entry
 sets `measuredFromWarmup: true` in that case.
 
 `diagnostics.dataLimit.download` and `.upload` report the effective
@@ -657,13 +664,20 @@ the browser counted it, as socket buffers fill first; from its first receipt if
 it is under 4 Mbit/s, as always). If only the
 upload was, the download that ended before it is flagged.
 
+An upload whose server receipts carried under 250 kB in all doesn't stop as
+stable. If they carried at least 100 kB by its normal end, it runs on until they
+reach 250 kB. Most uploads from about 0.2 Mbit/s get a reading that way.
+
 At its normal end (the cap or the time budget) a phase runs on while its running
 mean still moves by more than 2% (and more than bin-to-bin noise explains) over
 the last 3 seconds, and stops once it holds, or once the line went silent for
-3 seconds. On a changing line that hasn't both
+3 seconds. A phase counted in the browser also runs on if the line is
+silent just then, to tell a dropout from a dead line (an upload at 100 ms idle RTT or
+more only after a changing download). One counted on the server keeps the rate the
+line had. On a changing line that hasn't both
 risen and fallen yet, it runs on for at least 3 seconds. A change that first
 shows in the last bin comes too late for that. A decline without a
-queue doesn't extend. Such a download reports no more than its latest level, the
+queue doesn't extend, unless the line dropped out in between. Such a download reports no more than its latest level, the
 mean of the second half of its measured span, and is flagged `varied`.
 Extensions end within a 28 s test, or the normal budget where that is longer.
 
@@ -671,7 +685,7 @@ A line that dies keeps the rate it had. A silence at the end of a phase (under 1
 of the warmup rate) is left out, along with the bin it began in, when it lasts at
 least 450 ms and twice as long as any gap before it, and the phase carried 250 kB.
 
-A downward slope more than 1.96 standard errors below zero with a fitted
+A downward slope significant at 95% (Student's t for the number of bins) with a fitted
 drop greater than 5% of the mean keeps the phase going to the cap.
 Without an extension, the deadline is 12 seconds from phase start, including
 connection setup. A byte limit or an explicit `maxDurationMs` can end a phase sooner.
@@ -693,7 +707,8 @@ average out without extending the test.
 
 ### Latency
 
-- `test.latency` - `idleRequests` (default 5), `loadedIntervalMs`, `timeoutMs`, `method`
+- `test.latency` - `idleRequests` (default 5), `loadedIntervalMs` (default 400),
+  `timeoutMs` (default 2500), `method`
   (`"HEAD"` or `"GET"`; with `"GET"` each probe's response body is cancelled once
   its headers arrive, so probes don't compete with the throughput phases),
   `enabled` (latency phase on by default), and

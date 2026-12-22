@@ -28,13 +28,16 @@ async function probe(
     });
     discardResponseBody(response);
   } catch {
+    // No answer in time means at least this slow: leaving it out would hide the
+    // longest queues.
+    const timedOut = request.signal.aborted && !runtime.stopped;
     runtime.post({
       type: "latency",
       workerId: job.workerId,
       phase: job.phase,
       latencyMs: performance.now() - startedAt,
       at: performance.now(),
-      ok: false,
+      ok: timedOut,
     });
   } finally {
     request.dispose();

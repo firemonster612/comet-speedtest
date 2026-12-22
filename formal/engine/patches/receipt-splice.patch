@@ -1,7 +1,7 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -316,7 +316,7 @@ export class MeasurementRun {
+@@ -308,7 +308,7 @@ export class MeasurementRun {
    }
  
    private bins(): SpeedSample[] {
@@ -9,4 +9,4 @@ diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sa
 +    return this.receipts.length ? this.receipts : this.collector.getSamples();
    }
  
-   /** The bins without the silence a line died in. */
+   /** Nothing arrives at the end: a dropout may end soon, and a dead line stays silent. */

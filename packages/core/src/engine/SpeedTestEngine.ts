@@ -37,6 +37,7 @@ import {
   toSpeedTestError,
   updateProgress,
 } from "./lifecycle";
+import { canProbe } from "./loadedLatency";
 import { measuredThroughput, type ThroughputPhaseResult } from "./phaseResult";
 import {
   type DeterministicPhaseAdapter,
@@ -166,21 +167,22 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
       const request = (phase: ThroughputPhase): PhaseRequest => {
         const transport = diagnostics.actualTransports[phase];
         if (!transport) throw transportMissingError(phase);
+        const workerTargets = planWorkers(
+          this.config,
+          diagnostics,
+          phase,
+          targets,
+          idle ?? 0,
+          downloadResult,
+        );
         return {
           phase,
           config: this.config,
           runId,
           signal,
           uploadTransport: transport,
-          loadedLatency: selection.loadedLatency[phase],
-          workerTargets: planWorkers(
-            this.config,
-            diagnostics,
-            phase,
-            targets[phase],
-            idle ?? 0,
-            downloadResult,
-          ),
+          workerTargets,
+          loadedLatency: canProbe(diagnostics, phase, targets.latency),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,
           ...phaseDeadlines(deadlines, phase, downloadResult),

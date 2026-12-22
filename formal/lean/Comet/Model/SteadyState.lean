@@ -2,6 +2,9 @@ import Comet.Model.Windows
 
 namespace Comet
 
+/-- `T95` -/
+def t95 : List Float := [12.71, 4.3, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23]
+
 def falling (rates : List Float) : Bool :=
   let n := Float.ofNat rates.length
   let sum := rates.foldl (· + ·) 0
@@ -13,7 +16,7 @@ def falling (rates : List Float) : Bool :=
   let yy := JsFloat.max 0 (squares - sum * mean)
   let slope := xy / xx
   let se := Float.sqrt (JsFloat.max 0 (yy - xy * slope) / ((n - 2) * xx))
-  decide (slope < -1.96 * se ∧ slope * (n - 1) < -0.05 * mean)
+  decide (slope < -(t95[rates.length - 3]?.getD 2.1) * se ∧ slope * (n - 1) < -0.05 * mean)
 
 def variableRates (rates : List Float) : Bool :=
   let n := Float.ofNat rates.length

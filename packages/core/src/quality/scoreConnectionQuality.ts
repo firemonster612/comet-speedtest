@@ -44,52 +44,62 @@ function worst(values: Array<number | null | undefined>): number | null {
 const lowest = (scores: ScoredMetric[]): ScoredMetric | null =>
   [...scores].sort((a, b) => a.score - b.score)[0] ?? null;
 
+/** Scores between two thresholds change in proportion, so a hair's difference can't move a grade far. */
+function interpolate(value: number, points: Array<[value: number, score: number]>) {
+  const next = points.findIndex(([at]) => value <= at);
+  if (next === 0) return points[0]![1];
+  if (next < 0) return points.at(-1)![1];
+  const [fromValue, fromScore] = points[next - 1]!;
+  const [toValue, toScore] = points[next]!;
+  return (
+    fromScore + ((toScore - fromScore) * (value - fromValue)) / (toValue - fromValue)
+  );
+}
+
 function higherIsBetter(
   value: number | null,
   factor: QualityLimitingFactor,
-  thresholds: [poor: number, fair: number, good: number, excellent: number],
+  [poor, fair, good, excellent]: [
+    poor: number,
+    fair: number,
+    good: number,
+    excellent: number,
+  ],
 ): MetricScore {
-  if (value === null) {
-    return metric(factor, null);
-  }
-  const [poor, fair, good, excellent] = thresholds;
-  if (value >= excellent) {
-    return metric(factor, 100);
-  }
-  if (value >= good) {
-    return metric(factor, 85);
-  }
-  if (value >= fair) {
-    return metric(factor, 70);
-  }
-  if (value >= poor) {
-    return metric(factor, 45);
-  }
-  return metric(factor, 20);
+  if (value === null) return metric(factor, null);
+  return metric(
+    factor,
+    interpolate(value, [
+      [0, 10],
+      [poor, 32],
+      [fair, 57],
+      [good, 77],
+      [excellent, 100],
+    ]),
+  );
 }
 
 function lowerIsBetter(
   value: number | null,
   factor: QualityLimitingFactor,
-  thresholds: [excellent: number, good: number, fair: number, poor: number],
+  [excellent, good, fair, poor]: [
+    excellent: number,
+    good: number,
+    fair: number,
+    poor: number,
+  ],
 ): MetricScore {
-  if (value === null) {
-    return metric(factor, null);
-  }
-  const [excellent, good, fair, poor] = thresholds;
-  if (value <= excellent) {
-    return metric(factor, 100);
-  }
-  if (value <= good) {
-    return metric(factor, 85);
-  }
-  if (value <= fair) {
-    return metric(factor, 65);
-  }
-  if (value <= poor) {
-    return metric(factor, 40);
-  }
-  return metric(factor, 15);
+  if (value === null) return metric(factor, null);
+  return metric(
+    factor,
+    interpolate(value, [
+      [excellent, 100],
+      [good, 75],
+      [fair, 52],
+      [poor, 27],
+      [2 * poor, 10],
+    ]),
+  );
 }
 
 function gradeFor(score: number | null): QualityScore["grade"] {

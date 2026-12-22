@@ -31,7 +31,7 @@ it("sends the shared bodies whole, growing fourfold", async () => {
       }
     },
   );
-  const bodies = makeUploadBodies(1024 * 1024);
+  const bodies = makeUploadBodies(1024 * 1024, 16 * 1024);
   const worker = await loadWorkerModule(() => import("../xhrChunkedUploadWorker"));
   worker.send({
     type: "start-upload",
@@ -50,17 +50,17 @@ it("sends the shared bodies whole, growing fourfold", async () => {
 
   // Instant replies grow each request fourfold, up to the largest body. No
   // request gets a Blob of its own.
-  expect(sent.slice(0, 4)).toEqual([bodies[0], bodies[2], bodies[4], bodies[4]]);
-  expect(sent.slice(0, 3).map((blob) => blob.size)).toEqual([
-    65_536, 262_144, 1_048_576,
+  expect(sent.slice(0, 4)).toEqual([bodies[0], bodies[2], bodies[4], bodies[6]]);
+  expect(sent.slice(0, 4).map((blob) => blob.size)).toEqual([
+    16_384, 65_536, 262_144, 1_048_576,
   ]);
   expect(new Set(methods)).toEqual(new Set(["PUT"]));
 });
 
 it("builds bodies up to an uneven cap from one repeated pattern", async () => {
-  const bodies = makeUploadBodies(200_000);
-  expect(bodies.map((body) => body.size)).toEqual([65_536, 131_072, 200_000]);
-  const pattern = makeUploadBuffer(65_536);
-  const expected = Uint8Array.from({ length: 200_000 }, (_, i) => pattern[i % 65_536]!);
+  const bodies = makeUploadBodies(50_000, 16 * 1024);
+  expect(bodies.map((body) => body.size)).toEqual([16_384, 32_768, 50_000]);
+  const pattern = makeUploadBuffer(16_384);
+  const expected = Uint8Array.from({ length: 50_000 }, (_, i) => pattern[i % 16_384]!);
   expect(await bodies.at(-1)!.bytes()).toEqual(expected);
 });

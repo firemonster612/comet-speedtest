@@ -14,6 +14,7 @@
     "packages/core/src/engine/receipts.ts",
     "packages/core/src/engine/downloadLoss.ts",
     "packages/core/src/sampling/measurementRun.ts",
+    "packages/core/src/sampling/confirmedUploads.ts",
     "packages/core/src/sampling/steadyState.ts",
     "packages/core/src/engine/workerStartup.ts",
     "packages/core/src/upload/uploadMethod.ts",
