@@ -355,14 +355,13 @@ export class MeasurementRun {
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
-    const measured = (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const rate = this.sparse(plain)
       ? plain
       : line.length > 0 && change !== "falls"
         ? mean(line)
         : clipped
           ? this.serverRate.clippedBitsPerSecond
-          : measured;
+          : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond: Math.min(
         this.declined || change === "falls" ? latestLevel(samples) : Infinity,
@@ -387,7 +386,7 @@ export class MeasurementRun {
         stalled(
           this.bins(),
           this.startedAt + this.sampling.warmupMs,
-          Math.min(throughput.bitsPerSecond, measured ?? Infinity),
+          throughput.bitsPerSecond,
         ),
       /** Where the bins that show a changing line start. */
       lineFromMs: line[0]?.startedAtMs,
