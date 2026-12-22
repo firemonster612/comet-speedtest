@@ -1,12 +1,12 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -360,7 +360,7 @@ export class MeasurementRun {
-         : measuredWindowCount > 0 && samples.length < this.bins().length
-           ? null
-           : clipped
--            ? this.serverRate.clippedBitsPerSecond
-+            ? this.serverRate.bitsPerSecond
-             : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
+@@ -359,7 +359,7 @@ export class MeasurementRun {
+           : cut
+             ? null
+             : clipped
+-              ? this.serverRate.clippedBitsPerSecond
++              ? this.serverRate.bitsPerSecond
+               : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
      const throughput: ThroughputResult = {
        bitsPerSecond: Math.min(
