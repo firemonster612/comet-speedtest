@@ -205,12 +205,18 @@ export class MeasurementRun {
   /** Set when the line's rate changes slowly: a short slice of it isn't its rate. */
   private get change() {
     const samples = this.lineSamples();
-    // A slow upload's counts move in lumps.
-    const lumpy = this.phase === "upload" && this.slow(mean(samples));
+    // A slow upload's counts move in lumps, and so do a browser's of any upload.
+    const lumpy = this.phase === "upload" && (!this.server || this.slow(mean(samples)));
     const end = this.rampEndMs;
     const ramp = this.samples().filter((sample) => middle(sample) < end);
     const shows = this.line.shows && !lumpy;
     return lineChange(this.phase, ramp, samples, { ...this.line, shows });
+  }
+
+  /** Whether the line changes and its next step may still be ahead. */
+  private get stepAhead(): boolean {
+    const { change } = this;
+    return change === "changes" || change === "falls";
   }
 
   /**
@@ -220,12 +226,11 @@ export class MeasurementRun {
    * its own). Returns whether the phase is extended.
    */
   extend(at: number): boolean {
-    const { change } = this;
     const declining =
-      !change &&
+      !this.change &&
       this.falling &&
       warmupLevel(this.lineSamples(), unstableGap) === "above";
-    if (!declining && (change === "changes" || this.moving)) this.extendedAt ??= at;
+    if (!declining && (this.stepAhead || this.moving)) this.extendedAt ??= at;
     this.declined = declining && this.extendedAt === null && this.phase === "download";
     return this.extendedAt !== null;
   }
@@ -234,7 +239,7 @@ export class MeasurementRun {
   get settled(): boolean {
     if (this.extendedAt === null || this.moving) return false;
     const last = this.samples().at(-1)?.endedAtMs ?? -Infinity;
-    return this.change !== "changes" || last - this.extendedAt >= SETTLE_MS;
+    return !this.stepAhead || last - this.extendedAt >= SETTLE_MS;
   }
 
   private get moving(): boolean {
@@ -333,8 +338,8 @@ export class MeasurementRun {
       budget && this.server && this.receipts.some((sample) => !sample.warmup);
     const samples = this.samples();
     const windows: SpeedWindow[] = buildWindows(this.phase, samples);
-    const changing = this.change !== null;
-    const line = changing ? this.lineSamples() : [];
+    const { change } = this;
+    const line = change ? this.lineSamples() : [];
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
     const warmupRate = mean(samples.filter((s) => s.warmup));
     const measuredFromWarmup =
@@ -350,14 +355,14 @@ export class MeasurementRun {
         : null;
     const rate = this.sparse(plain)
       ? plain
-      : line.length > 0
+      : line.length > 0 && change !== "falls"
         ? mean(line)
         : clipped
           ? this.serverRate.clippedBitsPerSecond
           : (this.server ? this.serverRate : this.clientRate).bitsPerSecond;
     const throughput: ThroughputResult = {
       bitsPerSecond: Math.min(
-        this.declined ? latestLevel(samples) : Infinity,
+        this.declined || change === "falls" ? latestLevel(samples) : Infinity,
         rate ?? (measuredFromWarmup ? mean(samples) : finalBitsPerSecond(samples)),
       ),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
@@ -377,10 +382,10 @@ export class MeasurementRun {
       stalled:
         measuredWindowCount > 0 &&
         finalBitsPerSecond(samples) <= STALLED_SHARE * warmupRate,
-      /** Where the bins behind the rate of a changing line start. */
+      /** Where the bins that show a changing line start. */
       lineFromMs: line[0]?.startedAtMs,
       stopReason: budget ? ("budget" as const) : this.stopReason,
-      changing,
+      changing: change !== null,
       counting: this.server ? ("server" as const) : ("client" as const),
     };
   }

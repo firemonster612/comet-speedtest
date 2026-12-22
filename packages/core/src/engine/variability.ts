@@ -38,7 +38,7 @@ function phaseVariability(
   const variation = rateVariability(rates);
   sortNumbersInPlace(rates);
   // No measured bins leave no range: null, which analytics cannot read as 0.
-  // A changing line's rate averages its rarest level too.
+  // A changing line may spend little time at one of its levels.
   const tail = phase.lineFromMs === undefined ? 10 : 0;
   const low = rates.length > 0 ? percentileFromSorted(rates, tail) : null;
   const high = rates.length > 0 ? percentileFromSorted(rates, 100 - tail) : null;

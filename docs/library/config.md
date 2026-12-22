@@ -643,12 +643,14 @@ or falls while latency under load is at least 30 ms above idle: by 15% or more
 on a download and 25% on an upload, counted from slow start on. A steady line
 does neither: a late packet lifts one level only, and a policer's burst or loss
 slows a transfer without filling a queue. A level spans at least 700 ms and
-250 kB. Uploads at 100 ms idle RTT or more, or under 4 Mbit/s, can't show it,
-since their bins vary on a steady line, and neither can an upload that loss
-holds back.
+250 kB. Uploads at 100 ms idle RTT or more, under 4 Mbit/s, or counted in the
+browser can't show it, since their bins vary on a steady line, and neither can an
+upload that loss holds back.
 
 A direction on a changing line never stops as stable, reports the mean of every
-bin after slow start (warmup included), and is flagged `varied`. If the download
+bin after slow start (warmup included), and is flagged `varied`. One that only
+fell, and never rose again, reports its latest level instead: a shaper's burst may
+have ended. If the download
 was changing, the upload counts as changing too; if only the upload was, the
 download that ended before it is flagged.
 

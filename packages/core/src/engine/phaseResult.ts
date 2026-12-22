@@ -33,7 +33,7 @@ export interface ThroughputPhaseResult {
   extended?: boolean;
   /** The line's rate changed slowly during the phase, or during the one before. */
   changing?: boolean;
-  /** Where the bins behind a changing line's rate start, warmup included. */
+  /** Where the bins that show a changing line start, warmup included. */
   lineFromMs?: number | undefined;
   /** The download fell since warmup and reports its latest level. */
   declined?: boolean;

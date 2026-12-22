@@ -327,6 +327,22 @@ it.each([
   },
 );
 
+it("doesn't take a browser's lumpy upload counts for a changing line", async () => {
+  // Socket buffers swallow a burst, then the count waits for them to drain.
+  const lumps = (at: number) => (Math.floor(at / 1500) % 2 ? 300_000 : 900_000);
+  const run = await measure({
+    phase: "upload",
+    endpoint: false,
+    idleRttMs: 20,
+    browserBytes: lumps,
+    both: true,
+  });
+  expect(run).toMatchObject({
+    ok: true,
+    result: { diagnostics: { variability: { download: { varied: false } } } },
+  });
+});
+
 it("gives a changing download the range its rate averages", async () => {
   const run = await measure({
     phase: "download",

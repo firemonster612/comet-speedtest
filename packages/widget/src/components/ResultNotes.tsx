@@ -7,8 +7,10 @@ import type {
 import { HighSpeedNote } from "./HighSpeedNote";
 import { VariedNote } from "./VariedNote";
 
+/** A direction that varied has its own note, and may show its average instead. */
 function speedDropped(result: SpeedTestResult): boolean {
   return (["download", "upload"] as const).some((phase) => {
+    if (result.diagnostics.variability[phase]?.varied) return false;
     const reason = result.diagnostics.stopReason[phase];
     if (reason !== "cap" && reason !== "trend" && reason !== "budget") return false;
     const bins = result[phase]?.windows?.filter((w) => !w.warmup) ?? [];

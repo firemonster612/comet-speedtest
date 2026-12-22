@@ -5,8 +5,8 @@
 ### What changed for users
 
 - A direction too slow to measure reliably no longer costs the other one. When the upload can't be counted (usually about 0.3 Mbit/s and under), the test completes and shows the download, and the other way round. The widget shows "Couldn't measure on this connection." in place of the missing number. A download that stalls after warmup (under 1% of its warmup rate arrives) is handled the same way, where 0.7 showed "0.00 Mbps". If no direction could be measured, the test still fails. Unreachable servers, failed workers and transfers without data fail as before.
-- Lines whose speed holds for a few seconds and then jumps (satellite, cellular) are recognised by a rise after slow start, or a fall while the line's queue is full. Comet then runs on, averages everything after slow start instead of only the last few seconds, and flags both directions, including one that had already finished.
-- When both directions varied, the note shows the one with the wider range. On a changing line the range covers everything the speed averages, warmup after slow start included, instead of the 10th to 90th percentile of the last bins.
+- Lines whose speed holds for a few seconds and then jumps (satellite, cellular) are recognised by a rise after slow start, or a fall while the line's queue is full. Comet then runs on, averages everything after slow start instead of only the last few seconds, and flags both directions, including one that had already finished. A line that only fell reports the level it settled at.
+- When both directions varied, the note shows the one with the wider range. On a changing line the range covers everything after slow start, instead of the 10th to 90th percentile of the last bins. A direction with this note no longer also gets the "showing the sustained rate" note.
 
 ### Accuracy on the test farm
 
@@ -18,7 +18,8 @@
 
 - On a line under about 4 Mbit/s, a server close by whose latency endpoint takes 36 ms or more on every probe still looks like one behind a TCP proxy. The download then has no value and the upload is shown.
 - A test that sees only one step in both directions can't know about the others: an 8 s step still read +25% and a 6 s swing at 150 ms ±43%, unflagged. A flagged download that stopped inside one step still reads that step.
-- Tests on changing lines take longer: a median of 27 s instead of 18 s up to 50 ms, within the same 28 s budget. Wi-Fi lines with a 4 s cycle take 18 s instead of 14 s.
+- Uploads counted in the browser (no `uploadReceipts`) can't show a changing line, because their counts move in lumps on every line.
+- Tests on changing lines take longer: a median of 27 s instead of 18 s up to 50 ms, within the same 28 s budget. So do lines whose shaper lets a burst through first: a 50 Mbit/s line with a 25 MB burst read the same 47.8 as 0.7.1, in 24.5 s instead of 14.1 s, and is flagged. Wi-Fi lines with a 4 s cycle take 18 s instead of 14 s.
 - A download on a line whose upload is tiny can be slower than its nominal rate, because its acknowledgements fill the upload: 10 Mbit/s with 0.15 Mbit/s up carried and read about 5.
 - Steady lines above 50 ms were flagged 3 times in 114 directions (0.7.1: none in two runs).
 

@@ -98,14 +98,15 @@ export interface LineEvidence {
  * burst ends, or loss sets the speed. But neither fills a queue, as a line that
  * slowed down does. Slow start never outruns the line, so a fall from the ramp
  * counts too. A line that both rose and fell "swings"; one that "changes" may
- * have its next step still ahead.
+ * have its next step still ahead. One that only "falls" may be a shaper whose
+ * burst ended, with the line's own rate after it.
  */
 export function lineChange(
   phase: ThroughputPhase,
   ramp: readonly SpeedSample[],
   samples: readonly SpeedSample[],
   { shows, told, queueMs }: Omit<LineEvidence, "idleRttMs">,
-): "swings" | "changes" | null {
+): "swings" | "changes" | "falls" | null {
   const fallGap = phase === "download" ? LEVEL_GAP : UPLOAD_FALL_GAP;
   let low = Infinity;
   let high = Math.max(0, ...levels(ramp));
@@ -119,7 +120,8 @@ export function lineChange(
     high = Math.max(high, level);
   }
   if (rose && fell) return "swings";
-  return told || rose || (fell && queueMs >= QUEUE_MS) ? "changes" : null;
+  if (told || rose) return "changes";
+  return fell && queueMs >= QUEUE_MS ? "falls" : null;
 }
 
 /**

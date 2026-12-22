@@ -179,7 +179,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
             phase,
             targets[phase],
             idle ?? 0,
-            downloadResult?.throughput.bitsPerSecond,
+            downloadResult,
           ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,

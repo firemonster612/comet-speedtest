@@ -170,6 +170,15 @@ it("counts a fall from slow start as a change: slow start never outruns the line
   expect(runLine(bins, { queueMs: 1 }).changing).toBe(false);
 });
 
+it("reports the rate a shaper settles at once its burst ends, though its queue fills", () => {
+  // Recorded on a 50 Mbit/s line that lets 25 MB through at 150 Mbit/s first.
+  const bins = [887, 878, 922, 885, 417, 308, ...seconds(297, 20)];
+  const { changing, seconds: ran, mbps } = runLine(bins, { queueMs: 33 });
+  expect(changing).toBe(true);
+  expect(ran).toBeGreaterThan(8);
+  expect(mbps).toBeCloseTo(47.5, 1);
+});
+
 it("keeps a policer's burst out of the rate: its fall fills no queue", () => {
   const bins = [150, ...seconds(290, 2), ...seconds(96, 12)];
   expect(runLine(bins, { queueMs: 1 })).toEqual({

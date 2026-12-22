@@ -611,7 +611,7 @@ fetch-stream again.
   positive mean, `cv` is `null` and `variable` is false.
   `low` and `high` give the 10th and 90th percentiles in bits per second,
   or `null` with no measured bins. On a [changing](config.md#sampling) line they
-  give the lowest and highest rate after slow start, the bins its speed averages.
+  give the lowest and highest rate after slow start.
   The range and `varied` read consecutive measured bins merged into
   blocks of at least 250 kB: on a slow line a 500 ms bin holds a few dozen
   packets, and one held back for a resend swings it by half. With at least
