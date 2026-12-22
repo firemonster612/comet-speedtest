@@ -260,6 +260,20 @@ it("keeps the rate of a noisy line that dies in its phase's last bin", () => {
   expect(Math.abs(mbps - 16)).toBeLessThan(0.5);
 });
 
+it("doesn't take a pause of 10 ms before a short cap for silence", () => {
+  let now = 0;
+  const run = new MeasurementRun("download", sampling, true, () => now);
+  // 16 Mbit/s: the last arrival closes the only full bin.
+  while (now < 500) {
+    now += 10;
+    run.record({ workerId: "w", bytes: 20_000, at: now });
+  }
+  run.sample(now);
+  now = 510;
+  run.sample(now, undefined, false, true);
+  expect(run.finish().throughput.bitsPerSecond).toBeCloseTo(16e6, -6);
+});
+
 it("keeps the rate of a line that dies in its first bin after warmup", () => {
   let now = 0;
   const run = new MeasurementRun("download", sampling, true, () => now);

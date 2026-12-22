@@ -24,6 +24,8 @@ const UPLOAD_FALL_GAP = 0.25;
 const QUEUE_MS = 30;
 /** What arrives this far under warmup's rate are stragglers of a stalled transfer. */
 const STALLED_SHARE = 0.01;
+/** A shorter pause lies between two arrivals. */
+const SILENT_MS = 250;
 /** Over this long, the measured mean's movement tells a slow change. */
 export const SETTLE_MS = 3000;
 /** A phase runs on while its mean moves by more than this share, and stops once it holds. */
@@ -97,7 +99,7 @@ export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
   const warmup = mean(samples.filter((bin) => bin.warmup));
   const heard = samples.filter((bin) => bin.bitsPerSecond > STALLED_SHARE * warmup);
   const last = endOf(heard);
-  if (last === endOf(samples)) return samples;
+  if (endOf(samples) - last < SILENT_MS) return samples;
   return samples.filter((bin) => bin.endedAtMs < last);
 }
 
