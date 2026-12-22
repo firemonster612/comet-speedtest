@@ -181,3 +181,58 @@ describe("beforeStart", () => {
     expect(probe).not.toHaveBeenCalled();
   });
 });
+
+it("shows neither a speed nor an excuse for a slow upload the user stopped", async () => {
+  vi.useFakeTimers();
+  // Receipts never come. Socket buffers take 48 Mbit/s while no request is answered.
+  vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+  vi.stubGlobal(
+    "Worker",
+    class {
+      onmessage: ((message: { data: object }) => void) | null = null;
+      private timer: ReturnType<typeof setInterval> | undefined;
+      postMessage({ type, job }: { type: string; job: { workerId: string } }) {
+        const phase = /^start-(download|upload)$/.exec(type)?.[1];
+        if (!phase) return;
+        const { workerId } = job;
+        this.onmessage?.({ data: { type: "ready", workerId } });
+        this.timer = setInterval(() => {
+          const at = performance.now();
+          const data = { type: "bytes", phase, workerId, bytes: 300_000, at };
+          this.onmessage?.({ data });
+        }, 100);
+      }
+      terminate() {
+        clearInterval(this.timer);
+      }
+    },
+  );
+  const widget = await render({
+    config: normalizeConfig({
+      targets: {
+        download: "http://s.test/d",
+        upload: "http://s.test/u",
+        uploadReceipts: "http://s.test/r",
+        latency: "http://s.test/l",
+      },
+      test: {
+        selection: { phases: ["download", "upload"], loadedLatency: false },
+        upload: { workers: 2, transport: "xhr-chunked" },
+        latency: { reachabilityCheck: false },
+      },
+    }),
+  });
+  // The download takes 4.5 s. Stop 4 s into the upload.
+  for (const waitMs of [8500, 3000]) {
+    await act(async () => {
+      widget.querySelector<HTMLElement>('[data-comet="action"]')!.click();
+      await vi.advanceTimersByTimeAsync(waitMs);
+    });
+  }
+  vi.useRealTimers();
+
+  expect(widget.dataset.status).toBe("aborted");
+  const upload = widget.querySelector('[data-comet-metric="upload"]');
+  expect(upload?.getAttribute("data-comet-value") ?? "").toBe("");
+  expect(widget.textContent).not.toContain("Couldn't measure");
+});

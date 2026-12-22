@@ -258,7 +258,8 @@ export function SpeedTestWidget(props: SpeedTestWidgetProps) {
               }}
               metrics={view.metrics}
               samples={samples}
-              unmeasured={unmeasured}
+              // A test the user stopped has no value because it wasn't finished.
+              unmeasured={error?.code === "aborted" ? undefined : unmeasured}
               unmeasuredNote={content.unmeasuredNote}
               scaleMaxMbps={view.scaleMaxMbps}
             />

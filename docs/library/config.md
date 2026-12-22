@@ -666,8 +666,8 @@ Extensions end within a 28 s test, or the normal budget where that is longer.
 
 A downward slope more than 1.96 standard errors below zero with a fitted
 drop greater than 5% of the mean keeps the phase going to the cap.
-The absolute deadline is 12 seconds from phase start, including connection
-setup. A byte limit or an explicit `maxDurationMs` can end a phase sooner.
+Without an extension, the deadline is 12 seconds from phase start, including
+connection setup. A byte limit or an explicit `maxDurationMs` can end a phase sooner.
 
 The whole-test budget starts at Go and includes reachability and idle probes.
 It is 14.6 seconds up to 50 ms median idle RTT, then adds 150 ms per extra
