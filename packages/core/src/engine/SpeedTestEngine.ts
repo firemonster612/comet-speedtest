@@ -37,7 +37,7 @@ import {
   toSpeedTestError,
   updateProgress,
 } from "./lifecycle";
-import { type ThroughputPhaseResult } from "./phaseResult";
+import { measuredThroughput, type ThroughputPhaseResult } from "./phaseResult";
 import {
   type DeterministicPhaseAdapter,
   type PhaseEventSink,
@@ -45,7 +45,6 @@ import {
   runWorkerPhase,
 } from "./phases";
 import { countOrigins, planPhases, planWorkers, probeOrigins } from "./phaseTargets";
-import { UncountedUploadError } from "./receipts";
 import {
   applyUploadProtocol,
   buildFailureOutcome,
@@ -55,6 +54,7 @@ import {
   measurementBasisFor,
   recordPhase,
   phaseProgress,
+  requireMeasured,
   resolveRunSelection,
   resolveRunTransports,
   transportMissingError,
@@ -188,15 +188,20 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
         };
       };
 
+      const complete = (phase: ThroughputPhase, phaseResult: ThroughputPhaseResult) => {
+        recordPhase(diagnostics, phase, phaseResult);
+        requireMeasured(diagnostics, phase, phaseResult);
+        this.emitEvent({
+          type: "phase-complete",
+          phase,
+          result: measuredThroughput(phaseResult),
+        });
+      };
+
       if (selection.phases.includes("download")) {
         this.enterPhase("download", signal);
         downloadResult = await this.runThroughput(request("download"));
-        recordPhase(diagnostics, "download", downloadResult);
-        this.emitEvent({
-          type: "phase-complete",
-          phase: "download",
-          result: downloadResult.throughput,
-        });
+        complete("download", downloadResult);
       }
 
       if (selection.phases.includes("upload")) {
@@ -205,12 +210,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
           request("upload"),
           diagnostics,
         );
-        recordPhase(diagnostics, "upload", uploadResult);
-        this.emitEvent({
-          type: "phase-complete",
-          phase: "upload",
-          result: uploadResult.throughput,
-        });
+        complete("upload", uploadResult);
       }
 
       this.enterPhase("finalize", controller.signal);
@@ -345,10 +345,8 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
     try {
       return await run(request);
     } catch (error) {
-      // Receipts that didn't arrive don't come back over XHR.
       if (
         request.signal.aborted ||
-        error instanceof UncountedUploadError ||
         request.progress.dataLimit.reached ||
         request.uploadTransport !== "fetch-stream" ||
         !this.config.test.upload.allowFallback ||

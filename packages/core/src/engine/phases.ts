@@ -21,6 +21,7 @@ import { downloadWave } from "./downloadWave";
 import { nowMs } from "./lifecycle";
 import {
   buildThroughputPhaseResult,
+  measuredThroughput,
   PartialThroughputPhaseError,
   type ThroughputPhaseResult,
 } from "./phaseResult";
@@ -377,12 +378,14 @@ export async function runWorkerPhase(
       `The ${options.phase} phase transferred no data; the endpoint looks unreachable or isn't serving test data.`,
     );
   }
-  // Only a transfer that otherwise worked can be uncounted: a failed one keeps
+  // Only a transfer that otherwise worked can be unmeasured: a failed one keeps
   // its own error, and a failed stream its XHR retry.
-  const uncounted = receipts?.uncounted(dataLimit.reached);
-  if (uncounted) throw uncounted;
-
-  const result = buildThroughputPhaseResult({ ...completed, dataLimit, budgetReached });
+  const result = buildThroughputPhaseResult({
+    ...completed,
+    dataLimit,
+    budgetReached,
+    unmeasured: receipts?.unmeasured(dataLimit.reached),
+  });
   if (receipts) receipts.annotate(result, progress.startedAt);
   else if (options.phase === "download") {
     result.countingFallback = {
@@ -390,9 +393,7 @@ export async function runWorkerPhase(
       atMs: 0,
     };
   }
-  for (const window of result.throughput.windows ?? []) {
-    options.emit.window(window);
-  }
+  measuredThroughput(result)?.windows?.forEach((window) => options.emit.window(window));
 
   return result;
 }

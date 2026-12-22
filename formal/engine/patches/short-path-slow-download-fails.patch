@@ -1,12 +1,14 @@
 diff --git a/packages/core/src/engine/receipts.ts b/packages/core/src/engine/receipts.ts
 --- a/packages/core/src/engine/receipts.ts
 +++ b/packages/core/src/engine/receipts.ts
-@@ -304,7 +304,7 @@ export class Receipts {
-     const reason = () => this.fallback().reason;
+@@ -299,9 +299,7 @@
+     if (limitReached) return null;
      if (this.phase === "download") {
        // Browser counts are the short-path basis, as in 0.7.0.
 -      return this.run.slowBrowserDownload && this.failure?.reason !== "short-path"
-+      return this.run.slowBrowserDownload
-         ? new Error(message, {
-             cause: `The server's counts of delivered bytes stopped (${reason()}), and browser counts read high on a line this slow.`,
-           })
+-        ? "no-reliable-count"
+-        : null;
++      return this.run.slowBrowserDownload ? "no-reliable-count" : null;
+     }
+     if (!this.run.keepReceipts()) {
+       return this.run.slowUpload ? "no-reliable-count" : null;

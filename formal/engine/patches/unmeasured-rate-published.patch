@@ -1,0 +1,12 @@
+diff --git a/packages/core/src/engine/phaseResult.ts b/packages/core/src/engine/phaseResult.ts
+--- a/packages/core/src/engine/phaseResult.ts
++++ b/packages/core/src/engine/phaseResult.ts
+@@ -49,7 +49,7 @@
+ export function measuredThroughput(
+   result: ThroughputPhaseResult | null,
+ ): ThroughputResult | null {
+-  return result && !result.unmeasured ? result.throughput : null;
++  return result ? result.throughput : null;
+ }
+ 
+ /** Fails a run that measured no direction, for its last phase's reason. */

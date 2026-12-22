@@ -33,6 +33,7 @@ async function measure({
   answered = 0,
   uncountedAt,
   resent,
+  both = false,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -70,6 +71,8 @@ async function measure({
    * second poll, in warmup.
    */
   resent?: number;
+  /** Also run the other direction, at 6.4 Mbit/s in browser counts, without receipts. */
+  both?: boolean;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -141,6 +144,17 @@ async function measure({
         if (command.type !== "start-download" && command.type !== "start-upload")
           return;
         const { workerId, target } = command.job;
+        if (command.type !== `start-${phase}`) {
+          const other = phase === "download" ? "upload" : "download";
+          for (let at = 1; at < 8000; at += 500) {
+            const data = { type: "bytes", phase: other, workerId, bytes: 200_000, at };
+            setTimeout(
+              () => this.onmessage?.({ data } as MessageEvent<WorkerEvent>),
+              at,
+            );
+          }
+          return;
+        }
         ids.add(new URL(target).searchParams.get("cometTest"));
         const response = {
           data: { type: "response", workerId },
@@ -178,7 +192,10 @@ async function measure({
       },
       test: {
         selection: {
-          phases: idleRttMs || idleSamples ? ["idle-latency", phase] : [phase],
+          phases: [
+            ...(idleRttMs || idleSamples ? (["idle-latency"] as const) : []),
+            ...(both ? (["download", "upload"] as const) : [phase]),
+          ],
           loadedLatency: false,
         },
         download: { workers: 2, maxBytes: maxBytes ?? null },
@@ -484,6 +501,40 @@ it("reports no upload rate when its receipts carry under one block", async () =>
     },
   });
 });
+
+it.each([
+  ["an upload too thin to count", "upload", { scale: 1 }, "too-little-data"],
+  ["a slow upload without receipts", "upload", { sinkMs: 60_000 }, "no-reliable-count"],
+  [
+    "a slow download without receipts",
+    "download",
+    { idleRttMs: 40, progressMs: 900, sinkMs: 5000, browserBytes: 500 },
+    "no-reliable-count",
+  ],
+  // A server 3 ms away whose probes all take 40 ms looks like a proxy.
+  [
+    "a slow direct download behind a slow latency endpoint",
+    "download",
+    { idleRttMs: 40, minRttMs: 3, browserBytes: 500 },
+    "no-reliable-count",
+  ],
+] satisfies [string, "download" | "upload", Parameters<typeof measure>[0], string][])(
+  "keeps the measured direction beside %s",
+  async (_, phase, options, reason) => {
+    const other = phase === "download" ? "upload" : "download";
+    expect(await measure({ phase, both: true, ...options })).toMatchObject({
+      ok: true,
+      result: {
+        [phase]: null,
+        [other]: { bitsPerSecond: 6_400_000 },
+        diagnostics: {
+          unmeasured: { [phase]: reason, [other]: null },
+          variability: { [phase]: null },
+        },
+      },
+    });
+  },
+);
 
 it("counts a slow upload from its first receipt, moving no edge to a lump", async () => {
   // At 1 Mbit/s a bin holds far less than one block: the rate runs from the

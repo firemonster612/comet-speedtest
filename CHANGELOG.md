@@ -2,6 +2,32 @@
 
 ## 0.7.1 - 2026-12-21
 
+<!-- 0.8.0 -->
+
+### What changed for users (0.8.0)
+
+- A direction too slow to measure reliably no longer costs the other one. When the upload can't be counted (usually about 0.3 Mbit/s and under), the test completes and shows the download, and the other way round. The widget shows "Couldn't measure on this connection." in place of the missing number. If no direction could be measured, the test still fails. Unreachable servers, failed workers and transfers without data fail as before.
+
+### Known limits (0.8.0)
+
+- On a line under about 4 Mbit/s, a server close by whose latency endpoint takes 36 ms or more on every probe still looks like one behind a TCP proxy. The download then has no value and the upload is shown.
+
+### API and behaviour changes (0.8.0)
+
+- `diagnostics.unmeasured` is a new required field: `{ download, upload }`, each `null`, `"no-reliable-count"` (the server's counts gave out on a slow line) or `"too-little-data"` (the server counted under 250 kB). `UnmeasuredReason` is exported.
+- `phase-complete` carries `result: null` for an unmeasured direction. No `window` events come before it.
+- `content.unmeasuredNote` sets the widget's text. `""` shows `--` instead.
+- `DeterministicPhaseAdapter.runPhase` can return `unmeasured` to script this state in tests.
+
+#### Migrating from 0.7
+
+1. Runs that failed with `upload-failed` or `download-failed` because one direction was too slow to count now return `ok: true` with that direction `null`, reach `onResult`, and are submitted to `result.submitUrl`. Check that your store accepts a `null` direction.
+2. `result.download` and `result.upload` were already nullable. If you read `null` as "not selected", check `result.diagnostics.unmeasured` first.
+3. In a `phase-complete` listener, read `event.result?.bitsPerSecond`. TypeScript flags the places.
+4. Add `unmeasured: { download: null, upload: null }` to typed `SpeedTestDiagnostics` fixtures. Records stored by 0.7 don't have the field.
+
+<!-- /0.8.0 -->
+
 ### What changed for users
 
 - Speed-changing lines (satellite, cellular, Wi-Fi) run longer while their rate keeps moving, within a 28 s budget that includes the latency probes (measured: up to 28.8 s), and are flagged when the change shows within the test. A download that steps down reports its latest level instead of averaging across the step.

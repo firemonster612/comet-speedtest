@@ -183,7 +183,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       if (event.type === "phase-start") this.phaseStarted = performance.now();
       if (event.type === "phase-complete") {
         const bytes =
-          event.phase === "idle-latency" ? 0 : event.result.bytesTransferred;
+          event.phase === "idle-latency" ? 0 : (event.result?.bytesTransferred ?? 0);
         this.trace.push({
           k: bytes >= this.network.budget ? "limit" : "ok",
           r: 1,
@@ -299,8 +299,15 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         this.runIds.set(event.runId, this.calling);
         this.trace.push({ k: "start", r: this.calling });
         return;
-      case "phase-start":
       case "phase-complete":
+        this.trace.push({
+          k: event.type,
+          r: this.currentRun(),
+          p: event.phase,
+          a: event.result ? 0 : 1,
+        });
+        return;
+      case "phase-start":
       case "phase-reset":
         this.trace.push({ k: event.type, r: this.currentRun(), p: event.phase });
         return;
@@ -332,7 +339,16 @@ class EngineRecorder implements DeterministicPhaseAdapter {
         });
         return;
       case "result":
-        this.trace.push({ k: "result", r: this.currentRun(), p: "complete" });
+        this.trace.push({
+          k: "result",
+          r: this.currentRun(),
+          p: "complete",
+          ps: [
+            ...(event.result.latency.idle ? ["idle-latency"] : []),
+            ...(event.result.download ? ["download"] : []),
+            ...(event.result.upload ? ["upload"] : []),
+          ],
+        });
         return;
       case "error":
         if (event.error.code === "target-unreachable")
@@ -442,6 +458,16 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       throw new Error(`no adapter call for ${p}`);
     }
     return call;
+  }
+
+  /** The transfer worked, but the direction has no reliable rate. */
+  async unmeasured(p: "download" | "upload"): Promise<void> {
+    const call = this.find(p);
+    const signal = new AbortController().signal;
+    const value = await synthetic.runPhase({ ...call.phase!, signal, emit: quietSink });
+    this.trace.push({ k: "unmeasured", r: call.r, p, a: call.a });
+    call.resolve({ ...value, unmeasured: "no-reliable-count" } as never);
+    await settle();
   }
 
   async ok(p: Phase): Promise<void> {
@@ -714,6 +740,46 @@ const scenarios: Record<string, [Caps, Scenario]> = {
       await settle();
       await rec.ok("idle-latency");
       await rec.fail("download", true);
+    },
+  ],
+  "an unmeasured download keeps the upload": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      await rec.ok("idle-latency");
+      await rec.unmeasured("download");
+      await rec.ok("upload");
+    },
+  ],
+  "an unmeasured upload keeps the download and isn't retried over xhr": [
+    {},
+    async (rec) => {
+      rec.call(["download", "upload"]);
+      await settle();
+      await rec.ok("download");
+      await rec.unmeasured("upload");
+    },
+  ],
+  "a run that measured no direction fails": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      await rec.ok("idle-latency");
+      await rec.unmeasured("download");
+      await rec.unmeasured("upload");
+    },
+  ],
+  "a stopped run's partial result leaves out an unmeasured download": [
+    {},
+    async (rec) => {
+      rec.call(ALL);
+      await settle();
+      await rec.ok("idle-latency");
+      await rec.unmeasured("download");
+      rec.stop();
+      await rec.fail("upload", true);
     },
   ],
   "no fetch upload streaming starts on xhr": [

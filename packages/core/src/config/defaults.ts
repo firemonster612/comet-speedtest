@@ -71,6 +71,7 @@ export const defaultRuntimeConfig: RuntimeConfig = {
     variedDownloadNote:
       "Download speed varied during the test, between {low} and {high}.",
     variedUploadNote: "Upload speed varied during the test, between {low} and {high}.",
+    unmeasuredNote: "Couldn't measure on this connection.",
     lossLimitedNote: "Packet loss limited the upload speed on this connection.",
     checkingLabel: "Checking…",
   },
