@@ -446,7 +446,8 @@ if (unmeasured.upload) {
 - `no-reliable-count`: the server's counts stopped, never came or can't be
   trusted, and browser counts read too high on a line this slow. A slow upload
   without receipts gets this if a worker's requests went unanswered.
-  `downloadCountingFallback` or `uploadCountingFallback` says what happened.
+  `downloadCountingFallback` or `uploadCountingFallback` says what happened, and is
+  `null` for an upload without receipts.
 - `too-little-data`: the server counted under 250 kB in all, or every connection
   stalled and next to nothing (1% of the warmup rate or less) arrived after warmup.
   Stopping the test during a phase's warmup gives that phase this reason too:
@@ -1101,8 +1102,8 @@ const selection = await selectTarget({
 ```
 
 Each candidate gets four requests, one after another. The first opens the
-connection and doesn't count; `latencyMs` is the fastest of the other three.
-`timeoutMs` covers all four.
+connection, and `latencyMs` is the fastest of the four. `timeoutMs` covers all
+four: a slow candidate that runs out of time keeps the fastest it had.
 
 `@comet-speedtest/core/diagnostics` exports `detectCapabilities`, `resolveTransports`,
 `aggregateLatency`, `percentile`, and `buildWindows` for callers building their

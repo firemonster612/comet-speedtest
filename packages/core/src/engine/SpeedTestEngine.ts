@@ -180,6 +180,7 @@ export class SpeedTestEngine implements SpeedTestEngineInterface {
             targets[phase],
             idle ?? 0,
             downloadResult,
+            targets.latency,
           ),
           latencyTarget: targets.latency,
           idleRttMs: idle ?? 0,

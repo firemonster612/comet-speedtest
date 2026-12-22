@@ -50,6 +50,28 @@ describe("selectTarget", () => {
     ]);
   });
 
+  it("keeps a slow candidate that answered before its time ran out", async () => {
+    vi.useFakeTimers();
+    let requests = 0;
+    // 600 ms of delay: three round trips to connect, then one each.
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      (_url, init) =>
+        new Promise((resolve, reject) => {
+          const ms = requests++ === 0 ? 1800 : 600;
+          setTimeout(() => resolve(new Response(null, { status: 204 })), ms);
+          init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason));
+        }),
+    );
+    const selection = selectTarget({
+      targets: [{ id: "geo", targets: { download: "/d", upload: "/u" } }],
+      fetch,
+    });
+    await vi.runAllTimersAsync();
+    expect((await selection).diagnostics.candidates).toEqual([
+      expect.objectContaining({ id: "geo", ok: true, latencyMs: 600 }),
+    ]);
+  });
+
   it("forces a target without probing other candidates", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>();
 

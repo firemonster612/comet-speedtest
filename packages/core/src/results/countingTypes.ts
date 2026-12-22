@@ -28,7 +28,8 @@ export type UnmeasuredReason =
   /**
    * The server's counts stopped or can't be trusted, and browser counts read
    * high on a line this slow. `downloadCountingFallback` or
-   * `uploadCountingFallback` says what happened to the server's counts.
+   * `uploadCountingFallback` says what happened to the server's counts. It is
+   * null for an upload without receipts, whose requests went unanswered.
    */
   | "no-reliable-count"
   /**

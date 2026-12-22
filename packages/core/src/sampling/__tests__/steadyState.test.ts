@@ -71,6 +71,23 @@ it("still accepts small variation around a steady rate", () => {
   });
 });
 
+it.each([4, 800])(
+  "reads a line whose byte limit lands %i ms after slow start at its own rate",
+  (after) => {
+    let now = 0;
+    const run = new MeasurementRun("download", sampling, true, () => now);
+    // 100 Mbit/s, reported every 25 ms; the limit ends the last bin early.
+    const end = 1000 + after;
+    while (now < end) {
+      now += 25;
+      run.record({ workerId: "w", bytes: 312_500, at: now });
+      if (now % 500 === 0) run.sample(now);
+    }
+    run.sample(end, undefined, true);
+    expect(run.finish().throughput.bitsPerSecond / 1e6).toBeCloseTo(100, -1.2);
+  },
+);
+
 it("does not stop on a flat step after warmup ran at another level", () => {
   // A satellite line: 150 through warmup, then 100 for longer than the window.
   const steps = [20, 150, 150, 150, 150, 150];

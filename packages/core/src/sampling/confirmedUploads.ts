@@ -27,10 +27,12 @@ export class ConfirmedUploads {
   }
 
   /**
-   * The rate of answered requests over all workers, each up to its own last
-   * answer: requests in flight say nothing yet. Null while a worker has none.
+   * A slow upload's rate by answered requests, over all workers and each up to
+   * its own last answer: requests in flight say nothing yet. Null while a worker
+   * has none, or on a line too fast to need it.
    */
   answeredRate(startedAt: number): number | null {
+    if (!this.slow(startedAt)) return null;
     let total = 0;
     for (const { bytes, at } of this.workers.values()) {
       if (at <= startedAt) return null;

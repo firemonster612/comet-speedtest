@@ -262,7 +262,6 @@ export async function runWorkerPhase(
     const ceiling =
       progress.startedAt +
       Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
-    const { shows } = lineEvidence(options, null);
     const told = options.lineChanging ?? false;
     const extensionDeadline = Math.min(
       options.extendDeadline ?? -Infinity,
@@ -297,9 +296,8 @@ export async function runWorkerPhase(
         firstByteAt !== undefined &&
         maxDurationReached &&
         !dataLimit.reached &&
-        // Only a line whose variation can show runs past the phase's normal end, or
-        // an upload too slow to carry enough by then.
-        (shows || told || run.thinUpload) &&
+        // Only where variation can show, or for an upload that carried too little yet.
+        (lineEvidence(options, null).shows || told || run.thinUpload) &&
         sampledAt < extensionDeadline &&
         run.extend(sampledAt)
       ) {
@@ -364,7 +362,9 @@ export async function runWorkerPhase(
       throughputErrors,
       loadedLatency: options.loadedLatency && options.config.test.latency.enabled,
       httpProtocol: workerProtocol ?? pageProtocol(workerTargets[0]!),
-      unmeasured: receipts ? receipts.unmeasured(dataLimit.reached) : run.unanswered,
+      unmeasured: receipts
+        ? receipts.unmeasured(dataLimit.reached)
+        : run.unanswered(options.uploadTransport),
       dataLimit,
       budgetReached,
     });

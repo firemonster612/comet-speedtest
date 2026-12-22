@@ -1,9 +1,9 @@
 diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phases.ts
 --- a/packages/core/src/engine/phases.ts
 +++ b/packages/core/src/engine/phases.ts
-@@ -301,7 +301,7 @@ export async function runWorkerPhase(
-         // an upload too slow to carry enough by then.
-         (shows || told || run.thinUpload) &&
+@@ -299,7 +299,7 @@ export async function runWorkerPhase(
+         // Only where variation can show, or for an upload that carried too little yet.
+         (lineEvidence(options, null).shows || told || run.thinUpload) &&
          sampledAt < extensionDeadline &&
 -        run.extend(sampledAt)
 +        false

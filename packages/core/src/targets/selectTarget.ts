@@ -51,8 +51,9 @@ function validateProfile(profile: TargetProfile): void {
 }
 
 // The first request also opens the connection (DNS, TCP, TLS), which says little
-// about the path, and one reading is at the mercy of jitter.
-const WARM_PROBES = 3;
+// about the path, and one later reading is at the mercy of jitter: the fastest of
+// four counts.
+const PROBES = 4;
 
 async function measureLatency(
   profile: TargetProfile,
@@ -77,11 +78,16 @@ async function measureLatency(
     return { response, latencyMs };
   };
   try {
-    let { response, latencyMs } = await probe();
-    for (let warm = 0; response.ok && warm < WARM_PROBES; warm += 1) {
-      const next = await probe();
-      latencyMs = warm === 0 ? next.latencyMs : Math.min(latencyMs, next.latencyMs);
-      response = next.response;
+    const first = await probe();
+    const { response } = first;
+    let { latencyMs } = first;
+    try {
+      for (let sent = 1; response.ok && sent < PROBES; sent += 1) {
+        latencyMs = Math.min(latencyMs, (await probe()).latencyMs);
+      }
+    } catch (error) {
+      // A slow path runs out of time for all four, but it did answer.
+      if (options.signal?.aborted) throw error;
     }
     return {
       id: profile.id,

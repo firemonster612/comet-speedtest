@@ -7,6 +7,6 @@ diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phase
        progress.startedAt +
 -      Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
 +      (throughputConfig.maxDurationMs ?? Infinity);
-     const { shows } = lineEvidence(options, null);
      const told = options.lineChanging ?? false;
      const extensionDeadline = Math.min(
+       options.extendDeadline ?? -Infinity,

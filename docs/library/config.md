@@ -419,10 +419,10 @@ probe's `PerformanceResourceTiming.nextHopProtocol`. Send
 field. Comet assumes HTTP/2 when the protocol is unknown, the header is
 missing or probes are disabled on HTTPS.
 
-- HTTP/1.1 allows up to six parallel connections per origin. If the latency
-  origin is also a bulk origin, Comet plans four there and leaves two for
-  latency probes and receipts, which would otherwise wait for a free one. Four bulk
+- HTTP/1.1 allows up to six parallel connections per origin. Four bulk
   origins can supply up to 24 connections with an explicit worker count.
+  Automatic counts plan four on an origin that also answers loaded-latency probes
+  or receipts, which would otherwise wait for a free connection.
 - Automatic downloads plan one connection per 10 ms of idle RTT, and at least
   four or one per origin. Past that minimum they start in two waves: the
   minimum first, then the rest at the end of the first bin while the transfer

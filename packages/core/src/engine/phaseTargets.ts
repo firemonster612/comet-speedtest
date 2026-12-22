@@ -77,11 +77,11 @@ const socketWindowBytes = 2 * 1024 * 1024;
 const minSocketWindowBytes = 8 * 1500;
 
 // HTTP/1.1 browsers open at most six sockets per origin. Others multiplex one.
-// An origin that also answers latency probes keeps two free, for them and for
-// receipts: behind busy sockets, a probe times the wait for one.
-function sockets(plan: Connection, probed: string): number {
+// An origin that also answers latency probes or receipts keeps two free for
+// them: behind busy sockets, a probe times the wait for one.
+function sockets(plan: Connection, probed: string[]): number {
   if (plan.protocol !== "http/1.1") return 1;
-  return plan.origin === probed ? 4 : 6;
+  return probed.includes(plan.origin) ? 4 : 6;
 }
 
 // Keep cycling ordered URLs after the connection budget runs out. The
@@ -90,7 +90,7 @@ function assignWorkers(
   urls: string[],
   count: number,
   plans: Connection[],
-  probed: string,
+  probed: string[],
 ) {
   const byOrigin = new Map(plans.map((plan) => [plan.origin, plan]));
   const workerTargets: string[] = [];
@@ -188,6 +188,7 @@ export function planWorkers(
   urls: string[],
   idleRttMs: number,
   download: Pick<ThroughputPhaseResult, "throughput" | "unmeasured"> | null,
+  latencyTarget: string,
 ): string[] {
   // A rough rate will do, but not what trickled in after a stall. 0 is unknown.
   const downloadBitsPerSecond =
@@ -195,7 +196,18 @@ export function planWorkers(
       ? download.throughput.bitsPerSecond
       : 0;
   const plans = diagnostics.connections[phase];
-  const probed = origin(config.targets.latency);
+  const { workers } = config.test[phase];
+  const probesLatency =
+    config.test.latency.enabled && diagnostics.testSelection.loadedLatency[phase];
+  const receipts = config.targets[`${phase}Receipts`];
+  // An explicit count keeps every socket it asked for.
+  const probed =
+    workers === undefined
+      ? [
+          ...(probesLatency ? [latencyTarget] : []),
+          ...(receipts ? [receipts] : []),
+        ].map(origin)
+      : [];
   const budget = plans.reduce((sum, plan) => sum + sockets(plan, probed), 0);
   const window =
     downloadBitsPerSecond >= multiGigabitBps ? socketWindowBytes : minSocketWindowBytes;
@@ -212,7 +224,7 @@ export function planWorkers(
   const count =
     plans.length === 0
       ? 0
-      : (config.test[phase].workers ??
+      : (workers ??
         Math.min(maxWorkers, Math.max(minimumDefaultWorkers, plans.length, forPath)));
   const workerTargets = assignWorkers(urls, count, plans, probed);
   diagnostics.connections[phase] = plans.filter((plan) => plan.connections > 0);

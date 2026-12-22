@@ -264,15 +264,13 @@ Thin == ReceiptPhase = "upload" /\ ~Client
 \* across its receipts once they carried one block, else the bodies of
 \* answered requests since the first byte. With neither the line counts as
 \* slow. Elsewhere it counts in the browser.
-SlowAnswers == AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
 SlowUpload ==
   IF First # 0 /\ LastRead > First /\ Scale*(Received(LastRead) - Received(First)) >= 250000
   THEN PerBin < 250000
-  ELSE SlowAnswers
-\* Without receipts, a slow upload counts by its answered requests, and has no
-\* value when a worker got none. These runs' browser counts are slow too, but
-\* for the ones that stream or burst.
-Unanswered == ReceiptShape = 0 /\ ReceiptPhase = "upload" /\ SlowAnswers /\ Stream = 0 /\ CeilingMB = 0
+  ELSE AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
+\* Without receipts, a slow XHR upload counts by its answered requests, and has no
+\* value when a worker got none. Only a mixed set of origins uses XHR here.
+Unanswered == ReceiptShape = 0 /\ ReceiptPhase = "upload" /\ Mixed = 1 /\ AnsweredMs = 0
 \* When next to nothing arrives after warmup, that is not the line's speed: the
 \* phase has no value. Here a stalled phase reports no byte at all. A run cut off inside warmup reports its warmup bins. A
 \* silent worker's deadline makes a warmup of its own.
@@ -345,15 +343,11 @@ ReceiptEvents ==
 RECURSIVE TrickledSamples(_)
 TrickledSamples(t) ==
   IF t = 0 THEN <<>>
-  ELSE TrickledSamples(t-1) \o Trickled(t) \o Answered(t)
+  ELSE TrickledSamples(t-1) \o Trickled(t)
        \o <<Value("sample",ReceiptPhase,Bytes - TrickleBytes * Cardinality(Trickle) + TrickleBy(t*Width))>>
-\* A late POST reports after 27 full ticks, its first worker's answer among them.
-\* Its data still counts.
+\* A late POST reports after 27 full ticks. Its data still counts.
 ClientEvents(p) ==
-  IF Late = 1 THEN LET before == (AnsweredMs-1) \div Width IN
-                   [i \in 1..before |-> Value("sample",p,3)]
-                   \o Answered(before+1)
-                   \o [i \in 1..(27-before) |-> Value("sample",p,3)]
+  IF Late = 1 THEN [i \in 1..27 |-> Value("sample",p,3)]
                    \o <<Value("bytes",p,4)>>
                    \o [i \in 1..(Samples-27) |-> Value("sample",p,4)]
   ELSE IF Stream = 1 THEN

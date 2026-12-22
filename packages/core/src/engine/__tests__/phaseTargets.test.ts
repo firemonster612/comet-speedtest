@@ -14,8 +14,17 @@ function uploadSockets(
   downloadMbps: number,
   idleRttMs: number,
   unmeasured: UnmeasuredReason | null = null,
-  latency = "http://probe.test/l",
-  from = origins,
+  {
+    latency = "http://probe.test/l",
+    from = origins,
+    workers,
+    loadedLatency = true,
+  }: {
+    latency?: string;
+    from?: string[];
+    workers?: number;
+    loadedLatency?: boolean;
+  } = {},
 ): number {
   const diagnostics = {
     connections: {
@@ -26,16 +35,17 @@ function uploadSockets(
       })),
     },
     workersRequested: {},
+    testSelection: { loadedLatency: { upload: loadedLatency } },
   } as unknown as SpeedTestDiagnostics;
   const urls = from.map((origin) => `${origin}/upload`);
   const config = normalizeConfig({
-    targets: { download: "/d", upload: urls, latency },
+    targets: { download: "/d", upload: urls, latency: "http://probe.test/l" },
+    test: { upload: { ...(workers && { workers }) } },
   });
   const throughput = { bitsPerSecond: downloadMbps * 1e6 } as ThroughputResult;
-  return planWorkers(config, diagnostics, "upload", urls, idleRttMs, {
-    throughput,
-    unmeasured,
-  }).length;
+  const download = { throughput, unmeasured };
+  return planWorkers(config, diagnostics, "upload", urls, idleRttMs, download, latency)
+    .length;
 }
 
 it.each([
@@ -59,8 +69,12 @@ it("keeps the full upload plan without a download rate", () => {
   expect(uploadSockets(0.5, 50, "too-little-data")).toBe(24);
 });
 
-it("leaves two sockets of the latency origin free for probes and receipts", () => {
-  const only = [origins[0]!];
-  expect(uploadSockets(100, 20, null, "http://probe.test/l", only)).toBe(6);
-  expect(uploadSockets(100, 20, null, `${only[0]}/l`, only)).toBe(4);
+it("leaves two sockets of an origin free while it answers latency probes", () => {
+  const from = [origins[0]!];
+  // Where the probes really go, which isn't the configured URL when that's blocked.
+  const latency = `${from[0]}/l`;
+  expect(uploadSockets(100, 20, null, { from })).toBe(6);
+  expect(uploadSockets(100, 20, null, { from, latency })).toBe(4);
+  expect(uploadSockets(100, 20, null, { from, latency, loadedLatency: false })).toBe(6);
+  expect(uploadSockets(100, 20, null, { from, latency, workers: 6 })).toBe(6);
 });

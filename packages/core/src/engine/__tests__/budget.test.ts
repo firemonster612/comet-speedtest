@@ -177,7 +177,7 @@ it("allows each phase to receive data after two idle probes time out", async () 
       latency: { idle: { medianMs: 40 } },
       diagnostics: { stopReason: { download: "budget", upload: "budget" } },
       download: { bytesTransferred: 4e6 },
-      upload: { bytesTransferred: 4e6 },
+      upload: { bytesTransferred: 6e6 },
     },
   });
 });

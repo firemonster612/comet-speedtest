@@ -67,7 +67,11 @@ export function unmeasuredError(
       cause:
         unmeasured === "too-little-data"
           ? `Too little data for a reliable ${phase} rate: the server counted under ${BLOCK_BYTES} bytes in all, or next to nothing arrived after warmup.`
-          : `The server's counts of the ${phase} stopped (${countingFallback?.reason}), and browser counts read high on a line this slow.`,
+          : `${
+              countingFallback
+                ? `The server's counts of the ${phase} stopped (${countingFallback.reason})`
+                : `The server didn't answer enough ${phase} requests to count them`
+            }, and browser counts read high on a line this slow.`,
     },
   );
 }

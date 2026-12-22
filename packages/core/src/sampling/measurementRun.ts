@@ -23,6 +23,7 @@ import {
   stalled,
   untilSilence,
   warmupLevel,
+  warmupRate,
 } from "./variation";
 import { ArrivalRate, buildWindows, finalBitsPerSecond } from "./windows";
 
@@ -208,6 +209,7 @@ export class MeasurementRun {
     const declining =
       !this.change &&
       this.falling &&
+      !this.silent &&
       !droppedOut(this.lineSamples()) &&
       warmupLevel(this.lineSamples(), unstableGap) === "above";
     const unsettled = this.stepAhead || this.moving || this.silent;
@@ -226,7 +228,8 @@ export class MeasurementRun {
     // Slow receipts are not silence while the browser still counts.
     const heardAt = Math.max(last, this.clientAt);
     if (endOf(this.collector.getSamples()) - heardAt >= SETTLE_MS) return true;
-    if (this.silent || this.moving || this.thinUpload) return false;
+    if (this.silent || this.moving) return false;
+    if (this.thinUpload && this.uploads.filling) return false;
     return !this.stepAhead || last - this.extendedAt >= SETTLE_MS;
   }
 
@@ -254,23 +257,17 @@ export class MeasurementRun {
     return this.server;
   }
 
-  /** A slow upload's rate by answered requests, where the browser counted it. */
-  private get answeredRate(): number | null {
-    return this.phase === "upload" && !this.server && this.slowUpload
-      ? this.uploads.answeredRate(this.startedAt)
-      : null;
-  }
-
   /**
    * An upload without receipts, too slow to trust the browser's count and
    * without an answer to every worker. A byte limit only ends a fast phase early.
    */
-  get unanswered(): UnmeasuredReason | null {
+  unanswered(transport: string): UnmeasuredReason | null {
     const unknown =
       this.phase === "upload" &&
+      transport === "xhr-chunked" &&
       this.stopReason !== "dataLimit" &&
       this.slowUpload &&
-      this.answeredRate === null;
+      this.uploads.answeredRate(this.startedAt) === null;
     return unknown && this.slow(mean(this.samples())) ? "no-reliable-count" : null;
   }
 
@@ -338,8 +335,6 @@ export class MeasurementRun {
     const { change } = this;
     const line = change ? this.changingBins() : [];
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
-    // A phase cut short in warmup counts what came after slow start, if anything did.
-    const inWarmup = mean(this.lineSamples()) || mean(samples);
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       this.bins().every((bin) => bin.warmup);
@@ -351,8 +346,9 @@ export class MeasurementRun {
       this.server && this.phase === "upload"
         ? this.serverRate.plainBitsPerSecond
         : null;
+    const answered = this.server ? null : this.uploads.answeredRate(this.startedAt);
     const rate =
-      this.answeredRate ??
+      answered ??
       (this.slow(plain) && !this.stretched
         ? plain
         : line.length > 0 && change !== "falls"
@@ -365,7 +361,10 @@ export class MeasurementRun {
     const throughput: ThroughputResult = {
       bitsPerSecond: Math.min(
         this.declined || change === "falls" ? latestLevel(samples) : Infinity,
-        rate ?? (measuredFromWarmup ? inWarmup : finalBitsPerSecond(samples)),
+        rate ??
+          (measuredFromWarmup
+            ? warmupRate(samples, this.lineSamples(), this.sampling.intervalMs)
+            : finalBitsPerSecond(samples)),
       ),
       bytesTransferred: samples.reduce((sum, sample) => sum + sample.bytes, 0),
       durationMs: samples.reduce((sum, sample) => sum + sample.durationMs, 0),

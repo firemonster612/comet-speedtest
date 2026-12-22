@@ -90,6 +90,19 @@ export const mean = (bins: readonly SpeedSample[]) =>
   finalBitsPerSecond(bins.map((bin) => ({ ...bin, warmup: false })));
 
 /**
+ * The rate of a phase cut short in warmup: what came after slow start, once that
+ * fills a bin. The last one may be a sliver that holds a single burst.
+ */
+export function warmupRate(
+  samples: readonly SpeedSample[],
+  afterRamp: readonly SpeedSample[],
+  intervalMs: number,
+): number {
+  const ms = afterRamp.reduce((sum, bin) => sum + bin.durationMs, 0);
+  return mean(ms >= intervalMs ? afterRamp : samples);
+}
+
+/**
  * Whether nothing but stragglers arrived since warmup: a stop in it, or every
  * connection stalled. A server reading taken after warmup can still end inside
  * it, and one that crosses out of it still carries warmup's rate.
