@@ -253,6 +253,13 @@ it.each([
   expect(run.settled).toBe(settled);
 });
 
+it("keeps the rate of a noisy line that dies in its phase's last bin", () => {
+  const noisy = Array.from({ length: 14 }, (_, i) => (i % 2 ? 108 : 92));
+  const { seconds: ran, mbps } = runLine([20, ...noisy, 0], { queueMs: 60 });
+  expect(ran).toBe(8);
+  expect(Math.abs(mbps - 16)).toBeLessThan(0.5);
+});
+
 it("keeps the rate of a line that dies in its first bin after warmup", () => {
   let now = 0;
   const run = new MeasurementRun("download", sampling, true, () => now);

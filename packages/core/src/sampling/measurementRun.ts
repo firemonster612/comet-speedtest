@@ -322,10 +322,12 @@ export class MeasurementRun {
     return this.server ? this.receipts : this.collector.getSamples();
   }
 
-  /** A phase that ran on, or fell, leaves out the silence its line ended in. */
+  /** The bins without the silence a line died in. Slow lines have empty bins anyway. */
   private samples(): SpeedSample[] {
-    const silence = this.extendedAt !== null || this.declined;
-    return silence ? untilSilence(this.bins()) : this.bins();
+    const bins = this.bins();
+    const slow = this.slow(mean(bins.filter((bin) => bin.warmup)));
+    const died = !slow || this.extendedAt !== null || this.declined;
+    return died ? untilSilence(bins) : bins;
   }
 
   finish(budgetReached = false) {
