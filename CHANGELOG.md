@@ -11,6 +11,7 @@
 ### Accuracy on the test farm
 
 - Eight changing lines, nine start points each, same rig as 0.7.1: readings more than 10% off without a flag fell from 53 to 15 of 142 directions, readings more than 10% high from 33 to 17, and directions within 10% and flagged rose from 41 to 95.
+- Blind set, frozen before any run and measured once against 0.7.1: on seven new changing lines, readings more than 10% off without a flag fell from 22 of 84 directions to 5 of 78, and readings more than 10% high from 17 to 13. Five new steady lines read the same, every direction within 5%, and took 0.6 s longer in the median. On three lines with an upload of 0.1 to 0.2 Mbit/s, every run showed its download, where 0.7.1 failed all nine.
 - Steady lines up to 50 ms: the same accuracy as 0.7.1, a median test of 10.4 s (10.1 and 10.3 s in two 0.7.1 runs), and 5 false flags in 204 directions (4 and 6).
 
 ### Known limits
@@ -18,6 +19,7 @@
 - On a line under about 4 Mbit/s, a server close by whose latency endpoint takes 36 ms or more on every probe still looks like one behind a TCP proxy. The download then has no value and the upload is shown.
 - A test that sees only one step in both directions can't know about the others: an 8 s step still read +25% and a 6 s swing at 150 ms ±43%, unflagged. A flagged download that stopped inside one step still reads that step.
 - Tests on changing lines take longer: a median of 27 s instead of 18 s up to 50 ms, within the same 28 s budget. Wi-Fi lines with a 4 s cycle take 18 s instead of 14 s.
+- A download on a line whose upload is tiny can be slower than its nominal rate, because its acknowledgements fill the upload: 10 Mbit/s with 0.15 Mbit/s up carried and read about 5.
 - Steady lines above 50 ms were flagged 3 times in 114 directions (0.7.1: none in two runs).
 
 ### API and behaviour changes
