@@ -44,5 +44,6 @@ export function lineEvidence(
   return {
     shows: measurable && !lossLimited,
     queueMs: loadedMs === null ? 0 : loadedMs - idleRttMs,
+    idleRttMs,
   };
 }

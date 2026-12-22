@@ -4,14 +4,14 @@
 
 ### What changed for users
 
-- A direction too slow to measure reliably no longer costs the other one. When the upload can't be counted (usually about 0.3 Mbit/s and under), the test completes and shows the download, and the other way round. The widget shows "Couldn't measure on this connection." in place of the missing number. A download that stalls completely after warmup is handled the same way, where 0.7 showed "0.00 Mbps". If no direction could be measured, the test still fails. Unreachable servers, failed workers and transfers without data fail as before.
+- A direction too slow to measure reliably no longer costs the other one. When the upload can't be counted (usually about 0.3 Mbit/s and under), the test completes and shows the download, and the other way round. The widget shows "Couldn't measure on this connection." in place of the missing number. A download that stalls after warmup (under 1% of its warmup rate arrives) is handled the same way, where 0.7 showed "0.00 Mbps". If no direction could be measured, the test still fails. Unreachable servers, failed workers and transfers without data fail as before.
 - Lines whose speed holds for a few seconds and then jumps (satellite, cellular) are recognised by a rise after slow start, or a fall while the line's queue is full. Comet then runs on, averages everything after slow start instead of only the last few seconds, and flags both directions, including one that had already finished.
-- When both directions varied, the note shows the one with the wider range.
+- When both directions varied, the note shows the one with the wider range. On a changing line the range covers everything the speed averages, warmup after slow start included, instead of the 10th to 90th percentile of the last bins.
 
 ### Accuracy on the test farm
 
 - Eight changing lines, nine start points each, same rig as 0.7.1: readings more than 10% off without a flag fell from 53 to 15 of 142 directions, readings more than 10% high from 33 to 17, and directions within 10% and flagged rose from 41 to 95.
-- Blind set, frozen before any run and measured once against 0.7.1: on seven new changing lines, readings more than 10% off without a flag fell from 22 of 84 directions to 5 of 78, and readings more than 10% high from 17 to 13. Five new steady lines read the same, every direction within 5%, and took 0.6 s longer in the median. On three lines with an upload of 0.1 to 0.2 Mbit/s, every run showed its download, where 0.7.1 failed all nine.
+- Blind set, frozen before any run and measured once against 0.7.1: on seven new changing lines, readings more than 10% off without a flag fell from 22 of 84 directions to 5 of 78, and readings more than 10% high from 17 to 13. Five new steady lines read the same, every direction within 5%, and took 0.6 s longer in the median. On three lines with an upload of 0.1 to 0.2 Mbit/s, every run showed its download, where 0.7.1 failed all nine. The set's goal for slow lines, every shown value within 10%, was missed on two of four: 10 Mbit/s with 0.15 Mbit/s up read 46% to 47% low (see known limits), and one of three downloads at 0.3 Mbit/s read 12% low without a flag (0.7.1: 4% to 5% low).
 - Steady lines up to 50 ms: the same accuracy as 0.7.1, a median test of 10.4 s (10.1 and 10.3 s in two 0.7.1 runs), and 5 false flags in 204 directions (4 and 6).
 
 ### Known limits
@@ -24,7 +24,7 @@
 
 ### API and behaviour changes
 
-- `diagnostics.unmeasured` is a new required field: `{ download, upload }`, each `null`, `"no-reliable-count"` (the server's counts gave out on a slow line) or `"too-little-data"` (the server counted under 250 kB, or nothing arrived after warmup). `UnmeasuredReason` is exported.
+- `diagnostics.unmeasured` is a new required field: `{ download, upload }`, each `null`, `"no-reliable-count"` (the server's counts gave out on a slow line) or `"too-little-data"` (the server counted under 250 kB, or next to nothing arrived after warmup). `UnmeasuredReason` is exported.
 - `phase-complete` carries `result: null` for an unmeasured direction. No `window` events come before it.
 - `content.unmeasuredNote` sets the widget's text. `""` shows `--` instead.
 - `DeterministicPhaseAdapter.runPhase` can return `unmeasured` to script this state in tests.

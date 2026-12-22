@@ -86,6 +86,8 @@ export interface LineEvidence {
   told: boolean;
   /** Median latency under load above idle, once measured. */
   queueMs: number;
+  /** Slow start takes about ten of these. */
+  idleRttMs: number;
 }
 
 /**
@@ -102,7 +104,7 @@ export function lineChange(
   phase: ThroughputPhase,
   ramp: readonly SpeedSample[],
   samples: readonly SpeedSample[],
-  { shows, told, queueMs }: LineEvidence,
+  { shows, told, queueMs }: Omit<LineEvidence, "idleRttMs">,
 ): "swings" | "changes" | null {
   const fallGap = phase === "download" ? LEVEL_GAP : UPLOAD_FALL_GAP;
   let low = Infinity;

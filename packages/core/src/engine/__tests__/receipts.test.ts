@@ -34,7 +34,6 @@ async function measure({
   uncountedAt,
   resent,
   both = false,
-  stallMs = Infinity,
 }: {
   phase?: "download" | "upload";
   /** This poll reads 250 bytes short, as if loss recovery held data back. */
@@ -60,8 +59,8 @@ async function measure({
    * 100: under about 30, an upload's receipts carry under one block.
    */
   scale?: number;
-  /** Bytes each worker reports every 500 ms: downloads default to 6.4 Mbit/s. */
-  browserBytes?: number;
+  /** Bytes each worker reports every 500 ms, by the time: downloads default to 6.4 Mbit/s. */
+  browserBytes?: number | ((at: number) => number);
   /** Body bytes of an upload request each worker gets answered every 500 ms. */
   answered?: number;
   /** From this poll on, the server can't count the test: another test shares its connection. */
@@ -74,8 +73,6 @@ async function measure({
   resent?: number;
   /** Also run the other direction, at 6.4 Mbit/s in browser counts, without receipts. */
   both?: boolean;
-  /** From this time on, the phase's workers receive nothing. */
-  stallMs?: number;
 }) {
   vi.useFakeTimers();
   const now = performance.now.bind(performance);
@@ -164,11 +161,13 @@ async function measure({
         } as MessageEvent<WorkerEvent>;
         if (phase === "download")
           setTimeout(() => this.onmessage?.(response), progressMs);
-        for (let at = progressMs; at < Math.min(8000, stallMs); at += 500) {
+        for (let at = progressMs; at < 30_000; at += 500) {
+          const bytes =
+            typeof browserBytes === "number" ? browserBytes : browserBytes(at);
           setTimeout(
             () =>
               this.onmessage?.({
-                data: { type: "bytes", phase, workerId, bytes: browserBytes, at },
+                data: { type: "bytes", phase, workerId, bytes, at },
               } as MessageEvent<WorkerEvent>),
             at,
           );
@@ -294,17 +293,53 @@ it("falls back after the warmup plus eight RTTs without a first receipt", async 
   });
 });
 
-it("reports no download, not 0 Mbps, when every connection stalls after warmup", async () => {
-  expect(
-    await measure({ phase: "download", endpoint: false, stallMs: 1500, both: true }),
-  ).toMatchObject({
-    ok: true,
-    result: {
-      download: null,
-      upload: { bitsPerSecond: expect.any(Number) },
-      diagnostics: { unmeasured: { download: "too-little-data", upload: null } },
-    },
+// Each of the two workers reports this much every 500 ms; warmup ends at 3 s.
+const steps = (at: number) => (at < 2400 ? 1_000_000 : 2_000_000);
+it.each([
+  ["steady line", (at: number) => (at < 3400 ? 2_000_000 : 0)],
+  ["line whose rate rose in warmup", (at: number) => (at < 3400 ? steps(at) : 0)],
+  [
+    "line that delivers a few late bytes",
+    (at: number) => (at < 3400 ? 2_000_000 : at > 4000 && at < 5000 ? 64_000 : 0),
+  ],
+])(
+  "reports no download when every connection stalls after warmup: a %s",
+  async (_, browserBytes) => {
+    expect(
+      await measure({
+        phase: "download",
+        endpoint: false,
+        idleRttMs: 20,
+        browserBytes,
+        both: true,
+      }),
+    ).toMatchObject({
+      ok: true,
+      result: {
+        download: null,
+        upload: { bitsPerSecond: expect.any(Number) },
+        diagnostics: {
+          unmeasured: { download: "too-little-data", upload: null },
+          variability: { download: null, upload: { varied: false } },
+        },
+      },
+    });
+  },
+);
+
+it("gives a changing download the range its rate averages", async () => {
+  const run = await measure({
+    phase: "download",
+    endpoint: false,
+    idleRttMs: 20,
+    browserBytes: steps,
   });
+  if (!run.ok) throw run.error;
+  const { download, diagnostics } = run.result;
+  const range = diagnostics.variability.download;
+  expect(range).toMatchObject({ low: 32e6, varied: true });
+  expect(download!.bitsPerSecond).toBeGreaterThan(range!.low!);
+  expect(download!.bitsPerSecond).toBeLessThan(range!.high!);
 });
 
 // Whether an upload whose receipts gave out is slow comes from what the server

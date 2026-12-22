@@ -599,7 +599,7 @@ When a direction has `varied: true`, the completed result shows its measured
 range below the other notes: `content.variedDownloadNote` ("Download speed
 varied during the test, between {low} and {high}.") or
 `content.variedUploadNote` ("Upload speed varied during the test, between {low}
-and {high}."). The widget formats both percentiles with the same precision and
+and {high}."). The widget formats both ends with the same precision and
 units as the headline. If both directions varied, it shows the one with the wider
 range: a direction can be flagged because the other one showed the line changing.
 Set a note to `""` to hide it.

@@ -49,6 +49,9 @@ const movingShare = 0.02;
  */
 const SLOW_BIN_MS = 500;
 
+/** Measured bins this far under warmup's rate carried stragglers of a stalled transfer. */
+const STALLED_SHARE = 0.01;
+
 const middle = (bin: SpeedSample) => (bin.startedAtMs + bin.endedAtMs) / 2;
 
 /** The mean rate of the bins, warmup or not. */
@@ -71,7 +74,7 @@ export class MeasurementRun {
   private uploadedBytes = 0;
   private uploadedAt = -Infinity;
   /** Kept current by the phase loop. */
-  line: LineEvidence = { shows: true, told: false, queueMs: 0 };
+  line: LineEvidence = { shows: true, told: false, queueMs: 0, idleRttMs: 0 };
   /**
    * A download fell since warmup and ended at its normal end, without a queue
    * to show that the line slowed down. Its rate is no higher than its latest
@@ -188,7 +191,7 @@ export class MeasurementRun {
    */
   private get rampEndMs(): number {
     const first = this.samples()[0]?.startedAtMs ?? Infinity;
-    return first + Math.max(this.slowStartMs, this.sampling.minMeasuredMs);
+    return first + Math.max(this.slowStartMs, 10 * this.line.idleRttMs);
   }
 
   /** Every bin mostly after slow start, with all workers in. */
@@ -333,6 +336,7 @@ export class MeasurementRun {
     const changing = this.change !== null;
     const line = changing ? this.lineSamples() : [];
     const measuredWindowCount = samples.filter((s) => !s.warmup).length;
+    const warmupRate = mean(samples.filter((s) => s.warmup));
     const measuredFromWarmup =
       (this.stopReason === "dataLimit" || this.stopReason === "cap") &&
       measuredWindowCount === 0;
@@ -369,6 +373,12 @@ export class MeasurementRun {
       throughput,
       windows,
       measuredFromWarmup,
+      /** Every connection stalled after warmup: what arrived since isn't the line's speed. */
+      stalled:
+        measuredWindowCount > 0 &&
+        finalBitsPerSecond(samples) <= STALLED_SHARE * warmupRate,
+      /** Where the bins behind the rate of a changing line start. */
+      lineFromMs: line[0]?.startedAtMs,
       stopReason: budget ? ("budget" as const) : this.stopReason,
       changing,
       counting: this.server ? ("server" as const) : ("client" as const),

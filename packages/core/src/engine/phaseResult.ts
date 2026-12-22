@@ -33,6 +33,8 @@ export interface ThroughputPhaseResult {
   extended?: boolean;
   /** The line's rate changed slowly during the phase, or during the one before. */
   changing?: boolean;
+  /** Where the bins behind a changing line's rate start, warmup included. */
+  lineFromMs?: number | undefined;
   /** The download fell since warmup and reports its latest level. */
   declined?: boolean;
 }
@@ -64,7 +66,7 @@ export function unmeasuredError(
     {
       cause:
         unmeasured === "too-little-data"
-          ? `Too little data for a reliable ${phase} rate: the server counted under ${BLOCK_BYTES} bytes in all, or nothing arrived after warmup.`
+          ? `Too little data for a reliable ${phase} rate: the server counted under ${BLOCK_BYTES} bytes in all, or next to nothing arrived after warmup.`
           : `The server's counts of the ${phase} stopped (${countingFallback?.reason}), and browser counts read high on a line this slow.`,
     },
   );
@@ -83,7 +85,7 @@ export function buildThroughputPhaseResult(input: {
   loadedLatency: boolean;
   httpProtocol: string | null;
 }): ThroughputPhaseResult {
-  const { throughput, measuredFromWarmup, stopReason, changing, counting } =
+  const { throughput, measuredFromWarmup, stalled, stopReason, counting, ...line } =
     input.run.finish(input.budgetReached);
   input.startup.finish(
     throughput.windows?.find((w) => !w.warmup)?.startedAtMs,
@@ -91,13 +93,14 @@ export function buildThroughputPhaseResult(input: {
     input.throughputErrors,
   );
   if (input.dataLimit && measuredFromWarmup) input.dataLimit.measuredFromWarmup = true;
+  const unmeasured = input.unmeasured ?? (stalled ? "too-little-data" : null);
   return {
-    // Every connection can stall for seconds: 0 is not the line's speed.
-    unmeasured:
-      input.unmeasured ?? (throughput.bitsPerSecond > 0 ? null : "too-little-data"),
+    unmeasured,
     stopReason,
     counting,
-    changing,
+    // Counts too poor to report say nothing about the line.
+    changing: line.changing && !unmeasured,
+    lineFromMs: line.lineFromMs,
     extended: input.run.extendedAt !== null,
     declined: input.run.declined,
     workersStarted: input.workersStarted,

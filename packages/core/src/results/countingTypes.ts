@@ -32,8 +32,8 @@ export type UnmeasuredReason =
    */
   | "no-reliable-count"
   /**
-   * The server counted under 250 kB in all, or nothing arrived after warmup:
-   * too little for a reliable rate.
+   * The server counted under 250 kB in all, or next to nothing arrived after
+   * warmup: too little for a reliable rate.
    */
   | "too-little-data";
 

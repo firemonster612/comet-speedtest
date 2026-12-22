@@ -107,9 +107,9 @@ StreamReason(t) == StopReason(Limited, BudgetHit(t), NormalEnd(t), FALSE, FALSE,
 StreamEnd == CHOOSE t \in 1..60 : StreamReason(t) # "" /\ \A j \in 1..(t-1) : StreamReason(j) = ""
 
 Samples == IF TimedOut THEN 0 ELSE IF Limited THEN 1 ELSE IF Stream = 1 THEN StreamEnd ELSE (TotalMs+Width-1) \div Width
-\* Trickle: after its startup byte the first worker sends one more byte at each
+\* Trickle: after its startup report the first worker sends one more at each
 \* of these times, all before the phase ends.
-TrickleBy(ms) == Cardinality({m \in Trickle : m <= ms})
+TrickleBy(ms) == ReportSize * Cardinality({m \in Trickle : m <= ms})
 \* StreamFailures: the streaming workers fail after their startup byte, and
 \* the engine notices at the first tick. Only then may the phase retry over
 \* XHR, where every worker again sends its startup byte. The retry script's
@@ -120,7 +120,7 @@ Retried == IF Retry THEN (Width-1) \div 250 ELSE 0
 \* A first attempt whose server can't count it switched at its first poll,
 \* so it emits its browser bin before it fails.
 FirstSampled == IF Retry /\ ReceiptShape = 9 THEN StartBytes ELSE 0
-Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0) + Cardinality(Trickle)
+Bytes == StartBytes + (IF Stream = 1 THEN StreamSent(Samples) ELSE 0) + ReportSize * Cardinality(Trickle)
          + (IF Retry THEN StartBytes ELSE 0)
 
 \* The mixed script uploads over XHR. One PUT to the first upload origin goes
@@ -264,8 +264,8 @@ SlowUpload ==
   IF First # 0 /\ LastRead > First /\ Scale*(Received(LastRead) - Received(First)) >= 250000
   THEN PerBin < 250000
   ELSE AnsweredMs = 0 \/ (AnsweredBytes * SlowWidth) \div AnsweredMs < 250000
-\* When no worker reports a byte after warmup, 0 is not the line's speed: the
-\* phase has no value. A run cut off inside warmup reports its warmup bins. A
+\* When next to nothing arrives after warmup, that is not the line's speed: the
+\* phase has no value. Here a stalled phase reports no byte at all. A run cut off inside warmup reports its warmup bins. A
 \* silent worker's deadline makes a warmup of its own.
 LastTick == IF ReceiptShape = 0 THEN Samples ELSE EndTick
 Stalled == Client /\ Stream = 0 /\ Late = 0 /\ (WarmEnd > 0 \/ Silent = 1) /\ LastTick*Width > WarmEnd
@@ -310,7 +310,7 @@ Emitted(t) == TrickleBy(t*Width) + FirstSampled +
 \* Trickled bytes of tick t, after its polls.
 Trickled(t) ==
   LET ms == {m \in Trickle : (t-1)*Width < m /\ m <= t*Width}
-  IN [j \in 1..Cardinality(ms) |-> Value("bytes",ReceiptPhase,StartBytes + TrickleBy((t-1)*Width) + j)]
+  IN [j \in 1..Cardinality(ms) |-> Value("bytes",ReceiptPhase,StartBytes + TrickleBy((t-1)*Width) + j*ReportSize)]
 \* The first worker's request answered at AnsweredMs, after its tick's polls.
 Answered(t) ==
   IF AnsweredMs > 0 /\ (t-1)*Width < AnsweredMs /\ AnsweredMs <= t*Width
@@ -336,7 +336,7 @@ RECURSIVE TrickledSamples(_)
 TrickledSamples(t) ==
   IF t = 0 THEN <<>>
   ELSE TrickledSamples(t-1) \o Trickled(t)
-       \o <<Value("sample",ReceiptPhase,Bytes - Cardinality(Trickle) + TrickleBy(t*Width))>>
+       \o <<Value("sample",ReceiptPhase,Bytes - ReportSize * Cardinality(Trickle) + TrickleBy(t*Width))>>
 \* A late POST reports after 27 full ticks. Its data still counts.
 ClientEvents(p) ==
   IF Late = 1 THEN [i \in 1..27 |-> Value("sample",p,3)]
@@ -368,6 +368,12 @@ PhaseStart(e) ==
               \o [i \in 1..(IF Failed \/ Uncounted THEN 0 ELSE Samples) |-> Obs("window", 1, e.p)]))
          [] OTHER -> <<e>>
 
+\* How long a phase that transferred data ran. The startup reports can already
+\* reach its byte limit; only an extended phase runs past TotalMs.
+PhaseMs == FirstByteMs + (IF Retry THEN Width ELSE 0)
+           + (IF Limited THEN 0
+              ELSE IF Stream = 0 /\ LastTick*Width > TotalMs THEN TotalMs ELSE LastTick*Width)
+
 \* Only the settlement implied by the network inputs can match. The
 \* settlement carries the phase's cumulative byte count, not the attempt.
 PhaseEnd(o) ==
@@ -390,10 +396,9 @@ PhaseEnd(o) ==
                          \o Tail(o)
      ELSE IF Uncounted THEN
        <<Value("fail", e.p, SampledBytes),
-         Value("elapsed", e.p, FirstByteMs + (IF Retry THEN Width ELSE 0)
-                               + (IF LastTick*Width > TotalMs THEN TotalMs ELSE LastTick*Width))>>
+         Value("elapsed", e.p, PhaseMs)>>
        \o Tail(o)
-     ELSE <<Value(e.k, e.p, ResultBytes)>> \o Tail(o)
+     ELSE <<Value(e.k, e.p, ResultBytes), Value("elapsed", e.p, PhaseMs)>> \o Tail(o)
 
 \* HTTP errors in the receipt scripts use status 404. Check the first missed
 \* startup deadline or the third consecutive failure after a valid reading.

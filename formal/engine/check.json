@@ -651,7 +651,7 @@
       "kind": "regression",
       "change": "A download whose connections all stalled after warmup reported 0 Mbit/s as its speed.",
       "patch": "patches/stalled-phase-reports-zero.patch",
-      "scenario": "a download without idle latency counts in the browser"
+      "scenario": "a download whose connections all stall after warmup fails"
     },
     {
       "kind": "mutation",

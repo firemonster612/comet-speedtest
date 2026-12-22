@@ -6,7 +6,7 @@ diff --git a/packages/core/src/engine/phases.ts b/packages/core/src/engine/phase
      const ceiling =
        progress.startedAt +
 -      Math.min(absolutePhaseLimitMs, throughputConfig.maxDurationMs ?? Infinity);
-+      throughputConfig.maxDurationMs ?? Infinity;
++      (throughputConfig.maxDurationMs ?? Infinity);
      const { shows } = lineEvidence(options, null);
      const told = options.lineChanging ?? false;
      // Only a phase on a line whose variation can show runs past its normal end.

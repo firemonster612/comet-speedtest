@@ -178,6 +178,15 @@ class EngineRecorder implements DeterministicPhaseAdapter {
   private sampledBytes = 0;
   private phaseStarted = 0;
 
+  private logElapsed(p: string): void {
+    this.trace.push({
+      k: "elapsed",
+      r: 1,
+      p,
+      a: performance.now() - this.phaseStarted,
+    });
+  }
+
   private logEvent(event: SpeedTestEvent): void {
     if (this.network) {
       if (event.type === "phase-start") this.phaseStarted = performance.now();
@@ -190,6 +199,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
           p: event.phase,
           a: bytes,
         });
+        if (event.phase !== "idle-latency") this.logElapsed(event.phase);
       }
       if (
         event.type === "phase-reset" ||
@@ -197,12 +207,7 @@ class EngineRecorder implements DeterministicPhaseAdapter {
       ) {
         const p = event.type === "phase-reset" ? event.phase : event.error.phase!;
         this.trace.push({ k: "fail", r: 1, p, a: this.sampledBytes });
-        this.trace.push({
-          k: "elapsed",
-          r: 1,
-          p,
-          a: performance.now() - this.phaseStarted,
-        });
+        this.logElapsed(p);
       }
       if (event.type === "result") {
         const { diagnostics } = event.result;
@@ -867,7 +872,7 @@ interface Network {
    * then 250 kB: a line that rose since warmup.
    */
   stream?: boolean;
-  /** Times (ms) at which the first worker sends one more byte. */
+  /** Times (ms) at which the first worker sends one more report. */
   trickle?: number[];
   /**
    * Bytes per receipt unit. Uploads default to 1 kB, so their receipts carry
@@ -1019,7 +1024,7 @@ function stubNetwork(trace: TraceLine[], network: Network) {
         if (network.firstByteMs) setTimeout(() => send(), network.firstByteMs);
         else send();
         if (workerId.endsWith("-0")) {
-          for (const ms of network.trickle ?? []) setTimeout(() => send(1), ms);
+          for (const ms of network.trickle ?? []) setTimeout(() => send(), ms);
           if (network.answered) {
             const [ms, bytes] = network.answered;
             setTimeout(() => {
@@ -1250,12 +1255,14 @@ const networks: Record<string, Network> = {
     budget: 5000,
     receipts: 8,
     idleRttMs: 40,
+    trickle: [2000],
   },
   "a server that can't count the download selects the worker timeline": {
     phase: "download",
     budget: 5000,
     receipts: 9,
     idleRttMs: 40,
+    trickle: [2000],
   },
   "a slow download whose server can't count it fails": {
     phase: "download",
@@ -1269,6 +1276,13 @@ const networks: Record<string, Network> = {
     budget: 5000,
     receipts: 1,
     skipIdle: true,
+    trickle: [2000],
+  },
+  "a download whose connections all stall after warmup fails": {
+    phase: "download",
+    budget: 5000,
+    receipts: 1,
+    skipIdle: true,
   },
   "a proxied server is detected from its round-trip time": {
     phase: "download",
@@ -1276,6 +1290,7 @@ const networks: Record<string, Network> = {
     receipts: 1,
     idleRttMs: 40,
     serverRttMs: 0.2,
+    trickle: [2000],
   },
   "a proxy is suspected against the median idle RTT when the fastest probe took 36 ms":
     {
@@ -1285,6 +1300,7 @@ const networks: Record<string, Network> = {
       idleRttMs: 50,
       idleMinMs: 40,
       serverRttMs: 10,
+      trickle: [2000],
     },
   // The median finds a server 10 ms away; the 30 ms minimum would not.
   "a server beside a fast probe counts a slow download in the browser as a short path":
@@ -1303,6 +1319,7 @@ const networks: Record<string, Network> = {
     receipts: 1,
     idleRttMs: 40,
     errors: [2, 3, 5, 6, 7],
+    trickle: [2000],
   },
   "workers skip the blocked origin after idle latency": {
     phase: "download",

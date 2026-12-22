@@ -192,10 +192,12 @@ function serverBins(
   rates: number[],
   ms: number,
   lateMs = 0,
+  minMeasuredMs = sampling.minMeasuredMs,
 ) {
   let now = 0;
-  const path = samplingForPath(sampling, idleRttMs);
+  const path = samplingForPath({ ...sampling, minMeasuredMs }, idleRttMs);
   const run = new MeasurementRun(phase, path, true, () => now);
+  run.line = { ...run.line, idleRttMs };
   now = lateMs;
   for (const mbps of rates) {
     const startedAtMs = now;
@@ -217,6 +219,11 @@ function serverBins(
 it("measures slow start in time when receipts merge a long path's bins", () => {
   // 150 ms idle: 302 ms bins, but receipts arrive in 700 ms steps.
   expect(serverBins("download", 151, [4, 4, 4, 10, 10, 10, 10, 10], 700)).toBe(true);
+});
+
+it("sees a rise that a longer minimum measuring time covers", () => {
+  const rises = [8, 8, 8, 8, 8, 8, ...seconds(16, 5)];
+  expect(serverBins("download", 20, rises, 500, 0, 4000)).toBe(true);
 });
 
 it("starts slow start at an upload's first receipt, not its first byte", () => {

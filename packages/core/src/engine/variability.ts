@@ -26,7 +26,9 @@ function phaseVariability(
   if (!phase || phase.unmeasured) return null;
   const rates = blocks(
     (phase.throughput.windows ?? [])
-      .filter((w) => !w.warmup)
+      .filter((w) =>
+        phase.lineFromMs === undefined ? !w.warmup : w.startedAtMs >= phase.lineFromMs,
+      )
       .map(({ startedAtMs, endedAtMs, averageBitsPerSecond }) => {
         const durationMs = endedAtMs - startedAtMs;
         const bytes = (averageBitsPerSecond * durationMs) / 8000;
@@ -36,8 +38,10 @@ function phaseVariability(
   const variation = rateVariability(rates);
   sortNumbersInPlace(rates);
   // No measured bins leave no range: null, which analytics cannot read as 0.
-  const low = rates.length > 0 ? percentileFromSorted(rates, 10) : null;
-  const high = rates.length > 0 ? percentileFromSorted(rates, 90) : null;
+  // A changing line's rate averages its rarest level too.
+  const tail = phase.lineFromMs === undefined ? 10 : 0;
+  const low = rates.length > 0 ? percentileFromSorted(rates, tail) : null;
+  const high = rates.length > 0 ? percentileFromSorted(rates, 100 - tail) : null;
   const median = percentileFromSorted(rates, 50);
   const spread =
     low !== null && high !== null && median > 0 ? (high - low) / median : 0;

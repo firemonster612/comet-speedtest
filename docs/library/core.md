@@ -447,7 +447,7 @@ if (unmeasured.upload) {
   trusted, and browser counts read too high on a line this slow.
   `downloadCountingFallback` or `uploadCountingFallback` says what happened.
 - `too-little-data`: the server counted under 250 kB in all, or every connection
-  stalled and nothing arrived after warmup.
+  stalled and next to nothing (under 1% of the warmup rate) arrived after warmup.
 
 A run in which no selected direction could be measured fails with the last
 one's code, `upload-failed` or `download-failed`. Its `partial.diagnostics`
@@ -610,8 +610,9 @@ fetch-stream again.
   above 0.05 sets `variable`. An unmeasured direction is `null`. With no
   positive mean, `cv` is `null` and `variable` is false.
   `low` and `high` give the 10th and 90th percentiles in bits per second,
-  or `null` with no measured bins.
-  The percentiles and `varied` read consecutive measured bins merged into
+  or `null` with no measured bins. On a [changing](config.md#sampling) line they
+  give the lowest and highest rate after slow start, the bins its speed averages.
+  The range and `varied` read consecutive measured bins merged into
   blocks of at least 250 kB: on a slow line a 500 ms bin holds a few dozen
   packets, and one held back for a resend swings it by half. With at least
   three blocks and a positive median, `varied` is true when
@@ -1025,8 +1026,20 @@ const failingUpload: DeterministicPhaseAdapter = {
 // resolves to { ok: false, error: { code: "upload-failed" } }.
 ```
 
-To simulate a direction that couldn't be measured, return the synthetic result
-with a reason: `{ ...(await synthetic.runPhase(options)), unmeasured: "too-little-data" }`.
+To simulate a direction that couldn't be measured, add a reason to the synthetic
+result. A real one emits no `window` events, so drop those too:
+
+```ts
+const slowUpload: DeterministicPhaseAdapter = {
+  runIdleLatency: (options) => synthetic.runIdleLatency(options),
+  runPhase: async (options) => {
+    if (options.phase === "download") return synthetic.runPhase(options);
+    const emit = { ...options.emit, window: () => {} };
+    const result = await synthetic.runPhase({ ...options, emit });
+    return { ...result, unmeasured: "too-little-data" };
+  },
+};
+```
 
 Keep these helpers in test code: the root `createSpeedTest` intentionally does
 not accept an adapter, so production paths cannot quietly run against synthetic
