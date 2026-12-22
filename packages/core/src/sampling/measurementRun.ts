@@ -295,9 +295,10 @@ export class MeasurementRun {
   get slowBrowserDownload(): boolean {
     // Either rate can read past the line's own: late reports arrive faster, and
     // bins after warmup include what it held back.
-    const bins = this.collector.getSamples();
+    const bins = this.samples();
     const rate = finalBitsPerSecond(bins) || mean(bins);
-    const slow = this.slow(rate) || this.slow(this.clientRate.bitsPerSecond);
+    const cut = bins.length < this.bins().length;
+    const slow = this.slow(rate) || (!cut && this.slow(this.clientRate.bitsPerSecond));
     return this.phase === "download" && !this.server && slow;
   }
 
