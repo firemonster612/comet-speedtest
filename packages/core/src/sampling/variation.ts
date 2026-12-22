@@ -92,9 +92,11 @@ export function stalled(
 export const endOf = (samples: readonly SpeedSample[]) =>
   samples.at(-1)?.endedAtMs ?? -Infinity;
 
-/** The bins before a silence at the end, without the one it began in. */
+/** The bins before a silence at the end (or stragglers), without the one it began in. */
 export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
-  const last = endOf(samples.filter((bin) => bin.bytes > 0));
+  const fastest = Math.max(0, ...samples.map((bin) => bin.bitsPerSecond));
+  const heard = samples.filter((bin) => bin.bitsPerSecond > STALLED_SHARE * fastest);
+  const last = endOf(heard);
   if (last === endOf(samples)) return samples;
   return samples.filter((bin) => bin.endedAtMs < last);
 }

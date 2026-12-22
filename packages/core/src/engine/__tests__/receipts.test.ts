@@ -639,16 +639,23 @@ it("reads the level a download fell to after it had run on for a smaller step", 
   expect(run.result.download?.bitsPerSecond).toBeLessThan(8.1e6);
 });
 
-it.each([6600, 7600, 10_100])(
-  "keeps the rate of a changing download whose line drops out at %i ms",
-  async (dropsAt) => {
+it.each([
+  [6600, 0],
+  [7600, 0],
+  [10_100, 0],
+  // A last packet arrives two seconds later.
+  [7600, 1440],
+])(
+  "keeps the rate of a changing download whose line drops out at %i ms, but for %i bytes",
+  async (dropsAt, straggler) => {
     const run = await measure({
       phase: "download",
       endpoint: false,
       idleRttMs: 20,
       loadedMs: 80,
       // 128 Mbit/s, then 64.
-      browserBytes: (at) => (at < 2500 ? 4e6 : at < dropsAt ? 2e6 : 0),
+      browserBytes: (at) =>
+        at < 2500 ? 4e6 : at < dropsAt ? 2e6 : at === 9501 ? straggler : 0,
     });
     if (!run.ok) throw run.error;
     const { download, diagnostics } = run.result;
@@ -656,7 +663,7 @@ it.each([6600, 7600, 10_100])(
     expect(diagnostics.variability.download?.varied).toBe(true);
     expect(download?.durationMs).toBeLessThan(dropsAt);
     // Three silent seconds end it, not the 28 s budget.
-    expect(run.endedAt).toBeLessThan(dropsAt + 4000);
+    expect(run.endedAt).toBeLessThan(dropsAt + 6000);
   },
 );
 
