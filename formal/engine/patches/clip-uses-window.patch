@@ -1,8 +1,8 @@
 diff --git a/packages/core/src/sampling/measurementRun.ts b/packages/core/src/sampling/measurementRun.ts
 --- a/packages/core/src/sampling/measurementRun.ts
 +++ b/packages/core/src/sampling/measurementRun.ts
-@@ -359,7 +359,7 @@ export class MeasurementRun {
-           : cut
+@@ -360,7 +360,7 @@ export class MeasurementRun {
+           : this.stretched
              ? null
              : clipped
 -              ? this.serverRate.clippedBitsPerSecond
