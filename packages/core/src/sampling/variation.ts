@@ -68,6 +68,9 @@ export function blocks(
   return merged;
 }
 
+const total = (bins: readonly SpeedSample[]) =>
+  bins.reduce((sum, bin) => sum + bin.bytes, 0);
+
 const rate = (block: Block) => (block.bytes * 8000) / block.durationMs;
 
 /** The mean rate of the bins, warmup or not. */
@@ -95,9 +98,9 @@ export const endOf = (samples: readonly SpeedSample[]) =>
   samples.at(-1)?.endedAtMs ?? -Infinity;
 
 /**
- * The bins before the silence a line died in, without the one it began in.
- * Bursts and slow lines leave gaps too, so a silence lasts at least twice as
- * long as any gap before it.
+ * The bins before the silence a line died in, without the one it began in
+ * unless that holds most of the data. Bursts and slow lines leave gaps too, so
+ * a silence lasts at least twice as long as any gap before it.
  */
 export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
   const heard = STALLED_SHARE * mean(samples.filter((bin) => bin.warmup));
@@ -112,7 +115,7 @@ export function untilSilence(samples: SpeedSample[]): SpeedSample[] {
   if (gapMs < 2 * longestMs) return samples;
   const last = endOf(samples) - gapMs;
   const kept = samples.filter((bin) => bin.endedAtMs < last);
-  return kept.length > 0 ? kept : samples;
+  return 2 * total(kept) > total(samples) ? kept : samples;
 }
 
 /** Mean rate of the second half of the measured span; Infinity without one. */

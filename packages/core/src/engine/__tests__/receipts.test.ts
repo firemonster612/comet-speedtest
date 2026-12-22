@@ -729,17 +729,25 @@ it("doesn't take a browser-counted line that dies for a slow one", async () => {
   expect(run.result.download?.bitsPerSecond).toBeCloseTo(8e6, -6);
 });
 
-it("keeps a download that all came in the first half second", async () => {
-  const run = await measure({
-    phase: "download",
-    endpoint: false,
-    idleRttMs: 20,
-    maxDurationMs: 1000,
-    browserBytes: (at) => (at === 1 ? 1e6 : 0),
-  });
-  if (!run.ok) throw run.error;
-  expect(run.result.download?.bitsPerSecond).toBeCloseTo(16e6, -5);
-});
+it.each([
+  // All of it at once, under a 1 s cap.
+  [16, 1000, (at: number) => (at === 1 ? 1e6 : 0)],
+  // Hardly anything at first, then one burst: 10 MB in the 5 s after warmup.
+  [16, 8000, (at: number) => (at === 1 ? 4 : at === 4001 ? 5e6 : 0)],
+])(
+  "keeps a download that came in one burst: %d Mbit/s over %d ms",
+  async (mbps, maxDurationMs, browserBytes) => {
+    const run = await measure({
+      phase: "download",
+      endpoint: false,
+      idleRttMs: 20,
+      maxDurationMs,
+      browserBytes,
+    });
+    if (!run.ok) throw run.error;
+    expect(run.result.download?.bitsPerSecond).toBeCloseTo(mbps * 1e6, -5);
+  },
+);
 
 it("keeps the rate of a burst line whose cap leaves an empty sliver of a bin", async () => {
   const run = await measure({
