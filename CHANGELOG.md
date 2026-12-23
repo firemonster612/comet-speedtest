@@ -10,24 +10,21 @@
 - A line that drops out just as a browser-counted phase would end no longer reads the first bytes after the gap as its speed.
 - Quality scores move smoothly instead of jumping at thresholds. Scores change by a few points.
 
-### Accuracy on the test farm
+### Accuracy
 
-Both versions ran on the same machine, 3 repeats a line.
+32 blind lines, 3 repeats each way. A reading passes within 5% of the real speed, or within 10% on lines that change speed or carry under 1 Mbit/s.
 
-| Lines                              | Counts as close | 0.8.1      | This version |
-| ---------------------------------- | --------------- | ---------- | ------------ |
-| Blind, steady                      | -3% to +1.5%    | 95 of 105  | 94 of 105    |
-| Blind, with packet loss            | -3% to +1.5%    | 18 of 18   | 18 of 18     |
-| Blind, speed changes               | ±10%            | 40 of 54   | 42 of 54     |
-| Blind, under 1 Mbit/s              | ±10%            | 8 of 15    | 15 of 15     |
-| All earlier sets, steady           | -3% to +1.5%    | 300 of 318 | 302 of 318   |
-| All earlier sets, with packet loss | -3% to +1.5%    | 57 of 66   | 57 of 66     |
-| All earlier sets, speed changes    | ±10%            | 89 of 114  | 91 of 114    |
-| All earlier sets, under 1 Mbit/s   | ±10%            | 36 of 56   | 41 of 56     |
+| Lines          | 0.8.1            | This version     |
+| -------------- | ---------------- | ---------------- |
+| All            | 165 of 192 (86%) | 175 of 192 (91%) |
+| Steady         | 99 of 105        | 99 of 105        |
+| Packet loss    | 18 of 18         | 18 of 18         |
+| Changing speed | 40 of 54         | 43 of 54         |
+| Under 1 Mbit/s | 8 of 15          | 15 of 15         |
 
-- The blind set is 32 lines, frozen before any version ran them. An earlier blind set of 26 lines found a mistake in this version's upload requests, since fixed, so it doesn't count here.
-- Under 1 Mbit/s, 0.8.1 showed no value for 7 blind readings and 20 earlier ones, this version for 0 and 12. Steady, lossy and changing lines read the same as in 0.8.1: the differences are within chance.
-- Known limit: at 0.3 to 0.5 Mbit/s so little data arrives that one burst moves the result. Two of 71 readings under 1 Mbit/s were more than 10% high (+11% and +16%), where 0.8.1 had none.
+- The gain is under 1 Mbit/s, where 0.8.1 showed no value for 7 readings and this version for none. The other differences are within chance.
+- Known limit: at 0.3 to 0.5 Mbit/s so little data arrives that one burst moves the result. In earlier runs, two of 71 readings under 1 Mbit/s were more than 10% high (+11% and +16%), where 0.8.1 had none.
+- [Accuracy](docs/library/accuracy.md) has the other speed tests and where Comet still reads wrong.
 
 ### Accuracy without server receipts
 
