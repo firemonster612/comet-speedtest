@@ -51,7 +51,7 @@ change speed or carry under 1 Mbit/s.
 
 ## How it is measured
 
-The rig is called Meteor Bench, and these results are from version 0.1.0. One
+The rig is called No Cap Bench, and these results are from version 0.1.0. One
 machine runs the server, headless Chromium and a link between them with a set
 speed, delay, loss and queue. The real speed is 95.5% of the link's rate, which
 leaves packet headers out. On a changing line it is the average over the whole
