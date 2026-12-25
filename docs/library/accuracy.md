@@ -10,7 +10,7 @@ change speed or carry under 1 Mbit/s.
 
 | Speed test                      | Passed           | Steady    | Packet loss | Changing speed | Under 1 Mbit/s | Typical error | Test time |
 | ------------------------------- | ---------------- | --------- | ----------- | -------------- | -------------- | ------------- | --------- |
-| Comet, unreleased (`d8efd6b`)   | 175 of 192 (91%) | 99 of 105 | 18 of 18    | 43 of 54       | 15 of 15       | 0.5%          | 14 s      |
+| Comet 0.9.0                     | 175 of 192 (91%) | 99 of 105 | 18 of 18    | 43 of 54       | 15 of 15       | 0.5%          | 14 s      |
 | Comet 0.8.1                     | 165 of 192 (86%) | 99 of 105 | 18 of 18    | 40 of 54       | 8 of 15        | 0.3%          | 14 s      |
 | BitGauge 0.2.0                  | 159 of 192 (83%) | 87 of 105 | 17 of 18    | 42 of 54       | 13 of 15       | 1.2%          | 37 s      |
 | LibreSpeed, header share off    | 158 of 192 (82%) | 89 of 105 | 17 of 18    | 41 of 54       | 11 of 15       | 2.1%          | 31 s      |
@@ -68,7 +68,7 @@ There are two sets of lines:
 
 Comet was tuned with the known lines in view, so they say nothing about its
 accuracy. There it passes 300 of 360 (83%). The blind lines were fixed before any
-version ran on them. 0.8.1 and an earlier build of this version ran on them a day
+version ran on them. 0.8.1 and an earlier build of 0.9.0 ran on them a day
 before. The changes since then came from code review, not from those results. The
 next release gets new blind lines.
 
